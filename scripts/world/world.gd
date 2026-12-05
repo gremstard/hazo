@@ -1,0 +1,558 @@
+class_name HazoWorld
+extends Node3D
+
+const PLAYER_SCENE := "res://scenes/player/player.tscn"
+
+@export var biomes: HazoBiomes
+@export var terrain: Node3D
+var players: Node3D
+var player: Node3D
+@export var day_cycle: DayCycle
+@export var water: MeshInstance3D
+var water_reach_override: float = 0.0
+@export var terrain_material: ShaderMaterial
+
+@export_group("Spawn")
+@export var spawn_hint: Vector2 = Vector2.ZERO
+@export var spawn_timeout: float = 10.0
+@export var spawn_protection: float = 8.0
+@export var spawn_tolerance: float = 2.0
+@export var spawn_clearance_radius: float = 24.0
+
+@export_group("View distance")
+@export var view_distance: int = 512:
+	set(v):
+		view_distance = v
+		_apply_view_distance()
+@export_range(0.2, 1.0) var fog_start_ratio: float = 0.45
+@export var shadow_distance: float = 420.0
+
+signal player_spawned(position: Vector3)
+
+var _spawned := false
+var _waited := 0.0
+var _viewer: Node3D
+var _spawn_xz: Vector2
+var _ground_height: float
+var _cached_foot_offset: float = -1.0
+var _veg_base_density: Dictionary = {}
+
+func _ready() -> void:
+	players = Session.players
+	if terrain == null or players == null or biomes == null:
+		push_error("HazoWorld: biomes / terrain / players not wired.")
+		set_physics_process(false)
+		return
+
+	if multiplayer.multiplayer_peer == null:
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if multiplayer.is_server():
+		Net.peer_world_ready.connect(_spawn_player)
+		multiplayer.peer_disconnected.connect(_despawn_player)
+
+	_apply_settings()
+	GameSettings.changed.connect(_on_setting_changed)
+	_apply_view_distance()
+	_sync_terrain_material()
+	_place_water()
+
+	if multiplayer.is_server():
+		_spawn_player(multiplayer.get_unique_id())
+	else:
+		_announce_ready.call_deferred()
+		_spawned = true
+	_spawn_xz = _spawn_points.get(multiplayer.get_unique_id(), _find_land(spawn_hint))
+	_ground_height = biomes.height(_spawn_xz.x, _spawn_xz.y)
+	_await_local_player()
+
+	fence = HazoBorderFence.new()
+	fence.name = "BorderFence"
+	add_child(fence)
+	fence.build(biomes)
+
+	Chat.active = true
+	Net.register_terrain_editor(_apply_terrain_edit)
+
+var climate_image: Image
+var _trample: HazoSnowTrample
+var fence: HazoBorderFence
+var _ambience: HazoAmbience
+
+const BORDER_GRACE := 0.5
+
+func _check_borders() -> void:
+	if Session.players == null:
+		return
+	var half := biomes.map_size * 0.5 + Vector2.ONE * BORDER_GRACE
+	for p in Session.players.get_children():
+		var n := p as Node3D
+		if n == null or not n.is_inside_tree():
+			continue
+		var at := n.global_position
+		if absf(at.x) > half.x or absf(at.z) > half.y:
+			_kill(n, "crossed the border")
+
+func _kill(n: Node3D, cause: String) -> void:
+	var peer_id: int = int(str(n.name))
+	Net.broadcast_system("%s died (%s)" % [Net.display_name(peer_id), cause])
+	var xz := spawn_point_for(peer_id)
+	n.global_position = Vector3(xz.x, _stand_height(biomes.height(xz.x, xz.y), n), xz.y)
+	if n.has_method("teleported"):
+		n.call("teleported")
+	if n.has_method("protect"):
+		n.call("protect", spawn_protection)
+
+func _setup_climate() -> void:
+	if terrain_material == null:
+		return
+	climate_image = biomes.bake_climate_map(GameSettings.biome_map_resolution)
+	terrain_material.set_shader_parameter("climate_map",
+			ImageTexture.create_from_image(climate_image))
+
+	if terrain_material.get_shader_parameter("snow_noise") == null:
+		var drift := FastNoiseLite.new()
+		drift.seed = biomes.seed + 77
+		drift.frequency = 0.02
+		drift.fractal_octaves = 3
+		var drift_tex := NoiseTexture2D.new()
+		drift_tex.noise = drift
+		drift_tex.seamless = true
+		drift_tex.width = 256
+		drift_tex.height = 256
+		terrain_material.set_shader_parameter("snow_noise", drift_tex)
+
+	if _trample == null:
+		_trample = HazoSnowTrample.new()
+		_trample.name = "SnowTrample"
+		add_child(_trample)
+	_trample.world = self
+	_trample.snow_material = terrain_material
+	_trample.climate = climate_image
+	_trample.map_extent = biomes.map_extent()
+	_trample._push_params()
+
+	if _ambience == null:
+		_ambience = HazoAmbience.new()
+		_ambience.name = "Ambience"
+		add_child(_ambience)
+	_ambience.biomes = biomes
+
+func _apply_settings() -> void:
+	view_distance = GameSettings.view_distance
+	fog_start_ratio = GameSettings.fog_start_ratio
+	shadow_distance = GameSettings.shadow_distance
+
+	if not multiplayer.is_server():
+		Net.apply_world_config(biomes)
+	if biomes.seed != GameSettings.world_seed:
+		biomes.seed = GameSettings.world_seed
+	var img := biomes.bake_biome_map(GameSettings.biome_map_resolution)
+	if terrain_material != null:
+		terrain_material.set_shader_parameter("biome_map", ImageTexture.create_from_image(img))
+	_setup_climate()
+
+	for light in find_children("*", "DirectionalLight3D", true, false):
+		(light as DirectionalLight3D).shadow_enabled = GameSettings.shadows_enabled
+	_apply_vegetation_density()
+
+func _apply_vegetation_density() -> void:
+	if terrain == null:
+		return
+	var inst := terrain.get_node_or_null("Vegetation")
+	if inst == null:
+		return
+	var lib = inst.get("library")
+	if lib == null:
+		return
+	var mult: float = GameSettings.vegetation_density
+	for id in lib.call("get_all_item_ids"):
+		var item = lib.call("get_item", id)
+		if item == null:
+			continue
+		var gen = item.get("generator")
+		if gen == null:
+			continue
+		if not _veg_base_density.has(id):
+			_veg_base_density[id] = float(gen.get("density"))
+		gen.set("density", _veg_base_density[id] * mult)
+
+func _on_setting_changed(section: StringName, key: StringName, value: Variant) -> void:
+	if section != &"video":
+		return
+	match key:
+		&"vegetation_density":
+			_apply_vegetation_density()
+		&"view_distance":
+			view_distance = int(value)
+		&"fog_start_ratio":
+			fog_start_ratio = float(value)
+			_apply_view_distance()
+		&"shadow_distance":
+			shadow_distance = float(value)
+			_apply_view_distance()
+		&"shadows_enabled":
+			for light in find_children("*", "DirectionalLight3D", true, false):
+				(light as DirectionalLight3D).shadow_enabled = bool(value)
+
+func _announce_ready() -> void:
+	for _i in 4:
+		await get_tree().process_frame
+	Net.notify_world_ready.rpc_id(1)
+
+var _spawn_anchor := Vector2.INF
+var _spawn_points := {}
+var _spawn_rng := RandomNumberGenerator.new()
+
+func spawn_point_for(peer_id: int) -> Vector2:
+	if spawn_hint != Vector2.ZERO:
+		return _find_land(spawn_hint)
+	var rule: int = HazoGameType.rules(Net.game_type)["spawn"]
+	if rule == HazoGameType.Spawn.RANDOM_COAST:
+		return _random_coast_spawn()
+	if _spawn_anchor == Vector2.INF:
+		_spawn_anchor = _shared_random_spawn() \
+				if rule == HazoGameType.Spawn.RANDOM_SHARED else _dedicated_spawn()
+	if peer_id == 1:
+		return _spawn_anchor
+	var a: float = float(peer_id % 628) * 0.01
+	var ring := _spawn_anchor + Vector2(cos(a), sin(a)) * 3.0
+	return ring if is_safe_spawn(ring.x, ring.y) else _spawn_anchor
+
+func _dedicated_spawn() -> Vector2:
+	for i in 6000:
+		var r: float = 12.0 * sqrt(float(i))
+		var a: float = float(i) * 2.399963
+		var p := Vector2(cos(a), sin(a)) * r
+		if _is_shore(p) and is_safe_spawn(p.x, p.y):
+			return p
+	push_warning("HazoWorld: no safe shore found for the dedicated spawn.")
+	return _find_land(Vector2.ZERO)
+
+func _shared_random_spawn() -> Vector2:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(biomes.seed * 7919 + 1)
+	return _random_shore(rng)
+
+func _random_coast_spawn() -> Vector2:
+	if _spawn_rng.seed == 0:
+		_spawn_rng.randomize()
+	return _random_shore(_spawn_rng)
+
+func _random_shore(rng: RandomNumberGenerator) -> Vector2:
+	var half := biomes.map_size * 0.5 - Vector2(40.0, 40.0)
+	for i in 4000:
+		var x := rng.randf_range(-half.x, half.x)
+		var z := pow(rng.randf(), 2.2) * half.y * (1.0 if rng.randf() < 0.5 else -1.0)
+		var p := Vector2(x, z)
+		if _is_shore(p) and is_safe_spawn(p.x, p.y):
+			return p
+	return _dedicated_spawn()
+
+func _is_shore(p: Vector2) -> bool:
+	return int(biomes.height_and_zone(p.x, p.y).y) == HazoBiomes.Zone.COASTAL_SHORE
+
+func is_safe_spawn(x: float, z: float) -> bool:
+	var half := biomes.map_size * 0.5
+	if absf(x) > half.x - 30.0 or absf(z) > half.y - 30.0:
+		return false
+	var hz := biomes.height_and_zone(x, z)
+	var h: float = hz.x
+	if h < biomes.sea_level + 0.4:
+		return false
+	for d in [Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:
+		if absf(biomes.height(x + d.x, z + d.y) - h) > 1.2:
+			return false
+	if biomes.caves_enabled:
+		var profile := biomes.cave_profile(int(hz.y))
+		if profile.x > 0.0:
+			var entrance := biomes.has_entrance(x, z)
+			for depth in [0.5, 1.5, 3.0]:
+				if biomes.cave_sdf(x, h - depth, z, h, profile, entrance) > 0.0:
+					return false
+	return true
+
+func _spawn_player(peer_id: int) -> void:
+	var p := Session.spawn_player(peer_id)
+	if p == null:
+		return
+	var xz := spawn_point_for(peer_id)
+	_spawn_points[peer_id] = xz
+	p.global_position = Vector3(xz.x, _stand_height(biomes.height(xz.x, xz.y), p), xz.y)
+	if p is CharacterBody3D:
+		(p as CharacterBody3D).velocity = Vector3.ZERO
+	if p.has_method("protect"):
+		p.call("protect", spawn_protection)
+	if peer_id != multiplayer.get_unique_id():
+		_attach_server_viewer(p)
+		_held[peer_id] = {"xz": xz, "ground": biomes.height(xz.x, xz.y), "t": 0.0}
+
+func _despawn_player(peer_id: int) -> void:
+	_held.erase(peer_id)
+	Session.despawn_player(peer_id)
+
+func _attach_server_viewer(p: Node3D) -> void:
+	if not multiplayer.is_server() or not ClassDB.class_exists(&"VoxelViewer"):
+		return
+	if not p.find_children("*", "VoxelViewer", true, false).is_empty():
+		return
+	var v: Node3D = ClassDB.instantiate(&"VoxelViewer")
+	v.name = "ServerViewer"
+	v.set("view_distance", 96)
+	v.set("requires_collisions", true)
+	v.set("requires_visuals", false)
+	p.add_child(v)
+
+var _held := {}
+
+func _hold_remote_players(delta: float) -> void:
+	if _held.is_empty():
+		return
+	var space := get_world_3d().direct_space_state
+	for peer_id in _held.keys():
+		var p := Session.get_player(peer_id)
+		if p == null:
+			_held.erase(peer_id)
+			continue
+		var h: Dictionary = _held[peer_id]
+		h["t"] = float(h["t"]) + delta
+		var xz: Vector2 = h["xz"]
+		var q := PhysicsRayQueryParameters3D.create(
+				Vector3(xz.x, float(h["ground"]) + 30.0, xz.y),
+				Vector3(xz.x, float(h["ground"]) - 30.0, xz.y))
+		if p is CollisionObject3D:
+			q.exclude = [(p as CollisionObject3D).get_rid()]
+		var hit := space.intersect_ray(q)
+		var ground_ok: bool = not hit.is_empty() \
+				and absf(hit["position"].y - float(h["ground"])) < spawn_tolerance
+		if ground_ok or float(h["t"]) > spawn_timeout:
+			var y: float = hit["position"].y if ground_ok else float(h["ground"])
+			p.global_position = Vector3(xz.x, _stand_height(y, p), xz.y)
+			_held.erase(peer_id)
+			continue
+		p.global_position = Vector3(xz.x, _stand_height(float(h["ground"]), p), xz.y)
+		if p is CharacterBody3D:
+			(p as CharacterBody3D).velocity = Vector3.ZERO
+
+func _await_local_player() -> void:
+	var id := str(multiplayer.get_unique_id())
+	for i in 600:
+		var n := players.get_node_or_null(id)
+		if n != null and n.is_inside_tree():
+			player = n
+			_spawn_xz = spawn_point_for(multiplayer.get_unique_id())
+			_ground_height = biomes.height(_spawn_xz.x, _spawn_xz.y)
+			_attach_viewer()
+			_hold_player()
+			return
+		await get_tree().process_frame
+	push_warning("HazoWorld: local player never appeared.")
+
+func _find_land(hint: Vector2) -> Vector2:
+	if biomes.height(hint.x, hint.y) > biomes.sea_level + 2.0:
+		return hint
+	var step := 40.0
+	for i in range(1, 400):
+		var a: float = float(i) * 2.399963
+		var r: float = step * sqrt(float(i))
+		var p := hint + Vector2(cos(a), sin(a)) * r
+		if absf(p.x) > biomes.map_size.x * 0.5 or absf(p.y) > biomes.map_size.y * 0.5:
+			continue
+		if biomes.height(p.x, p.y) > biomes.sea_level + 2.0:
+			return p
+	push_warning("HazoWorld: no land found near the spawn hint.")
+	return hint
+
+func _apply_view_distance() -> void:
+	if terrain == null:
+		return
+	if &"view_distance" in terrain:
+		terrain.set("view_distance", view_distance)
+	elif &"max_view_distance" in terrain:
+		terrain.set("max_view_distance", view_distance)
+	if _viewer != null:
+		_viewer.set("view_distance", view_distance)
+
+	var env := _environment()
+	if env != null:
+		env.fog_enabled = true
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_begin = float(view_distance) * fog_start_ratio
+		env.fog_depth_end = float(view_distance) * 0.98
+		env.fog_sky_affect = 0.0
+
+	for light in find_children("*", "DirectionalLight3D", true, false):
+		var sun := light as DirectionalLight3D
+		sun.directional_shadow_max_distance = shadow_distance
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_split_1 = 0.05
+		sun.directional_shadow_split_2 = 0.15
+		sun.directional_shadow_split_3 = 0.40
+		sun.directional_shadow_blend_splits = true
+
+func _environment() -> Environment:
+	for n in find_children("*", "WorldEnvironment", true, false):
+		return (n as WorldEnvironment).environment
+	return null
+
+func _sync_terrain_material() -> void:
+	if terrain_material == null:
+		return
+	terrain_material.set_shader_parameter("map_extent", biomes.map_extent())
+	terrain_material.set_shader_parameter("sea_level", biomes.sea_level)
+
+func _place_water() -> void:
+	if water == null:
+		return
+	var plane := water.mesh as PlaneMesh
+	if plane == null:
+		water.global_position.y = biomes.sea_level
+		return
+	var reach := _water_reach()
+	plane.size = Vector2(reach, reach) * 2.0
+	water.custom_aabb = AABB(
+			Vector3(-reach, -8.0, -reach),
+			Vector3(reach * 2.0, 16.0, reach * 2.0))
+	_follow_water()
+
+func _water_reach() -> float:
+	if water_reach_override > 0.0:
+		return water_reach_override
+	var reach := float(view_distance) * 1.6
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		reach = maxf(reach, cam.far)
+	return maxf(reach, 1200.0)
+
+func _follow_water() -> void:
+	if water == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		water.global_position.y = biomes.sea_level
+		return
+	var c := cam.global_position
+	water.global_position = Vector3(
+			snappedf(c.x, 64.0), biomes.sea_level, snappedf(c.z, 64.0))
+
+func _process(_delta: float) -> void:
+	_follow_water()
+
+func _exit_tree() -> void:
+	Chat.active = false
+	Net.register_terrain_editor(Callable())
+
+func _apply_terrain_edit(position: Vector3, radius: float, add: bool) -> void:
+	if terrain == null or not terrain.has_method("get_voxel_tool"):
+		return
+	var tool_ = terrain.call("get_voxel_tool")
+	if tool_ == null:
+		return
+	tool_.set("channel", VoxelBuffer.CHANNEL_SDF)
+	tool_.set("mode", VoxelTool.MODE_ADD if add else VoxelTool.MODE_REMOVE)
+	tool_.call("do_sphere", position, radius)
+
+func _attach_viewer() -> void:
+	if not ClassDB.class_exists(&"VoxelViewer"):
+		push_error("HazoWorld: the Voxel Tools extension is not loaded.")
+		return
+	var existing: Array[Node] = player.find_children("*", "VoxelViewer", true, false)
+	if not existing.is_empty():
+		_viewer = existing[0] as Node3D
+		_viewer.set("view_distance", view_distance)
+		_viewer.set("requires_collisions", true)
+		_viewer.set("requires_visuals", true)
+		return
+	_viewer = ClassDB.instantiate(&"VoxelViewer")
+	_viewer.name = "VoxelViewer"
+	_viewer.set("view_distance", view_distance)
+	_viewer.set("requires_collisions", true)
+	_viewer.set("requires_visuals", true)
+	player.add_child(_viewer)
+
+func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		_hold_remote_players(delta)
+		_check_borders()
+	if _spawned or player == null or not multiplayer.is_server():
+		return
+	_waited += delta
+
+	var ground := _probe_ground()
+	if ground != Vector3.INF and absf(ground.y - _ground_height) < spawn_tolerance:
+		player.global_position = Vector3(ground.x, _stand_height(ground.y), ground.z)
+		_release()
+		print("HazoWorld: spawned at %s (%s) after %.1fs"
+				% [player.global_position,
+				HazoBiomes.Biome.keys()[biomes.biome_at(_spawn_xz.x, _spawn_xz.y)], _waited])
+		return
+
+	if _waited > spawn_timeout:
+		push_warning("HazoWorld: collision did not reach the spawn column in %.0fs; releasing the player anyway." % spawn_timeout)
+		_release()
+		return
+
+	_hold_player()
+
+func _hold_player() -> void:
+	player.global_position = Vector3(_spawn_xz.x, _stand_height(_ground_height), _spawn_xz.y)
+	if player is CharacterBody3D:
+		(player as CharacterBody3D).velocity = Vector3.ZERO
+
+func _stand_height(ground: float, who: Node3D = null) -> float:
+	return ground + _foot_offset(who if who != null else player) + 0.05
+
+func _foot_offset(who: Node3D) -> float:
+	if who == null:
+		return 0.0
+	if _cached_foot_offset >= 0.0:
+		return _cached_foot_offset
+	_cached_foot_offset = 0.0
+	for n in who.find_children("*", "CollisionShape3D", true, false):
+		var cs := n as CollisionShape3D
+		var half := 0.0
+		if cs.shape is CapsuleShape3D:
+			half = (cs.shape as CapsuleShape3D).height * 0.5
+		elif cs.shape is CylinderShape3D:
+			half = (cs.shape as CylinderShape3D).height * 0.5
+		elif cs.shape is BoxShape3D:
+			half = (cs.shape as BoxShape3D).size.y * 0.5
+		elif cs.shape is SphereShape3D:
+			half = (cs.shape as SphereShape3D).radius
+		else:
+			continue
+		_cached_foot_offset = half - cs.position.y
+		break
+	return _cached_foot_offset
+
+func _release() -> void:
+	_spawned = true
+	if player is CharacterBody3D:
+		(player as CharacterBody3D).velocity = Vector3.ZERO
+	player_spawned.emit(player.global_position)
+
+func _surroundings_loaded() -> bool:
+	var space := get_world_3d().direct_space_state
+	for i in 8:
+		var a: float = TAU * float(i) / 8.0
+		var x: float = _spawn_xz.x + cos(a) * spawn_clearance_radius
+		var z: float = _spawn_xz.y + sin(a) * spawn_clearance_radius
+		var expected: float = biomes.height(x, z)
+		if expected < biomes.sea_level:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(
+				Vector3(x, expected + 20.0, z), Vector3(x, expected - 20.0, z))
+		if player is CollisionObject3D:
+			q.exclude = [(player as CollisionObject3D).get_rid()]
+		if space.intersect_ray(q).is_empty():
+			return false
+	return true
+
+func _probe_ground() -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var from := Vector3(_spawn_xz.x, _ground_height + 30.0, _spawn_xz.y)
+	var to := Vector3(_spawn_xz.x, _ground_height - 30.0, _spawn_xz.y)
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	if player is CollisionObject3D:
+		q.exclude = [(player as CollisionObject3D).get_rid()]
+	var hit := space.intersect_ray(q)
+	return hit["position"] if not hit.is_empty() else Vector3.INF

@@ -1,0 +1,74 @@
+[gd_scene format=3 uid="uid://q7jmlarp65v0"]
+
+[ext_resource type="Script" uid="uid://cx0o36ncn8txj" path="res://world.gd" id="1_ahaki"]
+[ext_resource type="PackedScene" uid="uid://d0e5e58psyvk0" path="res://character.tscn" id="2_ofp8h"]
+[ext_resource type="Shader" uid="uid://kgjsu8n7pyom" path="res://assets/SkyShade/shader/main.gdshader" id="2_ujsw0"]
+[ext_resource type="Texture2D" uid="uid://dy4tvvd6jbv0g" path="res://assets/SkyShade/textures/clouds/clouds_01.tres" id="3_vp4kj"]
+[ext_resource type="Texture2D" uid="uid://ccpyryyg8n1ev" path="res://assets/SkyShade/textures/clouds/clouds_05.tres" id="4_50wal"]
+[ext_resource type="PackedScene" uid="uid://la6afk0c4i2m" path="res://voxel_terrain.tscn" id="4_ujsw0"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_jtjqi"]
+frequency = 1.0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_3m7c6"]
+noise = SubResource("FastNoiseLite_jtjqi")
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_lmxrv"]
+frequency = 1.0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_50wal"]
+noise = SubResource("FastNoiseLite_lmxrv")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_v5r8s"]
+shader = ExtResource("2_ujsw0")
+shader_parameter/sky_day = Color(0, 0.3, 0.7, 1)
+shader_parameter/horizon_day = Color(0.75, 0.85, 0.85, 1)
+shader_parameter/horizon_sunset = Color(0.9, 0.4, 0.1, 1)
+shader_parameter/sky_sunset = Color(0.15, 0.2, 0.4, 1)
+shader_parameter/horizon_night = Color(0.1, 0.15, 0.2, 1)
+shader_parameter/sky_night = Color(0.05, 0.1, 0.15, 1)
+shader_parameter/day_night_mix = 0.8
+shader_parameter/use_directional_light = true
+shader_parameter/horizon_exponent = 2.0
+shader_parameter/sunset_amount_exponent = 0.7
+shader_parameter/night_amount_exponent = 4.0
+shader_parameter/cloud_tex_01 = ExtResource("3_vp4kj")
+shader_parameter/cloud_tex_02 = ExtResource("4_50wal")
+shader_parameter/cloud_color = Color(0.7970341, 0.8640637, 0.96726817, 1)
+shader_parameter/cloud_tiling = Vector2(1, 1)
+shader_parameter/wind_speed = Vector2(0.5, 0.5)
+shader_parameter/cloud_density = 1.10000001639132
+shader_parameter/cloud_depth = 3.0
+shader_parameter/cloud_shape_exponent = 2.0
+shader_parameter/cloud_occlude_exponent = 2.0
+shader_parameter/night_noise_01 = SubResource("NoiseTexture2D_3m7c6")
+shader_parameter/night_noise_02 = SubResource("NoiseTexture2D_50wal")
+shader_parameter/sun_scale = 0.1
+shader_parameter/sun_strength = 15.0
+shader_parameter/sun_color = Color(1, 0.9, 0, 1)
+shader_parameter/moon_scale = 0.03
+shader_parameter/moon_strength = 15.0
+shader_parameter/moon_color = Color(0.5, 0.55, 0.7, 1)
+
+[sub_resource type="Sky" id="Sky_4cq2b"]
+sky_material = SubResource("ShaderMaterial_v5r8s")
+
+[sub_resource type="Environment" id="Environment_ahaki"]
+background_mode = 2
+sky = SubResource("Sky_4cq2b")
+
+[node name="VoxelWorld" type="Node3D" unique_id=1615680776]
+script = ExtResource("1_ahaki")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=17507016]
+environment = SubResource("Environment_ahaki")
+
+[node name="CharacterBody3D" parent="." unique_id=2037548286 instance=ExtResource("2_ofp8h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 41.69246, 0)
+
+[node name="VoxelTerrain" parent="." unique_id=30551470 instance=ExtResource("4_ujsw0")]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1213878929]
+transform = Transform3D(1, 0, 0, 0, -0.50572455, 0.862695, 0, -0.862695, -0.50572455, 0, 30, 0.551178)
+shadow_enabled = true
+directional_shadow_max_distance = 8192.0

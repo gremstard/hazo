@@ -1,0 +1,441 @@
+class_name HazoBiomes
+extends Resource
+
+enum Biome { GRASSLAND, COASTAL, DESERT, MOUNTAINS }
+const BIOME_COUNT := 4
+
+enum Zone {
+	GRASS_EDGE = 0, COASTAL_SHORE = 1, DESERT_NATURAL = 2, MOUNTAINS = 3,
+	COASTAL_MID = 4, COASTAL_INLAND = 5,
+	GRASS_MID = 6, GRASS_CORE = 7,
+	DESERT_DUNES = 8,
+	SNOW_GRASS = 9, SNOW_COAST = 10, SNOW_DESERT = 11,
+	ICELANDS = 12,
+}
+const ZONE_COUNT := 13
+const WEIGHT_EPSILON := 0.002
+
+@export_group("World")
+@export var map_size: Vector2 = Vector2(4200.0, 2800.0):
+	set(v):
+		map_size = v
+		emit_changed()
+@export var border_falloff: float = 260.0
+@export var sea_level: float = 0.0
+@export var seed: int = 1337:
+	set(v):
+		seed = v
+		_dirty = true
+		emit_changed()
+
+@export_group("Landmass")
+@export var continent_period: float = 1500.0
+@export var continent_amplitude: float = 42.0
+@export_range(-0.5, 1.0) var land_bias: float = 0.10
+@export_range(0.0, 0.6, 0.01) var coast_warp: float = 0.25
+@export var ocean_depth: float = 30.0
+
+@export_group("Biome regions")
+@export var climate_period: float = 1250.0
+@export_range(-1.0, 1.0) var desert_bias: float = -0.06
+@export var mountain_period: float = 1050.0
+@export_range(-1.0, 1.0) var mountain_bias: float = -0.18
+@export var region_blend: float = 0.18
+@export var coastal_band: float = 28.0
+@export var shore_top: float = 2.5
+@export var coastal_mid_top: float = 8.0
+
+@export_group("Grassland layers")
+@export_range(0.0, 1.0, 0.01) var grass_mid_weight: float = 0.55
+@export_range(0.0, 1.0, 0.01) var grass_core_weight: float = 0.84
+
+@export_group("Desert areas")
+@export var desert_dunes_period: float = 900.0
+@export_range(-1.0, 1.0, 0.01) var desert_dunes_bias: float = 0.05
+
+@export_group("Biome profiles")
+@export var grassland_curve: Curve
+@export var grassland_period: float = 190.0
+@export var grassland_amplitude: float = 20.0
+
+@export var coastal_curve: Curve
+@export var coastal_period: float = 70.0
+@export var coastal_amplitude: float = 2.2
+
+@export var desert_curve: Curve
+@export var desert_period: float = 130.0
+@export var desert_amplitude: float = 17.0
+
+@export var mountain_curve: Curve
+@export var mountain_ridge_period: float = 430.0
+@export var mountain_amplitude: float = 130.0
+
+@export_group("Climate")
+@export var equator_temp: float = 34.0
+@export var pole_temp: float = -22.0
+@export var latitude_curve: float = 1.6
+@export var lapse_rate: float = 0.09
+@export var desert_heat: float = 7.0
+@export_range(0.0, 1.0, 0.01) var coast_mildness: float = 0.25
+@export var coast_mild_temp: float = 14.0
+@export var mountain_cold: float = 24.0
+@export var snow_start_temp: float = 1.5
+@export var snow_full_temp: float = -4.0
+@export var snow_zone_temp: float = -1.0
+
+@export_group("Icelands")
+@export var icelands_depth: float = 300.0
+@export var icelands_blend: float = 110.0
+@export var icelands_height: float = 2.4
+
+@export_group("Caves")
+@export var caves_enabled: bool = true
+@export var cave_period: float = 110.0
+@export_range(0.01, 0.4, 0.005) var cave_radius: float = 0.085
+@export var cave_squash: float = 2.0
+@export var cave_floor: float = -150.0
+@export var cave_roof_depth: float = 5.0
+@export var entrance_period: float = 380.0
+@export_range(0.0, 1.0, 0.01) var entrance_threshold: float = 0.58
+@export var cave_gain: float = 9.0
+@export var cave_max_lod: int = 1
+
+@export_group("Detail")
+@export var detail_period: float = 38.0
+@export var detail_amplitude: float = 1.1
+
+var _continent := FastNoiseLite.new()
+var _climate := FastNoiseLite.new()
+var _mountainness := FastNoiseLite.new()
+var _grass := FastNoiseLite.new()
+var _coast := FastNoiseLite.new()
+var _dune := FastNoiseLite.new()
+var _ridge := FastNoiseLite.new()
+var _detail := FastNoiseLite.new()
+var _dunes := FastNoiseLite.new()
+var _cave_a := FastNoiseLite.new()
+var _cave_b := FastNoiseLite.new()
+var _entrance := FastNoiseLite.new()
+var _dirty := true
+
+func _init() -> void:
+	if grassland_curve == null:
+		grassland_curve = _curve([Vector2(0, 0.12), Vector2(0.45, 0.38), Vector2(1, 0.95)])
+	if coastal_curve == null:
+		coastal_curve = _curve([Vector2(0, 0.0), Vector2(0.6, 0.25), Vector2(1, 0.6)])
+	if desert_curve == null:
+		desert_curve = _curve([Vector2(0, 0.0), Vector2(0.4, 0.08), Vector2(0.75, 0.55), Vector2(1, 1.0)])
+	if mountain_curve == null:
+		mountain_curve = _curve([Vector2(0, 0.0), Vector2(0.5, 0.12), Vector2(0.8, 0.45), Vector2(1, 1.0)])
+
+func _curve(points: Array) -> Curve:
+	var c := Curve.new()
+	c.min_value = 0.0
+	c.max_value = 1.0
+	for p in points:
+		c.add_point(p)
+	return c
+
+func ensure_ready() -> void:
+	_setup()
+	for c in [grassland_curve, coastal_curve, desert_curve, mountain_curve]:
+		if c != null:
+			c.bake()
+
+func _setup() -> void:
+	if not _dirty:
+		return
+	_dirty = false
+	_init_noise(_continent, seed, continent_period, 4)
+	_continent.domain_warp_enabled = coast_warp > 0.0
+	if coast_warp > 0.0:
+		var warp_wavelength: float = continent_period * 0.75
+		_continent.domain_warp_frequency = 1.0 / maxf(warp_wavelength, 0.001)
+		_continent.domain_warp_amplitude = coast_warp * warp_wavelength
+		_continent.domain_warp_fractal_type = FastNoiseLite.DOMAIN_WARP_FRACTAL_NONE
+	_init_noise(_climate, seed + 101, climate_period, 2)
+	_init_noise(_mountainness, seed + 505, mountain_period, 2)
+	_init_noise(_grass, seed + 202, grassland_period, 4)
+	_init_noise(_coast, seed + 606, coastal_period, 2)
+	_init_noise(_dune, seed + 303, desert_period, 2)
+	_init_noise(_ridge, seed + 707, mountain_ridge_period, 3)
+	_init_noise(_detail, seed + 404, detail_period, 3)
+	_init_noise(_dunes, seed + 808, desert_dunes_period, 2)
+	_init_noise(_cave_a, seed + 901, cave_period, 1)
+	_init_noise(_cave_b, seed + 902, cave_period, 1)
+	_init_noise(_entrance, seed + 903, entrance_period, 2)
+
+func _init_noise(n: FastNoiseLite, s: int, period: float, octaves: int) -> void:
+	n.seed = s
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n.frequency = 1.0 / maxf(period, 0.001)
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = octaves
+
+func land_mask(x: float, z: float) -> float:
+	var dx: float = maxf(0.0, absf(x) - map_size.x * 0.5)
+	var dz: float = maxf(0.0, absf(z) - map_size.y * 0.5)
+	if dx <= 0.0 and dz <= 0.0:
+		return 1.0
+	return 1.0 - smoothstep(0.0, border_falloff, sqrt(dx * dx + dz * dz))
+
+func base_height(x: float, z: float) -> float:
+	_setup()
+	var mask := land_mask(x, z)
+	var land: float = (_continent.get_noise_2d(x, z) + land_bias) * continent_amplitude
+	return sea_level + land * mask - (1.0 - mask) * ocean_depth
+
+func _n01(n: FastNoiseLite, x: float, z: float) -> float:
+	return clampf(n.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
+
+func _biome_height(base: float, w: PackedFloat32Array, x: float, z: float) -> float:
+	var h := 0.0
+	if w[Biome.GRASSLAND] > WEIGHT_EPSILON:
+		h += w[Biome.GRASSLAND] * (base
+				+ grassland_curve.sample_baked(_n01(_grass, x, z)) * grassland_amplitude)
+	if w[Biome.COASTAL] > WEIGHT_EPSILON:
+		h += w[Biome.COASTAL] * (sea_level + 1.0
+				+ coastal_curve.sample_baked(_n01(_coast, x, z)) * coastal_amplitude)
+	if w[Biome.DESERT] > WEIGHT_EPSILON:
+		h += w[Biome.DESERT] * (base * 0.8
+				+ desert_curve.sample_baked(_n01(_dune, x, z)) * desert_amplitude)
+	if w[Biome.MOUNTAINS] > WEIGHT_EPSILON:
+		h += w[Biome.MOUNTAINS] * (base
+				+ mountain_curve.sample_baked(_n01(_ridge, x, z)) * mountain_amplitude)
+
+	if base < sea_level:
+		var submerged: float = clampf((sea_level - base) / 12.0, 0.0, 1.0)
+		h = lerpf(h, base, submerged)
+	return h + _detail.get_noise_2d(x, z) * detail_amplitude
+
+func _ice_weight_from(base: float, x: float, z: float) -> float:
+	var half: float = map_size.y * 0.5
+	var az: float = absf(z)
+	if az < half - icelands_depth or base < sea_level:
+		return 0.0
+	var edge_z: float = signf(z) * (half - 1.0)
+	var edge_base: float = base_height(x, edge_z)
+	var touches: float = smoothstep(sea_level - 2.0, sea_level + 4.0, edge_base)
+	if touches <= 0.0:
+		return 0.0
+	var band: float = smoothstep(half - icelands_depth,
+			half - icelands_depth + icelands_blend, az)
+	return touches * band
+
+func _iced(h: float, ice: float, x: float, z: float) -> float:
+	if ice <= 0.0:
+		return h
+	var plain: float = sea_level + icelands_height + _detail.get_noise_2d(x, z) * 0.35
+	return lerpf(h, plain, ice)
+
+func height(x: float, z: float) -> float:
+	_setup()
+	var base := base_height(x, z)
+	var w := weights_from(base, x, z)
+	return _iced(_biome_height(base, w, x, z), _ice_weight_from(base, x, z), x, z)
+
+func coastal_zone(base: float) -> int:
+	var above: float = base - sea_level
+	if above < shore_top:
+		return Zone.COASTAL_SHORE
+	if above < coastal_mid_top:
+		return Zone.COASTAL_MID
+	return Zone.COASTAL_INLAND
+
+func grass_layer(weight: float) -> int:
+	if weight < grass_mid_weight:
+		return Zone.GRASS_EDGE
+	if weight < grass_core_weight:
+		return Zone.GRASS_MID
+	return Zone.GRASS_CORE
+
+func is_dune_sea(x: float, z: float) -> bool:
+	_setup()
+	return _dunes.get_noise_2d(x, z) + desert_dunes_bias > 0.0
+
+func zone_for(biome: int, base: float, grass_weight: float,
+		x: float, z: float) -> int:
+	match biome:
+		Biome.COASTAL: return coastal_zone(base)
+		Biome.GRASSLAND: return grass_layer(grass_weight)
+		Biome.DESERT:
+			return Zone.DESERT_DUNES if is_dune_sea(x, z) else Zone.DESERT_NATURAL
+		Biome.MOUNTAINS: return Zone.MOUNTAINS
+	return Zone.GRASS_EDGE
+
+func height_and_zone(x: float, z: float) -> Vector2:
+	_setup()
+	var base := base_height(x, z)
+	var w := weights_from(base, x, z)
+	var ice := _ice_weight_from(base, x, z)
+	var h := _iced(_biome_height(base, w, x, z), ice, x, z)
+	if ice > 0.5:
+		return Vector2(h, float(Zone.ICELANDS))
+
+	var best := 0
+	for i in range(1, BIOME_COUNT):
+		if w[i] > w[best]:
+			best = i
+	var zone := zone_for(best, base, w[Biome.GRASSLAND], x, z)
+	if zone != Zone.COASTAL_SHORE and best != Biome.MOUNTAINS \
+			and temperature_from(z, h, w) < snow_zone_temp:
+		match best:
+			Biome.GRASSLAND: zone = Zone.SNOW_GRASS
+			Biome.COASTAL: zone = Zone.SNOW_COAST
+			Biome.DESERT: zone = Zone.SNOW_DESERT
+	return Vector2(h, float(zone))
+
+func latitude(z: float) -> float:
+	return clampf(absf(z) / (map_size.y * 0.5), 0.0, 1.2)
+
+func temperature_from(z: float, h: float, w: PackedFloat32Array) -> float:
+	var lat: float = pow(minf(latitude(z), 1.0), latitude_curve)
+	var t: float = lerpf(equator_temp, pole_temp, lat)
+	t -= lapse_rate * maxf(h - sea_level, 0.0)
+	t += desert_heat * w[Biome.DESERT]
+	t -= mountain_cold * w[Biome.MOUNTAINS]
+	t = lerpf(t, coast_mild_temp, coast_mildness * w[Biome.COASTAL])
+	return t
+
+func temperature(x: float, z: float) -> float:
+	_setup()
+	var base := base_height(x, z)
+	var w := weights_from(base, x, z)
+	var h := _iced(_biome_height(base, w, x, z), _ice_weight_from(base, x, z), x, z)
+	return temperature_from(z, h, w)
+
+func snow_cover_for(temp: float) -> float:
+	return clampf(inverse_lerp(snow_start_temp, snow_full_temp, temp), 0.0, 1.0)
+
+func aridity(x: float, z: float) -> float:
+	_setup()
+	return _climate.get_noise_2d(x, z) + desert_bias
+
+func mountainousness(x: float, z: float) -> float:
+	_setup()
+	return _mountainness.get_noise_2d(x, z) + mountain_bias
+
+func weights_from(base: float, x: float, z: float) -> PackedFloat32Array:
+	var w := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	var above: float = base - sea_level
+
+	var inland: float = smoothstep(0.0, coastal_band, above)
+	var coastal: float = 1.0 - inland
+
+	var mnt: float = smoothstep(-region_blend, region_blend, mountainousness(x, z))
+	var dry: float = smoothstep(-region_blend, region_blend, aridity(x, z))
+
+	w[Biome.COASTAL] = coastal
+	w[Biome.MOUNTAINS] = inland * mnt
+	w[Biome.DESERT] = inland * (1.0 - mnt) * dry
+	w[Biome.GRASSLAND] = inland * (1.0 - mnt) * (1.0 - dry)
+
+	var total: float = w[0] + w[1] + w[2] + w[3]
+	if total > 0.0001:
+		for i in BIOME_COUNT:
+			w[i] /= total
+	else:
+		w[Biome.GRASSLAND] = 1.0
+	return w
+
+func weights(x: float, z: float) -> PackedFloat32Array:
+	return weights_from(base_height(x, z), x, z)
+
+func biome_at(x: float, z: float) -> Biome:
+	var w := weights(x, z)
+	var best := 0
+	for i in range(1, BIOME_COUNT):
+		if w[i] > w[best]:
+			best = i
+	return best as Biome
+
+func is_underwater(x: float, z: float) -> bool:
+	return height(x, z) < sea_level
+
+func cave_profile(zone: int) -> Vector3:
+	match zone:
+		Zone.MOUNTAINS:
+			return Vector3(1.45, 1.35, 0.55)
+		Zone.DESERT_DUNES, Zone.DESERT_NATURAL:
+			return Vector3(1.15, 1.20, 3.00)
+		Zone.COASTAL_MID, Zone.COASTAL_INLAND:
+			return Vector3(0.70, 0.90, 2.20)
+		Zone.COASTAL_SHORE:
+			return Vector3(0.0, 1.0, 1.0)
+		Zone.ICELANDS:
+			return Vector3(0.0, 1.0, 1.0)
+		Zone.SNOW_DESERT:
+			return Vector3(1.15, 1.20, 3.00)
+		Zone.SNOW_COAST:
+			return Vector3(0.70, 0.90, 2.20)
+	return Vector3(1.0, 1.0, 1.0)
+
+func has_entrance(x: float, z: float) -> bool:
+	return _entrance.get_noise_2d(x, z) * 0.5 + 0.5 > entrance_threshold
+
+func cave_sdf(x: float, y: float, z: float, surface_h: float,
+		profile: Vector3, entrance: bool) -> float:
+	if y < cave_floor:
+		return -1.0
+	var radius: float = cave_radius * profile.x
+	if radius <= 0.0:
+		return -1.0
+	var squash: float = cave_squash * profile.z
+	var scale: float = 1.0 / maxf(profile.y, 0.001)
+
+	var sx: float = x * scale
+	var sy: float = y * squash * scale
+	var sz: float = z * scale
+	var d: float = maxf(absf(_cave_a.get_noise_3d(sx, sy, sz)),
+			absf(_cave_b.get_noise_3d(sx, sy, sz)))
+	var v: float = radius - d
+	if v <= 0.0:
+		return -1.0
+
+	var depth: float = surface_h - y
+	var roof: float = 0.0 if entrance else cave_roof_depth
+	if depth < roof:
+		var fade: float = clampf(depth / maxf(roof, 0.001), 0.0, 1.0)
+		v *= fade
+	var above_floor: float = y - cave_floor
+	if above_floor < 12.0:
+		v *= clampf(above_floor / 12.0, 0.0, 1.0)
+	return v * cave_gain
+
+func map_extent() -> Vector2:
+	return map_size * 0.5 + Vector2.ONE * border_falloff
+
+func bake_climate_map(resolution: int = 512) -> Image:
+	_setup()
+	var ext := map_extent()
+	var h_res := resolution
+	var v_res := int(round(float(resolution) * (ext.y / ext.x)))
+	var img := Image.create_empty(h_res, v_res, false, Image.FORMAT_RGBA8)
+	for py in v_res:
+		var z: float = -ext.y + (float(py) + 0.5) * (ext.y * 2.0 / v_res)
+		for px in h_res:
+			var x: float = -ext.x + (float(px) + 0.5) * (ext.x * 2.0 / h_res)
+			var base := base_height(x, z)
+			var w := weights_from(base, x, z)
+			var ice := _ice_weight_from(base, x, z)
+			var h := _iced(_biome_height(base, w, x, z), ice, x, z)
+			var temp := temperature_from(z, h, w)
+			var snow: float = snow_cover_for(temp) * (1.0 - ice)
+			if h < sea_level:
+				snow = 0.0
+			img.set_pixel(px, py, Color(snow, ice, clampf((temp + 40.0) / 80.0, 0.0, 1.0), 1.0))
+	return img
+
+func bake_biome_map(resolution: int = 512) -> Image:
+	_setup()
+	var ext := map_extent()
+	var h_res := resolution
+	var v_res := int(round(float(resolution) * (ext.y / ext.x)))
+	var img := Image.create_empty(h_res, v_res, false, Image.FORMAT_RGBA8)
+	for py in v_res:
+		var z: float = -ext.y + (float(py) + 0.5) * (ext.y * 2.0 / v_res)
+		for px in h_res:
+			var x: float = -ext.x + (float(px) + 0.5) * (ext.x * 2.0 / h_res)
+			var w := weights(x, z)
+			img.set_pixel(px, py, Color(w[0], w[1], w[2], w[3]))
+	return img

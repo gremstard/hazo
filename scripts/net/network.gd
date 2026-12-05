@@ -1,0 +1,403 @@
+extends Node
+
+const DEFAULT_PORT := 27015
+
+var game_type: int = HazoGameType.Type.LOCAL
+var invite_code: String = ""
+var whitelist: PackedStringArray = PackedStringArray()
+var _join_code: String = ""
+var joined: bool = false
+
+signal status(text: String)
+signal session_started
+signal session_ended
+signal world_config_received
+
+var roster: Dictionary = {}
+signal roster_changed
+signal chat_line(text: String)
+
+const NAME_MAX := 16
+const RECONNECT_TRIES := 5
+const RECONNECT_DELAY := 2.0
+
+var _last_address := ""
+var _last_port := 0
+var _reconnect_left := 0
+var _reconnecting := false
+
+var world_config: Dictionary = {}
+
+var _peer: ENetMultiplayerPeer
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+func is_online() -> bool:
+	return multiplayer.multiplayer_peer != null \
+			and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
+
+func is_host() -> bool:
+	return is_online() and multiplayer.is_server()
+
+func host(port: int = DEFAULT_PORT, type: int = HazoGameType.Type.LOCAL,
+		allowed: PackedStringArray = PackedStringArray(), fixed_code: String = "") -> Error:
+	leave()
+	game_type = type
+	whitelist = allowed
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	invite_code = HazoGameType.new_invite_code(rng) \
+			if HazoGameType.rules(type)["access"] == HazoGameType.Access.INVITE else ""
+	if not fixed_code.is_empty() and not invite_code.is_empty():
+		invite_code = fixed_code.to_upper()
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_server(port, HazoGameType.max_clients(type))
+	if err != OK:
+		status.emit("Could not host on port %d (error %d)" % [port, err])
+		_peer = null
+		return err
+	_use_auth(_server_auth)
+	multiplayer.multiplayer_peer = _peer
+	roster = {1: GameSettings.player_name.strip_edges().substr(0, NAME_MAX)}
+	roster_changed.emit()
+	status.emit("Hosting %s on port %d%s" % [HazoGameType.display_name(type), port,
+			("  -  invite code %s" % invite_code) if not invite_code.is_empty() else ""])
+	session_started.emit()
+	return OK
+
+func join(address: String, port: int = DEFAULT_PORT, code: String = "") -> Error:
+	leave()
+	_join_code = code.strip_edges().to_upper()
+	_last_address = address
+	_last_port = port
+	_reconnect_left = RECONNECT_TRIES
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_client(address, port)
+	if err != OK:
+		status.emit("Could not reach %s:%d (error %d)" % [address, port, err])
+		_peer = null
+		return err
+	_use_auth(_client_auth)
+	multiplayer.multiplayer_peer = _peer
+	status.emit("Connecting to %s:%d..." % [address, port])
+	return OK
+
+func play_offline() -> void:
+	leave()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	roster = {1: GameSettings.player_name.strip_edges().substr(0, NAME_MAX)}
+	roster_changed.emit()
+	session_started.emit()
+
+func leave() -> void:
+	world_config.clear()
+	invite_code = ""
+	joined = false
+	roster.clear()
+	_reconnecting = false
+	_reconnect_left = 0
+	roster_changed.emit()
+	var session := get_node_or_null(^"/root/Session")
+	if session != null:
+		session.call("clear")
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	multiplayer.multiplayer_peer = null
+
+func local_address() -> String:
+	for a in IP.get_local_addresses():
+		if a.begins_with("127.") or a.contains(":"):
+			continue
+		if a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."):
+			return a
+	return "127.0.0.1"
+
+func _on_peer_connected(id: int) -> void:
+	if multiplayer.is_server():
+		if not roster.has(id):
+			roster[id] = "Player %d" % id
+		_publish_roster()
+
+func _on_peer_disconnected(id: int) -> void:
+	if multiplayer.is_server():
+		var who: String = display_name(id)
+		roster.erase(id)
+		_publish_roster()
+		broadcast_system("%s left" % who)
+
+func _on_connected() -> void:
+	joined = true
+	status.emit("Connected")
+	_reconnect_left = RECONNECT_TRIES
+	_reconnecting = false
+	announce_name.rpc_id(1, GameSettings.player_name)
+	session_started.emit()
+
+func _on_connection_failed() -> void:
+	if _try_reconnect():
+		return
+	status.emit("Connection failed")
+	leave()
+
+func _on_server_disconnected() -> void:
+	if _try_reconnect():
+		return
+	status.emit("Host closed the game")
+	leave()
+	session_ended.emit()
+
+func _try_reconnect() -> bool:
+	if _last_address.is_empty() or _reconnect_left <= 0:
+		return false
+	_reconnect_left -= 1
+	_reconnecting = true
+	joined = false
+	status.emit("Connection lost - retrying (%d left)..." % (_reconnect_left + 1))
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	multiplayer.multiplayer_peer = null
+	var session := get_node_or_null(^"/root/Session")
+	if session != null:
+		session.call("clear")
+	get_tree().create_timer(RECONNECT_DELAY).timeout.connect(_reconnect_now)
+	return true
+
+func _reconnect_now() -> void:
+	if not _reconnecting:
+		return
+	var p := ENetMultiplayerPeer.new()
+	if p.create_client(_last_address, _last_port) != OK:
+		if not _try_reconnect():
+			status.emit("Could not reconnect")
+			_reconnecting = false
+			session_ended.emit()
+		return
+	_peer = p
+	_use_auth(_client_auth)
+	multiplayer.multiplayer_peer = _peer
+
+func is_reconnecting() -> bool:
+	return _reconnecting
+
+func display_name(peer_id: int) -> String:
+	return roster.get(peer_id, "Player %d" % peer_id)
+
+func _publish_roster() -> void:
+	roster_changed.emit()
+	receive_roster.rpc(roster)
+
+@rpc("any_peer", "call_remote", "reliable")
+func announce_name(wanted: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var clean := wanted.strip_edges().substr(0, NAME_MAX)
+	if clean.is_empty():
+		clean = "Player %d" % id
+	var taken := []
+	for k in roster:
+		if k != id:
+			taken.append(roster[k])
+	var candidate := clean
+	var n := 2
+	while candidate in taken:
+		candidate = "%s (%d)" % [clean, n]
+		n += 1
+	roster[id] = candidate
+	_publish_roster()
+	broadcast_system("%s joined" % candidate)
+
+@rpc("authority", "call_remote", "reliable")
+func receive_roster(r: Dictionary) -> void:
+	roster = r
+	roster_changed.emit()
+
+@rpc("any_peer", "call_remote", "reliable")
+func say(text: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_say(multiplayer.get_remote_sender_id(), text)
+
+func send_chat(text: String) -> void:
+	var clean := text.strip_edges()
+	if clean.is_empty():
+		return
+	if multiplayer.is_server():
+		_server_say(multiplayer.get_unique_id(), clean)
+	else:
+		say.rpc_id(1, clean)
+
+func _server_say(from: int, text: String) -> void:
+	var clean := text.strip_edges().substr(0, 200)
+	if clean.is_empty():
+		return
+	var line := "%s: %s" % [display_name(from), clean]
+	receive_chat.rpc(line)
+	chat_line.emit(line)
+
+@rpc("authority", "call_remote", "reliable")
+func receive_chat(line: String) -> void:
+	chat_line.emit(line)
+
+func broadcast_system(text: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var line := "* %s" % text
+	receive_chat.rpc(line)
+	chat_line.emit(line)
+
+func collect_world_config() -> Dictionary:
+	var cfg := {}
+	var biomes: Resource = load("res://resources/biomes.tres")
+	if biomes != null:
+		for p in biomes.get_property_list():
+			if not (p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE):
+				continue
+			var n: String = p["name"]
+			if n.begins_with("_") or p["type"] == TYPE_OBJECT:
+				continue
+			cfg[n] = biomes.get(n)
+	cfg["seed"] = GameSettings.world_seed
+	return cfg
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_world_config() -> void:
+	if not multiplayer.is_server():
+		return
+	var who := multiplayer.get_remote_sender_id()
+	receive_world_config.rpc_id(who, collect_world_config())
+
+@rpc("authority", "call_remote", "reliable")
+func receive_world_config(cfg: Dictionary) -> void:
+	world_config = cfg
+	if cfg.has("seed"):
+		GameSettings.set_value(&"world", &"world_seed", int(cfg["seed"]))
+	status.emit("Received world settings from host")
+	world_config_received.emit()
+
+func apply_world_config(biomes: Resource) -> void:
+	if world_config.is_empty() or biomes == null:
+		return
+	for key in world_config:
+		if key == "seed":
+			continue
+		if key in biomes:
+			biomes.set(key, world_config[key])
+
+signal peer_world_ready(peer_id: int)
+
+@rpc("any_peer", "call_remote", "reliable")
+func notify_world_ready() -> void:
+	if not multiplayer.is_server():
+		return
+	peer_world_ready.emit(multiplayer.get_remote_sender_id())
+
+var _terrain_edit: Callable = Callable()
+
+const EDIT_REACH := 12.0
+const EDIT_RADIUS_MAX := 6.0
+
+func register_terrain_editor(cb: Callable) -> void:
+	_terrain_edit = cb
+
+func edit_terrain(position: Vector3, radius: float, add: bool) -> void:
+	if multiplayer.is_server():
+		_server_edit(multiplayer.get_unique_id(), position, radius, add)
+	else:
+		request_edit.rpc_id(1, position, radius, add)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_edit(position: Vector3, radius: float, add: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_edit(multiplayer.get_remote_sender_id(), position, radius, add)
+
+func _server_edit(from: int, position: Vector3, radius: float, add: bool) -> void:
+	var session := get_node_or_null(^"/root/Session")
+	if session != null:
+		var who: Node3D = session.call("get_player", from)
+		if who != null and who.global_position.distance_to(position) > EDIT_REACH:
+			return
+	apply_edit.rpc(position, clampf(radius, 0.1, EDIT_RADIUS_MAX), add)
+
+@rpc("authority", "call_local", "reliable")
+func apply_edit(position: Vector3, radius: float, add: bool) -> void:
+	if _terrain_edit.is_valid():
+		_terrain_edit.call(position, radius, add)
+
+func dev_teleport(to: Vector3) -> void:
+	if multiplayer.is_server():
+		_do_teleport(multiplayer.get_unique_id(), to)
+	else:
+		request_teleport.rpc_id(1, to)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_teleport(to: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	_do_teleport(multiplayer.get_remote_sender_id(), to)
+
+func _do_teleport(peer_id: int, to: Vector3) -> void:
+	var session := get_node_or_null(^"/root/Session")
+	if session == null:
+		return
+	var who: Node3D = session.call("get_player", peer_id)
+	if who == null:
+		return
+	who.global_position = to
+	if who is CharacterBody3D:
+		(who as CharacterBody3D).velocity = Vector3.ZERO
+	if who.has_method("teleported"):
+		who.call("teleported")
+
+func _use_auth(callback: Callable) -> void:
+	var sm := multiplayer as SceneMultiplayer
+	if sm == null:
+		return
+	sm.auth_callback = callback
+	sm.auth_timeout = 8.0
+	if not sm.peer_authenticating.is_connected(_on_peer_authenticating):
+		sm.peer_authenticating.connect(_on_peer_authenticating)
+
+func _on_peer_authenticating(id: int) -> void:
+	if multiplayer.is_server():
+		return
+	var payload := JSON.stringify({"code": _join_code, "name": GameSettings.player_name,
+			"version": HazoVersion.current()})
+	var sm := multiplayer as SceneMultiplayer
+	sm.send_auth(id, payload.to_utf8_buffer())
+	sm.complete_auth(id)
+
+func _client_auth(_id: int, _data: PackedByteArray) -> void:
+	pass
+
+func _server_auth(id: int, data: PackedByteArray) -> void:
+	var sm := multiplayer as SceneMultiplayer
+	var msg = JSON.parse_string(data.get_string_from_utf8())
+	var ok := msg is Dictionary
+	if ok and str(msg.get("version", "")) != HazoVersion.current():
+		status.emit("Refused a player running %s (this game is %s)"
+				% [str(msg.get("version", "an old build")), HazoVersion.current()])
+		sm.disconnect_peer(id)
+		return
+	if ok:
+		match HazoGameType.rules(game_type)["access"]:
+			HazoGameType.Access.INVITE:
+				ok = str(msg.get("code", "")).to_upper() == invite_code
+			HazoGameType.Access.WHITELIST:
+				ok = str(msg.get("name", "")).strip_edges() in whitelist
+			HazoGameType.Access.OPEN:
+				ok = true
+	if ok:
+		sm.complete_auth(id)
+	else:
+		status.emit("Refused a player (%s)" % ("wrong invite code"
+				if game_type == HazoGameType.Type.LOCAL else "not whitelisted"))
+		sm.disconnect_peer(id)

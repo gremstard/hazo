@@ -1,0 +1,97 @@
+[gd_scene format=3 uid="uid://d0e5e58psyvk0"]
+
+[ext_resource type="Script" uid="uid://cw2r744kowjlg" path="res://character.gd" id="1_glpr6"]
+[ext_resource type="PackedScene" uid="uid://25y0v20wfs7p" path="res://assets/cnt.glb" id="2_pjt0s"]
+[ext_resource type="AnimationLibrary" uid="uid://bacyhjwr2oyjw" path="res://assets/UniversalAnimationLibrary/1/UAL1_Standard.glb" id="4_wfnr8"]
+[ext_resource type="Script" uid="uid://be3offx3ph5ew" path="res://head.gd" id="5_px5sl"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_y171c"]
+height = 1.85
+
+[node name="CharacterBody3D" type="CharacterBody3D" unique_id=2037548286]
+floor_constant_speed = true
+floor_max_angle = 0.87266463
+floor_snap_length = 0.6
+safe_margin = 0.02
+script = ExtResource("1_glpr6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1315992874]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.07362902, -0.035364896)
+shape = SubResource("CapsuleShape3D_y171c")
+
+[node name="VoxelViewer" type="VoxelViewer" parent="." unique_id=217134337]
+
+[node name="cnt" parent="." unique_id=1815204619 instance=ExtResource("2_pjt0s")]
+transform = Transform3D(-0.99999994, 0, -8.742277e-08, 0, 1, 0, 8.742277e-08, 0, -0.99999994, 0, -0.3899197, 0)
+
+[node name="GeneralSkeleton" parent="cnt/Armature" parent_id_path=PackedInt32Array(1815204619, 855886131) index="0" unique_id=1155933405]
+bones/0/position = Vector3(-0.0060250047, 0.20849401, -0.020318702)
+bones/0/rotation = Quaternion(-0.03059983, -0.117536165, -0.051714174, 0.991249)
+bones/1/rotation = Quaternion(-5.239621e-06, 2.4409856e-05, -0.0006705506, 0.9999998)
+bones/2/rotation = Quaternion(0.15705803, -0.009872947, 0.055460636, 0.9859815)
+bones/3/rotation = Quaternion(0.15529794, -0.047564756, -0.03183522, 0.9862083)
+bones/4/rotation = Quaternion(-0.03970664, 0.03076362, 0.010691719, 0.99868053)
+bones/5/rotation = Quaternion(0.19010824, 0.08917662, -0.05996706, 0.97586393)
+bones/7/rotation = Quaternion(0.5360385, 0.46111053, 0.4611718, -0.5360601)
+bones/8/rotation = Quaternion(0.011949211, 0.98888534, -0.14817761, 0.0025381)
+bones/9/rotation = Quaternion(0.17139879, -0.7228538, 0.19510476, 0.64034283)
+bones/10/rotation = Quaternion(0.089610904, 0.51900846, -0.010725946, 0.8499913)
+bones/11/rotation = Quaternion(0.034486894, 0.04037698, 0.514773, 0.8556806)
+bones/12/rotation = Quaternion(0.09562838, -4.470349e-08, -6.854535e-07, 0.9954172)
+bones/13/rotation = Quaternion(0.09562901, -2.9802322e-08, -7.4505806e-07, 0.9954171)
+bones/14/rotation = Quaternion(0.095628306, 0, -6.556511e-07, 0.9954172)
+bones/15/rotation = Quaternion(0.5, -0.5, -0.5, -0.5000001)
+bones/16/rotation = Quaternion(0.078605756, 0.9842872, -0.15809008, -0.0027078385)
+bones/17/rotation = Quaternion(0.2257555, 0.6844586, -0.23798798, 0.65108573)
+bones/18/rotation = Quaternion(0.12866433, -0.65309477, -0.057762247, 0.744027)
+bones/19/rotation = Quaternion(-0.009696483, -0.022833956, -0.42179292, 0.90635276)
+bones/20/rotation = Quaternion(0.019167304, -5.9604645e-08, 1.7881393e-07, 0.9998163)
+bones/21/rotation = Quaternion(0.019166306, 7.4505806e-08, 2.9802322e-07, 0.99981636)
+bones/22/rotation = Quaternion(0.019167766, 2.9802322e-08, -8.940697e-08, 0.9998163)
+bones/23/rotation = Quaternion(-0.0016093273, 0.15660433, 0.9604858, -0.23008609)
+bones/24/rotation = Quaternion(0.057201408, 0.9235231, -0.16019246, 0.34376088)
+bones/25/rotation = Quaternion(-0.18464622, 0.8665643, -0.3976465, -0.23843147)
+bones/26/rotation = Quaternion(3.9047936e-08, 0.96605057, 0.2583529, 3.5342906e-09)
+bones/28/rotation = Quaternion(0.00065053906, -0.046491653, 0.9945795, 0.09300407)
+bones/29/rotation = Quaternion(-0.05485607, 0.92030954, -0.14770482, -0.35805666)
+bones/30/rotation = Quaternion(0.15509047, 0.79302406, -0.5864522, 0.055980578)
+bones/31/rotation = Quaternion(1.0112066e-07, 0.9734174, 0.22903869, 2.8411947e-08)
+
+[node name="LookModifier" type="SkeletonModifier3D" parent="cnt/Armature/GeneralSkeleton" index="1" unique_id=1498899021 node_paths=PackedStringArray("player")]
+unique_name_in_owner = false
+process_mode = 0
+process_priority = 0
+process_physics_priority = 0
+process_thread_group = 0
+physics_interpolation_mode = 0
+auto_translate_mode = 0
+editor_description = ""
+transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 0, -0.023091286, 0)
+rotation_edit_mode = 0
+rotation_order = 2
+top_level = false
+visible = true
+visibility_parent = NodePath("")
+active = true
+influence = 1.0
+script = ExtResource("5_px5sl")
+player = NodePath("../../../..")
+metadata/_custom_type_script = "uid://be3offx3ph5ew"
+
+[node name="BoneAttachment3D" type="BoneAttachment3D" parent="cnt/Armature/GeneralSkeleton" index="2" unique_id=1103797268]
+transform = Transform3D(0.99711484, -0.04468997, -0.06135775, -0.017766938, 0.6484647, -0.76103735, 0.073799014, 0.7599318, 0.6457998, -0.010282805, 0.82499766, 0.108048365)
+bone_name = "Head"
+bone_idx = 5
+
+[node name="Camera3D" type="Camera3D" parent="cnt/Armature/GeneralSkeleton/BoneAttachment3D" unique_id=398411951]
+transform = Transform3D(-1.0000001, 3.6447972e-10, -8.741699e-08, 2.1673724e-10, 1, 0, 8.741699e-08, 0, -1, -4.676258e-08, 0.27103537, 0.11882442)
+current = true
+fov = 100.0
+
+[node name="cam2" type="Camera3D" parent="cnt/Armature/GeneralSkeleton/BoneAttachment3D" unique_id=1042449452]
+transform = Transform3D(-0.99999434, -0.0032858516, -0.00076297874, -0.0031458542, 0.82676697, 0.5625359, -0.0012176037, 0.56253505, -0.8267726, -0.0006876865, 0.54809743, -0.9683945)
+
+[node name="AnimationPlayer" parent="cnt" index="1" unique_id=419574267]
+libraries/UAL1_Standard = ExtResource("4_wfnr8")
+
+[editable path="cnt"]

@@ -1,0 +1,259 @@
+[gd_scene format=3 uid="uid://la6afk0c4i2m"]
+
+[ext_resource type="Texture2D" uid="uid://bjfwrwyl25puo" path="res://assets/SBS - Tiny Texture Pack - 128x128/128x128/Grass/Grass_15-128x128.png" id="1_38a2p"]
+[ext_resource type="Texture2D" uid="uid://btpxjrxo34f27" path="res://assets/SBS - Tiny Texture Pack 3 - Small/128x128/Terrain/Terrain_21-128x128.png" id="2_v5r8s"]
+[ext_resource type="Texture2D" uid="uid://d3payu1yknxdy" path="res://assets/SBS - Tiny Texture Pack 2 - 128x128/128x128/Stone/Stone_11-128x128.png" id="3_ldtrl"]
+[ext_resource type="Material" uid="uid://c2to67v55oatp" path="res://assets/BinbunGrass/src/materials/grass_01/grass_01.tres" id="4_ldtrl"]
+
+[sub_resource type="Curve" id="Curve_38a2p"]
+_data = [Vector2(0, 0), 0.0, 0.1600343, 0, 1, Vector2(0.16382252, 0.026217222), 0.0, 0.0, 0, 0, Vector2(0.25255972, 0.011235952), 0.0, 0.0, 0, 0, Vector2(0.33959043, 0.048689127), 0.0, 0.0, 0, 0, Vector2(0.49658698, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 1.9864405, 0.0, 1, 0]
+point_count = 6
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_dwyjk"]
+seed = 910
+
+[sub_resource type="VoxelGeneratorNoise2D" id="VoxelGeneratorNoise2D_dwyjk"]
+height_start = -10.0
+height_range = 40.0
+noise = SubResource("FastNoiseLite_dwyjk")
+curve = SubResource("Curve_38a2p")
+
+[sub_resource type="VoxelMesherTransvoxel" id="VoxelMesherTransvoxel_38a2p"]
+
+[sub_resource type="Shader" id="Shader_38a2p"]
+code = "// NOTE: Shader automatically converted from Godot Engine 4.7.2.stable's StandardMaterial3D.
+
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform vec4 albedo : source_color;
+uniform sampler2D texture_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D texture_rock : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D texture_dirt : source_color, filter_linear_mipmap, repeat_enable;
+uniform float dirt_start : hint_range(0.0, 1.0) = 0.95;
+uniform float rock_start : hint_range(0.0, 1.0) = 0.7;
+uniform float rock_full : hint_range(0.0, 1.0) = 0.5;
+uniform ivec2 albedo_texture_size;
+uniform float point_size : hint_range(0.1, 128.0, 0.1);
+
+uniform float roughness : hint_range(0.0, 1.0);
+uniform sampler2D texture_metallic : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec4 metallic_texture_channel;
+uniform sampler2D texture_roughness : hint_roughness_r, filter_linear_mipmap, repeat_enable;
+
+uniform float specular : hint_range(0.0, 1.0, 0.01);
+uniform float metallic : hint_range(0.0, 1.0, 0.01);
+varying vec3 uv1_triplanar_pos;
+
+uniform float uv1_blend_sharpness : hint_range(0.0, 150.0, 0.001);
+varying vec3 uv1_power_normal;
+varying float flatness;
+
+uniform vec3 uv1_scale;
+uniform vec3 uv1_offset;
+uniform vec3 uv2_scale;
+uniform vec3 uv2_offset;
+group_uniforms Shader.Light;
+uniform float albedo_affect : hint_range(0.0, 1.0, 0.05) = 0.0;
+uniform bool use_stepped = true;
+uniform float steps = 3.0;
+uniform float step_smoothness : hint_range(0.0, 1.0, 0.05) = 0.3;
+uniform vec4 shadow_tint : source_color;
+uniform float shadow_tint_amount : hint_range(0.0, 1.0, 0.1) = 0.4;
+
+group_uniforms Shader.Rim;
+uniform bool use_rim = false;
+uniform vec4 rim_color : source_color = vec4(1.0);
+uniform float rim_amount = 2.0;
+uniform float rim_smoothness = 0.2;
+uniform float rim_mask_shadow : hint_range(0.0, 1.0, 0.05) = 1.0;
+uniform float rim_blend : hint_range(0.0, 1.0, 0.05) = 1.0;
+
+group_uniforms Shader.Pattern;
+uniform bool use_pattern = false;
+uniform sampler2D pattern_texture;
+uniform int pattern_uv_mode : hint_enum(\"UV\", \"Screen\", \"Local Screen\") = 1;
+uniform float pattern_tiling = 32.0;
+uniform float pattern_amount : hint_range(0.0, 1.0, 0.05) = 0.5;
+uniform float pattern_smoothness : hint_range(0.0, 1.0, 0.05) = 0.5;
+uniform float pattern_blend : hint_range(0.0, 1.0, 0.05) = 0.2;
+group_uniforms;
+
+varying vec4 node_position;
+
+float fresnel(float amount, vec3 normal, vec3 view)
+{
+	return pow((1.0 - clamp(dot(normalize(normal), normalize(view)), 0.0, 1.0 )), amount);
+}
+
+vec2 pattern_uv(vec2 uv, vec2 screen_uv){
+	vec2 p_uv = uv;
+	if(pattern_uv_mode == 1) { p_uv = screen_uv; }
+	if(pattern_uv_mode == 2) { p_uv = (screen_uv * 2.0 - 1.0) * node_position.w - node_position.xy; }
+	return p_uv;
+}
+
+float shape_value(float value, vec2 uv, vec2 screen_size){
+	float aspect = screen_size.y / screen_size.x;
+	vec2 pattern_uv = uv * pattern_tiling * vec2(1.0, aspect);
+	float shadow_pattern = texture(pattern_texture, pattern_uv).r;
+	shadow_pattern = clamp(smoothstep(shadow_pattern - pattern_smoothness, shadow_pattern + pattern_smoothness, value + pattern_amount), 0.0, value + pattern_amount);
+	return shadow_pattern;
+}
+
+void vertex() {
+	vec3 normal = MODEL_NORMAL_MATRIX * NORMAL;
+	flatness = normalize(normal).y;
+	TANGENT = vec3(0.0, 0.0, -1.0) * abs(normal.x);
+	TANGENT += vec3(1.0, 0.0, 0.0) * abs(normal.y);
+	TANGENT += vec3(1.0, 0.0, 0.0) * abs(normal.z);
+	TANGENT = inverse(MODEL_NORMAL_MATRIX) * normalize(TANGENT);
+
+	BINORMAL = vec3(0.0, 1.0, 0.0) * abs(normal.x);
+	BINORMAL += vec3(0.0, 0.0, -1.0) * abs(normal.y);
+	BINORMAL += vec3(0.0, 1.0, 0.0) * abs(normal.z);
+	BINORMAL = inverse(MODEL_NORMAL_MATRIX) * normalize(BINORMAL);
+
+	// UV1 Triplanar: Enabled (with World Triplanar)
+	uv1_power_normal = pow(abs(normal), vec3(uv1_blend_sharpness));
+	uv1_triplanar_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz * uv1_scale + uv1_offset;
+	uv1_power_normal /= dot(uv1_power_normal, vec3(1.0));
+	uv1_triplanar_pos *= vec3(1.0, -1.0, 1.0);
+	node_position = (PROJECTION_MATRIX * vec4(NODE_POSITION_VIEW, 1.0));
+}
+
+vec4 triplanar_texture(sampler2D p_sampler, vec3 p_weights, vec3 p_triplanar_pos) {
+	vec4 samp = vec4(0.0);
+	samp += texture(p_sampler, p_triplanar_pos.xy) * p_weights.z;
+	samp += texture(p_sampler, p_triplanar_pos.xz) * p_weights.y;
+	samp += texture(p_sampler, p_triplanar_pos.zy * vec2(-1.0, 1.0)) * p_weights.x;
+	return samp;
+}
+
+void fragment() {
+	vec4 grass_tex = triplanar_texture(texture_albedo, uv1_power_normal, uv1_triplanar_pos);
+	vec4 dirt_tex = triplanar_texture(texture_dirt, uv1_power_normal, uv1_triplanar_pos);
+	vec4 rock_tex = triplanar_texture(texture_rock, uv1_power_normal, uv1_triplanar_pos);
+	float grass_amount = smoothstep(rock_start, dirt_start, flatness);
+	float rock_amount = 1.0 - smoothstep(rock_full, rock_start, flatness);
+	vec3 ground = mix(dirt_tex.rgb, grass_tex.rgb, grass_amount);
+	ground = mix(ground, rock_tex.rgb, rock_amount);
+	ALBEDO = albedo.rgb * ground;
+	
+
+	float metallic_tex = dot(triplanar_texture(texture_metallic, uv1_power_normal, uv1_triplanar_pos), metallic_texture_channel);
+	METALLIC = metallic_tex * metallic;
+	SPECULAR = specular;
+
+	vec4 roughness_texture_channel = vec4(1.0, 0.0, 0.0, 0.0);
+	float roughness_tex = dot(triplanar_texture(texture_roughness, uv1_power_normal, uv1_triplanar_pos), roughness_texture_channel);
+	ROUGHNESS = roughness_tex * roughness;
+}
+void light () {
+	float ndotl = clamp(dot(NORMAL,LIGHT),0.0,1.0) * ATTENUATION;
+
+	float light = ndotl;
+
+	if(use_stepped){
+		float light_mult = light * steps;
+		float step_base = floor(light_mult);
+		float light_factor = light_mult - step_base;
+
+		light_factor = smoothstep(0.5 - step_smoothness, 0.5 + step_smoothness, light_factor);
+		light = (step_base + light_factor) / steps;
+	}
+
+	if(use_pattern){
+		vec2 p_uv = pattern_uv(UV, SCREEN_UV);
+
+		light = mix(light, shape_value(light, p_uv, VIEWPORT_SIZE), pattern_blend);
+	}
+
+	vec3 diffuse = vec3(pow(light, 1.0)) * (LIGHT_COLOR / PI);
+	diffuse = (shadow_tint.rgb * (1.0 - (light)) * shadow_tint_amount) + diffuse * light;
+
+	if(use_rim){
+		float rim_value = fresnel(rim_amount, NORMAL, VIEW);
+		rim_value = smoothstep(0.5 - (rim_smoothness / 2.0), 0.5 + (rim_smoothness / 2.0), rim_value);
+		rim_value = mix(rim_value, rim_value * light, rim_mask_shadow);
+
+		diffuse += rim_color.rgb * rim_value * rim_blend;
+	}
+
+	DIFFUSE_LIGHT += mix(diffuse, ALBEDO * diffuse, albedo_affect);
+	SPECULAR_LIGHT += vec3(pow(light, 50.0)) * specular;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_xjpc4"]
+render_priority = 0
+shader = SubResource("Shader_38a2p")
+shader_parameter/albedo = Color(1, 1, 1, 0)
+shader_parameter/texture_albedo = ExtResource("1_38a2p")
+shader_parameter/texture_rock = ExtResource("3_ldtrl")
+shader_parameter/texture_dirt = ExtResource("2_v5r8s")
+shader_parameter/dirt_start = 1.0
+shader_parameter/rock_start = 0.87600004161
+shader_parameter/rock_full = 0.50000002375
+shader_parameter/albedo_texture_size = Vector2i(128, 128)
+shader_parameter/point_size = 0.10000000149012
+shader_parameter/roughness = 1.0
+shader_parameter/metallic_texture_channel = Vector4(1, 0, 0, 0)
+shader_parameter/specular = 0.00999999977648
+shader_parameter/metallic = 0.0
+shader_parameter/uv1_blend_sharpness = 150.0
+shader_parameter/uv1_scale = Vector3(200, 200, 200)
+shader_parameter/uv1_offset = Vector3(0, 0, 0)
+shader_parameter/uv2_scale = Vector3(1, 1, 1)
+shader_parameter/uv2_offset = Vector3(0, 0, 0)
+shader_parameter/albedo_affect = 0.0
+shader_parameter/use_stepped = true
+shader_parameter/steps = 3.0
+shader_parameter/step_smoothness = 0.0
+shader_parameter/shadow_tint = Color(0.31632572, 0.0012126061, 0.6652381, 1)
+shader_parameter/shadow_tint_amount = 0.60000000894072
+shader_parameter/use_rim = false
+shader_parameter/rim_color = Color(1, 1, 1, 1)
+shader_parameter/rim_amount = 2.0
+shader_parameter/rim_smoothness = 0.2
+shader_parameter/rim_mask_shadow = 1.0
+shader_parameter/rim_blend = 1.0
+shader_parameter/use_pattern = false
+shader_parameter/pattern_uv_mode = 1
+shader_parameter/pattern_tiling = 32.0
+shader_parameter/pattern_amount = 0.5
+shader_parameter/pattern_smoothness = 0.5
+shader_parameter/pattern_blend = 0.2
+
+[sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_v5r8s"]
+emit_mode = 1
+density = 4.0
+min_scale = 10.0
+max_scale = 10.0
+vertical_alignment = 0.0
+offset_along_normal = 0.1
+max_slope_degrees = 30.0
+
+[sub_resource type="QuadMesh" id="QuadMesh_ldtrl"]
+subdivide_width = 2
+subdivide_depth = 2
+center_offset = Vector3(0, 0.2, 0)
+
+[sub_resource type="VoxelInstanceLibraryMultiMeshItem" id="VoxelInstanceLibraryMultiMeshItem_ldtrl"]
+generator = SubResource("VoxelInstanceGenerator_v5r8s")
+mesh = SubResource("QuadMesh_ldtrl")
+material_override = ExtResource("4_ldtrl")
+cast_shadow = 0
+_mesh_lod_distance_ratios = PackedFloat32Array(0.5, 0.5, 0.5, 0.5)
+hide_beyond_max_lod = true
+
+[sub_resource type="VoxelInstanceLibrary" id="VoxelInstanceLibrary_v5r8s"]
+_data = [0, 1, SubResource("VoxelInstanceLibraryMultiMeshItem_ldtrl")]
+
+[node name="VoxelTerrain" type="VoxelTerrain" unique_id=30551470]
+generator = SubResource("VoxelGeneratorNoise2D_dwyjk")
+mesher = SubResource("VoxelMesherTransvoxel_38a2p")
+material_override = SubResource("ShaderMaterial_xjpc4")
+
+[node name="VoxelInstancer" type="VoxelInstancer" parent="." unique_id=271392693]
+library = SubResource("VoxelInstanceLibrary_v5r8s")

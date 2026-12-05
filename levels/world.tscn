@@ -1,0 +1,139 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/world.gd" id="1_re8x6"]
+[ext_resource type="Resource" path="res://resources/biomes.tres" id="2_wqmfy"]
+[ext_resource type="Material" path="res://resources/terrain_material.tres" id="3_mla2a"]
+[ext_resource type="Script" path="res://scripts/world/biome_generator.gd" id="4_oxfhy"]
+[ext_resource type="VoxelInstanceLibrary" path="res://resources/vegetation_library.tres" id="5_54i5j"]
+[ext_resource type="Material" path="res://resources/sky_material.tres" id="6_wrd2w"]
+[ext_resource type="Script" path="res://scripts/world/day_cycle.gd" id="7_og45p"]
+[ext_resource type="Shader" path="res://assets/watershader/shader/water_toon.gdshader" id="8_yfe8t"]
+[ext_resource type="Script" path="res://scripts/ui/pause_menu.gd" id="9_tu8ou"]
+[ext_resource type="Script" path="res://scripts/ui/map_screen.gd" id="10_h5spq"]
+[ext_resource type="Script" path="res://scripts/ui/dev_menu.gd" id="11_yr8u6"]
+
+[sub_resource type="VoxelGeneratorScript" id="VoxelGeneratorScript_gyyqq"]
+script = ExtResource("4_oxfhy")
+biomes = ExtResource("2_wqmfy")
+
+[sub_resource type="VoxelMesherTransvoxel" id="VoxelMesherTransvoxel_an2ju"]
+texturing_mode = 1
+
+[sub_resource type="Sky" id="Sky_vy5kr"]
+sky_material = ExtResource("6_wrd2w")
+process_mode = 2
+radiance_size = 1
+
+[sub_resource type="Environment" id="Environment_8ufpa"]
+background_mode = 2
+sky = SubResource("Sky_vy5kr")
+ambient_light_source = 3
+tonemap_mode = 4
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_2eikc"]
+noise_type = 0
+seed = 41
+frequency = 0.05
+fractal_octaves = 2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_e2tva"]
+noise = SubResource("FastNoiseLite_2eikc")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_1l16i"]
+noise_type = 0
+seed = 23
+frequency = 0.012
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_v53by"]
+noise = SubResource("FastNoiseLite_1l16i")
+seamless = true
+as_normal_map = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_kxiwq"]
+noise_type = 0
+seed = 23
+frequency = 0.012
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_oqrfm"]
+noise = SubResource("FastNoiseLite_kxiwq")
+seamless = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_f7jyf"]
+render_priority = 0
+shader = ExtResource("8_yfe8t")
+shader_parameter/surface_color = Color(0.17, 0.52, 0.56, 1)
+shader_parameter/depth_color = Color(0.04, 0.13, 0.28, 1)
+shader_parameter/foam_color = Color(0.93, 0.97, 1, 1)
+shader_parameter/depth_size = 11.0
+shader_parameter/surface_roughness = 0.06
+shader_parameter/foam_roughness = 0.45
+shader_parameter/wave_texture = SubResource("NoiseTexture2D_oqrfm")
+shader_parameter/wave_normal_texture = SubResource("NoiseTexture2D_v53by")
+shader_parameter/wave_softness = 2.5
+shader_parameter/wave_scale = Vector2(0.04, 0.04)
+shader_parameter/wave_layer_scale = Vector2(1.5, 1.5)
+shader_parameter/wave_highlight = 0.18
+shader_parameter/wave_velocity = Vector2(0.01, 0.006)
+shader_parameter/foam_texture = SubResource("NoiseTexture2D_e2tva")
+shader_parameter/edge_foam_depth_size = 2.4
+shader_parameter/wave_foam_amount = 0.14
+shader_parameter/foam_start = 0.5
+shader_parameter/foam_end = 0.95
+shader_parameter/foam_exponent = 2.5
+shader_parameter/refraction_amount = 0.35
+shader_parameter/refraction_exponent = 0.5
+shader_parameter/displacement_amount = 0.25
+shader_parameter/diffuse_steps = 6.0
+shader_parameter/diffuse_smoothness = 0.35
+shader_parameter/specular_steps = 4.0
+shader_parameter/specular_smoothness = 0.3
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_m307e"]
+size = Vector2(4000, 4000)
+
+[node name="World" type="Node3D" unique_id=1629550291 node_paths=PackedStringArray("terrain", "day_cycle", "water")]
+script = ExtResource("1_re8x6")
+biomes = ExtResource("2_wqmfy")
+terrain = NodePath("Terrain")
+day_cycle = NodePath("DayCycle")
+water = NodePath("Water")
+terrain_material = ExtResource("3_mla2a")
+
+[node name="Terrain" type="VoxelLodTerrain" parent="." unique_id=848691749]
+lod_count = 5
+material = ExtResource("3_mla2a")
+generator = SubResource("VoxelGeneratorScript_gyyqq")
+mesher = SubResource("VoxelMesherTransvoxel_an2ju")
+
+[node name="Vegetation" type="VoxelInstancer" parent="Terrain" unique_id=185174545]
+library = ExtResource("5_54i5j")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1463249716]
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=273589914]
+environment = SubResource("Environment_8ufpa")
+
+[node name="DayCycle" type="Node" parent="." unique_id=194823611 node_paths=PackedStringArray("sun")]
+script = ExtResource("7_og45p")
+sun = NodePath("../Sun")
+
+[node name="Water" type="MeshInstance3D" parent="." unique_id=1317282660]
+material_override = SubResource("ShaderMaterial_f7jyf")
+cast_shadow = 0
+custom_aabb = AABB(-2000, -50, -2000, 4000, 100, 4000)
+mesh = SubResource("PlaneMesh_m307e")
+
+[node name="PauseMenu" type="CanvasLayer" parent="." unique_id=1110608918]
+script = ExtResource("9_tu8ou")
+
+[node name="MapScreen" type="CanvasLayer" parent="." unique_id=1728344264 node_paths=PackedStringArray("world")]
+script = ExtResource("10_h5spq")
+world = NodePath("..")
+
+[node name="DevMenu" type="CanvasLayer" parent="." unique_id=1552015092 node_paths=PackedStringArray("world")]
+script = ExtResource("11_yr8u6")
+world = NodePath("..")

@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="MovementConfig" format=3]
+
+[ext_resource type="Script" path="res://resources/movement_config.gd" id="1_2g051"]
+
+[resource]
+script = ExtResource("1_2g051")

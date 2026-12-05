@@ -1,0 +1,30 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/terrain.gdshader" id="1_16esq"]
+[ext_resource type="Texture2D" path="res://resources/biome_map.png" id="2_28uhf"]
+[ext_resource type="Texture2D" path="res://assets/SBS - Tiny Texture Pack - 128x128/128x128/Grass/Grass_01-128x128.png" id="3_xupcb"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_16esq")
+shader_parameter/biome_map = ExtResource("2_28uhf")
+shader_parameter/map_extent = Vector2(2360, 1660)
+shader_parameter/grass_tint = null
+shader_parameter/dry_grass_tint = null
+shader_parameter/sand_tint = null
+shader_parameter/desert_tint = null
+shader_parameter/rock_tint = null
+shader_parameter/seabed_tint = null
+shader_parameter/ground_texture = ExtResource("3_xupcb")
+shader_parameter/texture_scale = null
+shader_parameter/texture_detail = null
+shader_parameter/sea_level = 0.0
+shader_parameter/rock_slope_start = null
+shader_parameter/rock_slope_end = null
+shader_parameter/shore_height = null
+shader_parameter/brightness = null
+shader_parameter/use_stepped = null
+shader_parameter/steps = null
+shader_parameter/step_smoothness = null
+shader_parameter/shadow_tint = null
+shader_parameter/shadow_tint_amount = null

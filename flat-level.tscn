@@ -1,0 +1,74 @@
+[gd_scene format=3 uid="uid://dwqaqq1uwgwmx"]
+
+[ext_resource type="Texture2D" uid="uid://babmwnbiorm4c" path="res://assets/Screenshot 2026-11-24 at 2.19.46 PM.png" id="1_jevo4"]
+[ext_resource type="PackedScene" uid="uid://d0e5e58psyvk0" path="res://character.tscn" id="1_u4pvp"]
+[ext_resource type="Texture2D" uid="uid://bod2fk0rwvwwv" path="res://assets/kenney_skyboxes/Skyboxes/skybox-day.png" id="2_73jq6"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4cq2b"]
+size = Vector3(8, 1, 8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_73jq6"]
+diffuse_mode = 3
+albedo_texture = ExtResource("1_jevo4")
+
+[sub_resource type="BoxMesh" id="BoxMesh_6rllo"]
+material = SubResource("StandardMaterial3D_73jq6")
+size = Vector3(8, 1, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_y171c"]
+size = Vector3(100, 0.5, 100)
+
+[sub_resource type="BoxMesh" id="BoxMesh_y171c"]
+size = Vector3(100, 0.5, 100)
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_6rllo"]
+panorama = ExtResource("2_73jq6")
+
+[sub_resource type="Sky" id="Sky_4cq2b"]
+sky_material = SubResource("PanoramaSkyMaterial_6rllo")
+
+[sub_resource type="Environment" id="Environment_y171c"]
+background_mode = 2
+sky = SubResource("Sky_4cq2b")
+
+[node name="Node3D" type="Node3D" unique_id=1215004473]
+
+[node name="Floor2" type="StaticBody3D" parent="." unique_id=1578346506]
+transform = Transform3D(1, 0, 0, 0, -4.3711385e-08, -0.99999994, 0, 0.99999994, -4.3711385e-08, 0, 4.5, -6.2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor2" unique_id=498383416]
+shape = SubResource("BoxShape3D_4cq2b")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor2" unique_id=1253701001]
+transform = Transform3D(1.0000001, 0, 0, 0, 1, 0, 0, 0, 1.0000001, 0, 0, 0)
+mesh = SubResource("BoxMesh_6rllo")
+
+[node name="Floor" type="StaticBody3D" parent="." unique_id=1673549459]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor" unique_id=743235540]
+shape = SubResource("BoxShape3D_y171c")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor" unique_id=590627837]
+transform = Transform3D(1.0000001, 0, 0, 0, 1, 0, 0, 0, 1.0000001, 0, 0, 0)
+mesh = SubResource("BoxMesh_y171c")
+skeleton = NodePath("../..")
+
+[node name="character" parent="." unique_id=1029868921 instance=ExtResource("1_u4pvp")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8402042, 0)
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1534720735]
+transform = Transform3D(0.92410237, 0.37573138, 0.06971922, 0, -0.18244179, 0.98321664, 0.38214502, -0.9085929, -0.16859488, -6.813623, 28.484581, -8.064287)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2143318856]
+environment = SubResource("Environment_y171c")
+
+[node name="Floor3" type="StaticBody3D" parent="." unique_id=809436798]
+transform = Transform3D(1, 0, 0, 0, -4.3711385e-08, -0.99999994, 0, 0.99999994, -4.3711385e-08, 0, 4.5, -6.2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor3" unique_id=2039607861]
+transform = Transform3D(-0.41550434, 0.3193747, 0.85167825, 0.9095912, 0.14569293, 0.38912392, 0.00019283593, 0.9363618, -0.3510364, 12.778, 15.202, 3.584)
+shape = SubResource("BoxShape3D_4cq2b")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor3" unique_id=213924061]
+transform = Transform3D(-0.41513726, 0.31935108, 0.8518661, 0.90975875, 0.14572488, 0.38871977, -3.976682e-08, 0.9363645, -0.35102826, 12.778084, 15.201985, 3.584127)
+mesh = SubResource("BoxMesh_6rllo")

@@ -1,0 +1,225 @@
+extends Node
+
+const PATH := "user://settings.cfg"
+var path := PATH
+
+const SCHEMA := {
+	"video": {
+		"view_distance": {
+			"label": "View distance", "type": "int", "default": 384,
+			"min": 128, "max": 1536, "step": 32, "suffix": " m",
+			"hint": "The main frame-rate dial. Terrain cost rises steeply with it.",
+		},
+		"fog_start_ratio": {
+			"label": "Fog start", "type": "float", "default": 0.45,
+			"min": 0.2, "max": 1.0, "step": 0.05,
+			"hint": "Where haze begins, as a fraction of view distance. Lower hides a short view distance better.",
+		},
+		"shadows_enabled": {"label": "Shadows", "type": "bool", "default": true},
+		"shadow_distance": {
+			"label": "Shadow distance", "type": "float", "default": 420.0,
+			"min": 20.0, "max": 800.0, "step": 10.0, "suffix": " m",
+		},
+		"msaa": {
+			"label": "Anti-aliasing", "type": "enum", "default": 1,
+			"options": ["Off", "2x", "4x", "8x"],
+		},
+		"vegetation_density": {
+			"label": "Vegetation density", "type": "float", "default": 1.0,
+			"min": 0.25, "max": 3.0, "step": 0.05,
+			"hint": "Multiplies how much grass, reeds and props are placed. Raise it if the ground looks bald between patches; lower it for performance.",
+		},
+		"vsync": {"label": "V-Sync", "type": "bool", "default": true},
+		"fullscreen": {"label": "Fullscreen", "type": "bool", "default": true},
+	},
+	"controls": {
+		"mouse_sensitivity": {
+			"label": "Mouse sensitivity", "type": "float", "default": 0.6,
+			"min": 0.05, "max": 3.0, "step": 0.05,
+		},
+		"invert_y": {"label": "Invert vertical look", "type": "bool", "default": false},
+		"movement_tfps": {
+			"label": "Head movement", "type": "float", "default": 1.0,
+			"min": 0.0, "max": 1.0, "step": 0.05,
+			"hint": "How much the camera follows the head bone's position. 0 removes head bob entirely.",
+		},
+		"rotation_tfps": {
+			"label": "Head rotation", "type": "float", "default": 1.0,
+			"min": 0.0, "max": 1.0, "step": 0.05,
+			"hint": "How much the camera follows the head bone's rotation. Lower this first for motion sickness.",
+		},
+	},
+	"multiplayer": {
+		"player_name": {
+			"label": "Player name", "type": "string", "default": "Player",
+			"max_length": 16,
+			"hint": "What other players see above your head and in chat.",
+		},
+	},
+	"world": {
+		"world_seed": {
+			"label": "Seed", "type": "int", "default": 1337,
+			"min": 0, "max": 999999999, "step": 1,
+			"hint": "Changing this makes a different world. Takes effect on a new game.",
+		},
+		"biome_map_resolution": {
+			"label": "Biome map detail", "type": "enum", "default": 1,
+			"options": ["256", "512", "1024"],
+			"hint": "Resolution of the baked biome map. Higher is sharper biome borders but slower to generate.",
+		},
+	},
+}
+
+const BIOME_MAP_SIZES := [256, 512, 1024]
+const INT_MIN := -2147483648
+const INT_MAX := 2147483647
+const MSAA_MODES := [
+	Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X,
+]
+
+signal changed(section: StringName, key: StringName, value: Variant)
+signal applied
+
+var _values := {}
+
+func _init() -> void:
+	_reset_to_defaults()
+
+func _ready() -> void:
+	load_settings()
+	apply_all()
+
+func _reset_to_defaults() -> void:
+	_values.clear()
+	for section in SCHEMA:
+		_values[section] = {}
+		for key in SCHEMA[section]:
+			_values[section][key] = SCHEMA[section][key]["default"]
+
+func reset_section(section: StringName) -> void:
+	if not SCHEMA.has(section):
+		return
+	for key in SCHEMA[section]:
+		set_value(section, key, SCHEMA[section][key]["default"])
+
+func get_value(section: StringName, key: StringName) -> Variant:
+	if _values.has(section) and _values[section].has(key):
+		return _values[section][key]
+	push_error("GameSettings: unknown setting %s/%s" % [section, key])
+	return null
+
+func set_value(section: StringName, key: StringName, value: Variant, save_now := true) -> void:
+	if not _values.has(section) or not _values[section].has(key):
+		push_error("GameSettings: unknown setting %s/%s" % [section, key])
+		return
+	var spec: Dictionary = SCHEMA[section][key]
+	value = _coerce(spec, value)
+	if _values[section][key] == value:
+		return
+	_values[section][key] = value
+	changed.emit(section, key, value)
+	_apply_one(section, key, value)
+	if save_now:
+		save_settings()
+
+func _coerce(spec: Dictionary, value: Variant) -> Variant:
+	match spec["type"]:
+		"int":
+			return clampi(int(value), int(spec.get("min", INT_MIN)), int(spec.get("max", INT_MAX)))
+		"float":
+			return clampf(float(value), float(spec.get("min", -1e30)), float(spec.get("max", 1e30)))
+		"bool":
+			return bool(value)
+		"enum":
+			return clampi(int(value), 0, (spec["options"] as Array).size() - 1)
+		"string":
+			var s := str(value).strip_edges()
+			s = s.substr(0, int(spec.get("max_length", 32)))
+			return s if not s.is_empty() else str(spec["default"])
+	return value
+
+var view_distance: int:
+	get: return get_value(&"video", &"view_distance")
+var fog_start_ratio: float:
+	get: return get_value(&"video", &"fog_start_ratio")
+var vegetation_density: float:
+	get: return get_value(&"video", &"vegetation_density")
+var shadows_enabled: bool:
+	get: return get_value(&"video", &"shadows_enabled")
+var shadow_distance: float:
+	get: return get_value(&"video", &"shadow_distance")
+var mouse_sensitivity: float:
+	get: return get_value(&"controls", &"mouse_sensitivity")
+var invert_y: bool:
+	get: return get_value(&"controls", &"invert_y")
+var movement_tfps: float:
+	get: return get_value(&"controls", &"movement_tfps")
+var rotation_tfps: float:
+	get: return get_value(&"controls", &"rotation_tfps")
+var player_name: String:
+	get:
+		var account := OS.get_environment("HAZO_ACCOUNT_NAME").strip_edges()
+		if not account.is_empty():
+			return account.left(24)
+		return get_value(&"multiplayer", &"player_name")
+var world_seed: int:
+	get: return get_value(&"world", &"world_seed")
+var biome_map_resolution: int:
+	get: return BIOME_MAP_SIZES[get_value(&"world", &"biome_map_resolution")]
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for section in _values:
+		for key in _values[section]:
+			cfg.set_value(section, key, _values[section][key])
+	cfg.set_value("meta", "version", SETTINGS_VERSION)
+	var err := cfg.save(path)
+	if err != OK:
+		push_warning("GameSettings: could not save (%d)" % err)
+
+const SETTINGS_VERSION := 2
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return
+	for section in SCHEMA:
+		for key in SCHEMA[section]:
+			if cfg.has_section_key(section, key):
+				_values[section][key] = _coerce(SCHEMA[section][key], cfg.get_value(section, key))
+	var version: int = int(cfg.get_value("meta", "version", 0))
+	if version < 1:
+		_values[&"video"][&"fullscreen"] = true
+	if version < 2 and is_equal_approx(float(_values[&"video"][&"shadow_distance"]), 110.0):
+		_values[&"video"][&"shadow_distance"] = 420.0
+	if version < SETTINGS_VERSION:
+		save_settings()
+
+func apply_all() -> void:
+	for section in _values:
+		for key in _values[section]:
+			_apply_one(section, key, _values[section][key])
+	applied.emit()
+
+func _apply_one(section: StringName, key: StringName, value: Variant) -> void:
+	if section != &"video":
+		return
+	match key:
+		&"vsync":
+			DisplayServer.window_set_vsync_mode(
+					DisplayServer.VSYNC_ENABLED if value else DisplayServer.VSYNC_DISABLED)
+		&"fullscreen":
+			var forced_windowed: bool = "--windowed" in OS.get_cmdline_args() \
+					or "-w" in OS.get_cmdline_args()
+			DisplayServer.window_set_mode(
+					DisplayServer.WINDOW_MODE_FULLSCREEN if value and not forced_windowed
+					else DisplayServer.WINDOW_MODE_WINDOWED)
+		&"msaa":
+			var vp := get_viewport()
+			if vp != null:
+				vp.msaa_3d = MSAA_MODES[clampi(int(value), 0, MSAA_MODES.size() - 1)]
+
+func randomise_seed() -> int:
+	var s := randi() % 1000000000
+	set_value(&"world", &"world_seed", s)
+	return s

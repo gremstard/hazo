@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://ds4am4x8pgl8e"
+path="res://.godot/imported/Hilly_Prop_Flower_Sunflower.obj-eb34a0b85a2a552b82172b8a1dc8588f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Hilly_Prop_Flower_Sunflower.obj-eb34a0b85a2a552b82172b8a1dc8588f.mesh"]
+
+source_file="res://assets/packs/loafbrr_assets/Hilly_Prop_Flower_Sunflower.obj"
+dest_files=["res://.godot/imported/Hilly_Prop_Flower_Sunflower.obj-eb34a0b85a2a552b82172b8a1dc8588f.mesh", "res://.godot/imported/Hilly_Prop_Flower_Sunflower.obj-eb34a0b85a2a552b82172b8a1dc8588f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

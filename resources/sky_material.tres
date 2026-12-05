@@ -1,0 +1,58 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/SkyShade/shader/main.gdshader" id="1_h0j5n"]
+[ext_resource type="Texture2D" path="res://assets/SkyShade/textures/clouds/clouds_01.tres" id="2_d2pti"]
+[ext_resource type="Texture2D" path="res://assets/SkyShade/textures/clouds/clouds_05.tres" id="3_tr1rv"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_gjm27"]
+noise_type = 5
+seed = 3
+frequency = 0.55
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_cf0we"]
+width = 1024
+height = 1024
+noise = SubResource("FastNoiseLite_gjm27")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ial8l"]
+noise_type = 5
+seed = 17
+frequency = 0.2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_y1p37"]
+width = 1024
+height = 1024
+noise = SubResource("FastNoiseLite_ial8l")
+seamless = true
+
+[resource]
+shader = ExtResource("1_h0j5n")
+shader_parameter/sky_day = Color(0.18, 0.44, 0.78, 1)
+shader_parameter/horizon_day = Color(0.72, 0.84, 0.86, 1)
+shader_parameter/horizon_sunset = Color(0.92, 0.42, 0.12, 1)
+shader_parameter/sky_sunset = Color(0.16, 0.2, 0.42, 1)
+shader_parameter/horizon_night = Color(0.08, 0.12, 0.2, 1)
+shader_parameter/sky_night = Color(0.03, 0.06, 0.12, 1)
+shader_parameter/day_night_mix = null
+shader_parameter/use_directional_light = true
+shader_parameter/horizon_exponent = null
+shader_parameter/sunset_amount_exponent = null
+shader_parameter/night_amount_exponent = null
+shader_parameter/cloud_tex_01 = ExtResource("2_d2pti")
+shader_parameter/cloud_tex_02 = ExtResource("3_tr1rv")
+shader_parameter/cloud_color = Color(0.93, 0.93, 0.95, 1)
+shader_parameter/cloud_tiling = Vector2(1.6, 1.6)
+shader_parameter/wind_speed = Vector2(0.02, 0.012)
+shader_parameter/cloud_density = 0.8
+shader_parameter/cloud_depth = null
+shader_parameter/cloud_shape_exponent = null
+shader_parameter/cloud_occlude_exponent = null
+shader_parameter/night_noise_01 = SubResource("NoiseTexture2D_cf0we")
+shader_parameter/night_noise_02 = SubResource("NoiseTexture2D_y1p37")
+shader_parameter/sun_scale = 0.04
+shader_parameter/sun_strength = 12.0
+shader_parameter/sun_color = null
+shader_parameter/moon_scale = 0.028
+shader_parameter/moon_strength = 8.0
+shader_parameter/moon_color = null

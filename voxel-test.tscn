@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c4i558mdbrkdb"]
+
+[ext_resource type="Script" uid="uid://bj10d473vnte7" path="res://voxel_test.gd" id="1_v3c6a"]
+
+[node name="Node3D" type="Node3D" unique_id=401158398]
+script = ExtResource("1_v3c6a")

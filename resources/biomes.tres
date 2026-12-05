@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="HazoBiomes" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/hazo_biomes.gd" id="1_ohrce"]
+
+[sub_resource type="Curve" id="Curve_6au8a"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.6, 0.25), 0.0, 0.0, 0, 0, Vector2(1, 0.6), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_qv83f"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.4, 0.08), 0.0, 0.0, 0, 0, Vector2(0.75, 0.55), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[sub_resource type="Curve" id="Curve_4yhnk"]
+_data = [Vector2(0, 0.12), 0.0, 0.0, 0, 0, Vector2(0.45, 0.38), 0.0, 0.0, 0, 0, Vector2(1, 0.95), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_hbfrw"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.5, 0.12), 0.0, 0.0, 0, 0, Vector2(0.8, 0.45), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_ohrce")
+grassland_curve = SubResource("Curve_4yhnk")
+coastal_curve = SubResource("Curve_6au8a")
+desert_curve = SubResource("Curve_qv83f")
+mountain_curve = SubResource("Curve_hbfrw")
