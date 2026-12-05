@@ -1,0 +1,69 @@
+class_name HazoItemIcons
+extends Node
+
+const SIZE := 128
+
+static var _cache := {}
+var _queue: Array[StringName] = []
+var _busy := false
+
+signal ready_icon(id: StringName)
+
+func icon(id: StringName) -> Texture2D:
+	if _cache.has(id):
+		return _cache[id]
+	if not _queue.has(id):
+		_queue.append(id)
+		if not _busy:
+			_render_next.call_deferred()
+	return null
+
+func _render_next() -> void:
+	if _queue.is_empty() or DisplayServer.get_name() == "headless":
+		_busy = false
+		return
+	_busy = true
+	var id: StringName = _queue.pop_front()
+	var look := HazoItems.look(id)
+	if look.is_empty():
+		_cache[id] = null
+		_render_next()
+		return
+	var vp := SubViewport.new()
+	vp.size = Vector2i(SIZE, SIZE)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.8, 0.8, 0.85)
+	env.environment.ambient_light_energy = 0.6
+	vp.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 35, 0)
+	vp.add_child(sun)
+	var mi := MeshInstance3D.new()
+	mi.mesh = look["mesh"]
+	vp.add_child(mi)
+	var ab: AABB = look["aabb"]
+	var c := ab.get_center()
+	var r := maxf(ab.size.length() * 0.5, 0.001)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = r * 1.55
+	cam.near = r * 0.05
+	cam.far = r * 20.0
+	vp.add_child(cam)
+	cam.position = c + Vector3(1.0, 0.9, 1.3).normalized() * r * 4.0
+	cam.look_at(c)
+	cam.current = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	_cache[id] = ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+	vp.queue_free()
+	ready_icon.emit(id)
+	_render_next()

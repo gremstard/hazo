@@ -36,6 +36,7 @@ signal gear_changed(from: Gear, to: Gear)
 
 @export var survival: SurvivalConfig
 var vitals: HazoVitals
+var inventory := HazoInventory.new()
 
 var state: State = State.AIRBORNE
 var gear: Gear = Gear.WALK
@@ -843,6 +844,8 @@ func die(cause: String) -> void:
 	net_health = 0.0
 	net_status = 0
 	velocity = Vector3.ZERO
+	if Net.items != null:
+		Net.items.drop_everything(self)
 	Net.broadcast_system("%s died (%s)" % [Net.display_name(owner_peer), cause])
 
 func revive() -> void:

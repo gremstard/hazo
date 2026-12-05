@@ -73,6 +73,11 @@ func _ready() -> void:
 	add_child(fence)
 	fence.build(biomes)
 
+	ground_items = HazoGroundItems.new()
+	ground_items.name = "GroundItems"
+	ground_items.biomes = biomes
+	add_child(ground_items)
+
 	Chat.active = true
 	Net.register_terrain_editor(_apply_terrain_edit)
 	Net.register_respawner(respawn)
@@ -80,6 +85,7 @@ func _ready() -> void:
 var climate_image: Image
 var _trample: HazoSnowTrample
 var fence: HazoBorderFence
+var ground_items: HazoGroundItems
 var _ambience: HazoAmbience
 
 const BORDER_GRACE := 0.5
@@ -340,6 +346,7 @@ func _spawn_player(peer_id: int) -> void:
 		p.call("protect", spawn_protection)
 	if peer_id != multiplayer.get_unique_id():
 		_attach_server_viewer(p)
+		Net.send_ground_state(peer_id)
 		_held[peer_id] = {"xz": xz, "ground": biomes.height(xz.x, xz.y), "t": 0.0}
 
 func _despawn_player(peer_id: int) -> void:
@@ -416,6 +423,10 @@ func _add_hud() -> void:
 	hud.name = "VitalsHud"
 	hud.player = player
 	add_child(hud)
+	var items_hud := HazoInventoryHud.new()
+	items_hud.name = "InventoryHud"
+	items_hud.player = player
+	add_child(items_hud)
 
 func _find_land(hint: Vector2) -> Vector2:
 	if biomes.height(hint.x, hint.y) > biomes.sea_level + 2.0:

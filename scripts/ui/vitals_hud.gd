@@ -134,7 +134,7 @@ func _draw_stamina(vs: Vector2, u: float, thick: float) -> void:
 		return
 	var margin := roundf(16.0 * u)
 	var left := margin + thick * 2.0 + roundf(3.0 * u)
-	var right := vs.x - margin
+	var right := HazoInventoryHud.column_left(vs) - margin
 	var cx := (left + right) * 0.5
 	var y := margin
 	var width := (right - left) * clampf(_stamina, 0.0, 1.0)

@@ -392,6 +392,92 @@ func request_respawn() -> void:
 	if multiplayer.is_server() and _respawner.is_valid():
 		_respawner.call(multiplayer.get_remote_sender_id())
 
+var items: HazoGroundItems
+signal picked_up(id: StringName, n: int)
+
+func register_items(handler: HazoGroundItems) -> void:
+	items = handler
+
+func pickup(key: String) -> void:
+	if multiplayer.is_server():
+		if items != null:
+			items.server_pickup(multiplayer.get_unique_id(), key)
+	else:
+		request_pickup.rpc_id(1, key)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_pickup(key: String) -> void:
+	if multiplayer.is_server() and items != null:
+		items.server_pickup(multiplayer.get_remote_sender_id(), key)
+
+func inventory_move(fc: int, fi: int, tc: int, ti: int, count: int) -> void:
+	if multiplayer.is_server():
+		if items != null:
+			items.server_move(multiplayer.get_unique_id(), fc, fi, tc, ti, count)
+	else:
+		request_inventory_move.rpc_id(1, fc, fi, tc, ti, count)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_inventory_move(fc: int, fi: int, tc: int, ti: int, count: int) -> void:
+	if multiplayer.is_server() and items != null:
+		items.server_move(multiplayer.get_remote_sender_id(), fc, fi, tc, ti, count)
+
+func inventory_drop(c: int, i: int, count: int) -> void:
+	if multiplayer.is_server():
+		if items != null:
+			items.server_drop(multiplayer.get_unique_id(), c, i, count)
+	else:
+		request_inventory_drop.rpc_id(1, c, i, count)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_inventory_drop(c: int, i: int, count: int) -> void:
+	if multiplayer.is_server() and items != null:
+		items.server_drop(multiplayer.get_remote_sender_id(), c, i, count)
+
+func send_inventory(peer: int, wire: Array) -> void:
+	receive_inventory.rpc_id(peer, wire)
+
+@rpc("authority", "call_remote", "reliable")
+func receive_inventory(wire: Array) -> void:
+	var p := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	if p != null:
+		p.inventory.from_wire(wire)
+
+func notify_picked(peer: int, id: String, n: int) -> void:
+	if peer == multiplayer.get_unique_id():
+		picked_up.emit(StringName(id), n)
+	else:
+		_picked.rpc_id(peer, id, n)
+
+@rpc("authority", "call_remote", "reliable")
+func _picked(id: String, n: int) -> void:
+	picked_up.emit(StringName(id), n)
+
+func broadcast_gone(key: String) -> void:
+	_item_gone.rpc(key)
+
+@rpc("authority", "call_remote", "reliable")
+func _item_gone(key: String) -> void:
+	if items != null:
+		items.on_gone(key)
+
+func broadcast_drop(key: String, it: Dictionary) -> void:
+	_item_dropped.rpc(it)
+
+@rpc("authority", "call_remote", "reliable")
+func _item_dropped(it: Dictionary) -> void:
+	if items != null:
+		items.on_dropped(it)
+
+func send_ground_state(peer: int) -> void:
+	if items != null and peer != multiplayer.get_unique_id():
+		_ground_state.rpc_id(peer, items.state())
+
+@rpc("authority", "call_remote", "reliable")
+func _ground_state(s: Dictionary) -> void:
+	if items != null:
+		items.on_state(s)
+
 func _use_auth(callback: Callable) -> void:
 	var sm := multiplayer as SceneMultiplayer
 	if sm == null:

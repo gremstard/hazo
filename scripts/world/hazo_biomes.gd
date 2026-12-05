@@ -47,6 +47,8 @@ const WEIGHT_EPSILON := 0.002
 @export_range(-1.0, 1.0) var mountain_bias: float = -0.18
 @export var region_blend: float = 0.18
 @export var coastal_band: float = 28.0
+@export var coast_break_period: float = 520.0
+@export_range(-1.0, 1.0, 0.01) var coast_break_bias: float = 0.32
 @export var shore_top: float = 2.5
 @export var coastal_mid_top: float = 8.0
 
@@ -114,6 +116,7 @@ var _climate := FastNoiseLite.new()
 var _mountainness := FastNoiseLite.new()
 var _grass := FastNoiseLite.new()
 var _coast := FastNoiseLite.new()
+var _coast_break := FastNoiseLite.new()
 var _dune := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
@@ -169,6 +172,7 @@ func _setup() -> void:
 	_init_noise(_mountainness, seed + 505, mountain_period, 2)
 	_init_noise(_grass, seed + 202, grassland_period, 4)
 	_init_noise(_coast, seed + 606, coastal_period, 2)
+	_init_noise(_coast_break, seed + 909, coast_break_period, 2)
 	_init_noise(_dune, seed + 303, desert_period, 2)
 	_init_noise(_ridge, seed + 707, mountain_ridge_period, 3)
 	_init_noise(_detail, seed + 404, detail_period, 3)
@@ -443,6 +447,12 @@ func weights_from(base: float, x: float, z: float) -> PackedFloat32Array:
 
 	var mnt: float = smoothstep(-region_blend, region_blend, mountainousness(x, z))
 	var dry: float = smoothstep(-region_blend, region_blend, aridity(x, z))
+
+	if coastal > 0.0:
+		var brk: float = smoothstep(-0.06, 0.06, _coast_break.get_noise_2d(x, z) - coast_break_bias)
+		brk *= 1.0 - dry * (1.0 - mnt)
+		coastal *= 1.0 - brk
+		inland = 1.0 - coastal
 
 	w[Biome.COASTAL] = coastal
 	w[Biome.MOUNTAINS] = inland * mnt
