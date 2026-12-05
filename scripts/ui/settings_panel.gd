@@ -6,8 +6,7 @@ signal closed
 const SECTION_TITLES := {
 	"video": "Video",
 	"controls": "Controls",
-	"multiplayer": "Multiplayer",
-	"world": "World",
+	"multiplayer": "Profile",
 }
 
 func _ready() -> void:
@@ -16,6 +15,8 @@ func _ready() -> void:
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for section in GameSettings.SCHEMA:
+		if section == "multiplayer" and not OS.get_environment("HAZO_ACCOUNT_NAME").strip_edges().is_empty():
+			continue
 		var page := VBoxContainer.new()
 		page.name = SECTION_TITLES.get(section, str(section).capitalize())
 		page.add_theme_constant_override("separation", 12)

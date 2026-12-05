@@ -29,6 +29,10 @@ const SCHEMA := {
 			"min": 0.25, "max": 3.0, "step": 0.05,
 			"hint": "Multiplies how much grass, reeds and props are placed. Raise it if the ground looks bald between patches; lower it for performance.",
 		},
+		"grass_distance": {
+			"label": "Grass distance", "type": "float", "default": 1.0,
+			"min": 0.5, "max": 2.2, "step": 0.1, "suffix": "x",
+		},
 		"vsync": {"label": "V-Sync", "type": "bool", "default": true},
 		"fullscreen": {"label": "Fullscreen", "type": "bool", "default": true},
 	},
@@ -56,21 +60,7 @@ const SCHEMA := {
 			"hint": "What other players see above your head and in chat.",
 		},
 	},
-	"world": {
-		"world_seed": {
-			"label": "Seed", "type": "int", "default": 1337,
-			"min": 0, "max": 999999999, "step": 1,
-			"hint": "Changing this makes a different world. Takes effect on a new game.",
-		},
-		"biome_map_resolution": {
-			"label": "Biome map detail", "type": "enum", "default": 1,
-			"options": ["256", "512", "1024"],
-			"hint": "Resolution of the baked biome map. Higher is sharper biome borders but slower to generate.",
-		},
-	},
 }
-
-const BIOME_MAP_SIZES := [256, 512, 1024]
 const INT_MIN := -2147483648
 const INT_MAX := 2147483647
 const MSAA_MODES := [
@@ -162,10 +152,8 @@ var player_name: String:
 		if not account.is_empty():
 			return account.left(24)
 		return get_value(&"multiplayer", &"player_name")
-var world_seed: int:
-	get: return get_value(&"world", &"world_seed")
-var biome_map_resolution: int:
-	get: return BIOME_MAP_SIZES[get_value(&"world", &"biome_map_resolution")]
+var grass_distance: float:
+	get: return get_value(&"video", &"grass_distance")
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -218,8 +206,3 @@ func _apply_one(section: StringName, key: StringName, value: Variant) -> void:
 			var vp := get_viewport()
 			if vp != null:
 				vp.msaa_3d = MSAA_MODES[clampi(int(value), 0, MSAA_MODES.size() - 1)]
-
-func randomise_seed() -> int:
-	var s := randi() % 1000000000
-	set_value(&"world", &"world_seed", s)
-	return s

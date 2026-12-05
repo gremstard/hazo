@@ -56,14 +56,17 @@ func _ready() -> void:
 	_sync_terrain_material()
 	_place_water()
 
-	if multiplayer.is_server():
+	if Net.dedicated:
+		pass
+	elif multiplayer.is_server():
 		_spawn_player(multiplayer.get_unique_id())
 	else:
 		_announce_ready.call_deferred()
 		_spawned = true
 	_spawn_xz = _spawn_points.get(multiplayer.get_unique_id(), _find_land(spawn_hint))
 	_ground_height = biomes.height(_spawn_xz.x, _spawn_xz.y)
-	_await_local_player()
+	if not Net.dedicated:
+		_await_local_player()
 
 	fence = HazoBorderFence.new()
 	fence.name = "BorderFence"
@@ -105,7 +108,7 @@ func _kill(n: Node3D, cause: String) -> void:
 func _setup_climate() -> void:
 	if terrain_material == null:
 		return
-	climate_image = biomes.bake_climate_map(GameSettings.biome_map_resolution)
+	climate_image = biomes.bake_climate_map(HazoWorldFile.active().biome_map_size())
 	terrain_material.set_shader_parameter("climate_map",
 			ImageTexture.create_from_image(climate_image))
 
@@ -144,9 +147,11 @@ func _apply_settings() -> void:
 
 	if not multiplayer.is_server():
 		Net.apply_world_config(biomes)
-	if biomes.seed != GameSettings.world_seed:
-		biomes.seed = GameSettings.world_seed
-	var img := biomes.bake_biome_map(GameSettings.biome_map_resolution)
+	var world := HazoWorldFile.active()
+	biomes.seed = world.numeric()
+	biomes.map_type = world.resolved_map_type()
+	_setup_clock(world)
+	var img := biomes.bake_biome_map(world.biome_map_size())
 	if terrain_material != null:
 		terrain_material.set_shader_parameter("biome_map", ImageTexture.create_from_image(img))
 	_setup_climate()
@@ -154,6 +159,32 @@ func _apply_settings() -> void:
 	for light in find_children("*", "DirectionalLight3D", true, false):
 		(light as DirectionalLight3D).shadow_enabled = GameSettings.shadows_enabled
 	_apply_vegetation_density()
+	_apply_grass_distance()
+
+func _setup_clock(world: HazoWorldFile) -> void:
+	if day_cycle == null:
+		return
+	day_cycle.shared_clock = world.uses_shared_clock()
+	day_cycle.cycle_seconds = 60.0 * (HazoWorldFile.SHARED_CYCLE_MINUTES
+			if world.uses_shared_clock() else world.day_minutes)
+	if world.uses_shared_clock():
+		day_cycle.phase = DayCycle.shared_phase(Time.get_unix_time_from_system(),
+				day_cycle.cycle_seconds)
+		day_cycle.time_of_day = day_cycle._phase_to_tod(day_cycle.phase)
+	elif not multiplayer.is_server() and Net.world_config.has("phase"):
+		day_cycle.phase = float(Net.world_config["phase"])
+		day_cycle.time_of_day = day_cycle._phase_to_tod(day_cycle.phase)
+	else:
+		day_cycle.time_of_day = world.time_of_day
+
+func _save_world_state() -> void:
+	var world := HazoWorldFile.current
+	if world == null or world.path.is_empty() or not multiplayer.is_server():
+		return
+	if day_cycle != null:
+		world.time_of_day = day_cycle.time_of_day
+	world.last_played = int(Time.get_unix_time_from_system())
+	world.save()
 
 func _apply_vegetation_density() -> void:
 	if terrain == null:
@@ -176,12 +207,32 @@ func _apply_vegetation_density() -> void:
 			_veg_base_density[id] = float(gen.get("density"))
 		gen.set("density", _veg_base_density[id] * mult)
 
+var _veg_base_ratio: Dictionary = {}
+
+func _apply_grass_distance() -> void:
+	var inst := terrain.get_node_or_null("Vegetation") if terrain != null else null
+	var lib = inst.get("library") if inst != null else null
+	if lib == null:
+		return
+	for id in lib.call("get_all_item_ids"):
+		var item = lib.call("get_item", id)
+		if item == null or not item.has_meta(&"ground_cover"):
+			continue
+		if not _veg_base_ratio.has(id):
+			_veg_base_ratio[id] = item.get("_mesh_lod_distance_ratios")
+		var ratios := PackedFloat32Array()
+		for r in _veg_base_ratio[id]:
+			ratios.append(minf(r * GameSettings.grass_distance, 1.0))
+		item.set("_mesh_lod_distance_ratios", ratios)
+
 func _on_setting_changed(section: StringName, key: StringName, value: Variant) -> void:
 	if section != &"video":
 		return
 	match key:
 		&"vegetation_density":
 			_apply_vegetation_density()
+		&"grass_distance":
+			_apply_grass_distance()
 		&"view_distance":
 			view_distance = int(value)
 		&"fog_start_ratio":
@@ -438,6 +489,7 @@ func _process(_delta: float) -> void:
 	_follow_water()
 
 func _exit_tree() -> void:
+	_save_world_state()
 	Chat.active = false
 	Net.register_terrain_editor(Callable())
 

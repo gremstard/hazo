@@ -27,6 +27,7 @@ var _reconnect_left := 0
 var _reconnecting := false
 
 var world_config: Dictionary = {}
+var dedicated := false
 
 var _peer: ENetMultiplayerPeer
 
@@ -63,7 +64,7 @@ func host(port: int = DEFAULT_PORT, type: int = HazoGameType.Type.LOCAL,
 		return err
 	_use_auth(_server_auth)
 	multiplayer.multiplayer_peer = _peer
-	roster = {1: GameSettings.player_name.strip_edges().substr(0, NAME_MAX)}
+	roster = {} if dedicated else {1: GameSettings.player_name.strip_edges().substr(0, NAME_MAX)}
 	roster_changed.emit()
 	status.emit("Hosting %s on port %d%s" % [HazoGameType.display_name(type), port,
 			("  -  invite code %s" % invite_code) if not invite_code.is_empty() else ""])
@@ -264,7 +265,16 @@ func collect_world_config() -> Dictionary:
 			if n.begins_with("_") or p["type"] == TYPE_OBJECT:
 				continue
 			cfg[n] = biomes.get(n)
-	cfg["seed"] = GameSettings.world_seed
+	var w := HazoWorldFile.active()
+	cfg["seed"] = w.numeric()
+	cfg["map_type"] = w.resolved_map_type()
+	cfg["world_name"] = w.name
+	cfg["world_game_type"] = w.game_type
+	cfg["day_minutes"] = w.day_minutes
+	cfg["map_detail"] = w.map_detail
+	var cycle := get_tree().root.find_child("DayCycle", true, false)
+	if cycle != null:
+		cfg["phase"] = cycle.get("phase")
 	return cfg
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -277,8 +287,14 @@ func request_world_config() -> void:
 @rpc("authority", "call_remote", "reliable")
 func receive_world_config(cfg: Dictionary) -> void:
 	world_config = cfg
-	if cfg.has("seed"):
-		GameSettings.set_value(&"world", &"world_seed", int(cfg["seed"]))
+	var w := HazoWorldFile.new()
+	w.name = str(cfg.get("world_name", "Server"))
+	w.seed_text = str(int(cfg.get("seed", 0)))
+	w.map_type = int(cfg.get("map_type", HazoWorldFile.MapType.NATURAL))
+	w.game_type = int(cfg.get("world_game_type", game_type))
+	w.day_minutes = int(cfg.get("day_minutes", HazoWorldFile.DEFAULT_DAY_LENGTH))
+	w.map_detail = int(cfg.get("map_detail", 1))
+	HazoWorldFile.current = w
 	status.emit("Received world settings from host")
 	world_config_received.emit()
 
@@ -286,7 +302,7 @@ func apply_world_config(biomes: Resource) -> void:
 	if world_config.is_empty() or biomes == null:
 		return
 	for key in world_config:
-		if key == "seed":
+		if key == "seed" or key == "map_type":
 			continue
 		if key in biomes:
 			biomes.set(key, world_config[key])

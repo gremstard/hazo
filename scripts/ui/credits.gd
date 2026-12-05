@@ -3,7 +3,7 @@ extends RefCounted
 
 const SECTIONS := [
 	["Visual effects", [
-		["Stylized grass, water, sky and toon shaders", "Binbun3D", ""],
+		["Stylized grass, water, sky and toon shaders", "Binbun3D", "CC0"],
 	]],
 	["Animation", [
 		["Universal Animation Library 1 & 2", "Quaternius", "CC0"],
@@ -11,8 +11,8 @@ const SECTIONS := [
 	["Models", [
 		["Ultimate Nature Pack", "Quaternius", "CC0"],
 		["Modular Terrain Collection (shells, flowers, rocks...)", "Loafbrr", "CC0"],
-		["Metal fence gate (map-edge barricade)", "All Fences pack", ""],
-		["Player character", "CNT (Mixamo rig)", ""],
+		["Metal fence gate (map-edge barricade)", "All Fences pack", "CC0"],
+		["Player character (CNT)", "the HAZO developer", ""],
 	]],
 	["Textures", [
 		["Tiny Texture Packs 1, 2 and 3", "Screaming Brain Studios", "CC0"],

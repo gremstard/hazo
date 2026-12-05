@@ -12,6 +12,7 @@ extends SkeletonModifier3D
 @export var hide_head: bool = true
 @export var hidden_bone_name: StringName = &"Head"
 @export var hidden_head_scale: float = 0.01
+@export var shadow_bone_name: StringName = &""
 
 var stable_eye_height: float = 1.62
 var yaw: float = 0.0
@@ -20,6 +21,7 @@ var body: Node3D
 
 var _head_idx: int = -1
 var _hidden_idx: int = -1
+var _shadow_idx: int = -1
 
 func _ready() -> void:
 	active = true
@@ -28,6 +30,8 @@ func _resolve_bone(skeleton: Skeleton3D) -> void:
 	if _head_idx >= 0:
 		return
 	_hidden_idx = skeleton.find_bone(hidden_bone_name)
+	if shadow_bone_name != &"":
+		_shadow_idx = skeleton.find_bone(shadow_bone_name)
 	_head_idx = skeleton.find_bone(head_bone_name)
 	if _head_idx < 0:
 		push_error("HeadCameraModifier: bone '%s' not found on %s. Available head-ish bones: %s"
@@ -74,6 +78,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 		skeleton.set_bone_pose_rotation(_head_idx,
 				current * Quaternion(Vector3.RIGHT, deg_to_rad(-pitch * rotation_tfps)))
 
+	if _shadow_idx >= 0:
+		skeleton.set_bone_pose_position(_shadow_idx, skeleton.get_bone_pose_position(_head_idx))
+		skeleton.set_bone_pose_rotation(_shadow_idx, skeleton.get_bone_pose_rotation(_head_idx))
+		skeleton.set_bone_pose_scale(_shadow_idx, skeleton.get_bone_pose_scale(_head_idx))
 	if hide_head and _hidden_idx >= 0:
 		skeleton.set_bone_pose_scale(_hidden_idx, Vector3.ONE * hidden_head_scale)
 

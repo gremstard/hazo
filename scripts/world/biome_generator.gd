@@ -6,6 +6,7 @@ const INDEX_CHANNEL := VoxelBuffer.CHANNEL_INDICES
 const WEIGHT_CHANNEL := VoxelBuffer.CHANNEL_WEIGHTS
 const FULL_WEIGHT_SLOT0 := 15
 const TEXTURE_INDEX_OFFSET := 1
+const VEGETATION_LOD := 2
 
 @export var biomes: HazoBiomes:
 	set(v):
@@ -51,10 +52,12 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 			and lod <= biomes.cave_max_lod
 	if block_top < min_h - margin and not caves:
 		out_buffer.fill_f(-1.0, CHANNEL)
-		_fill_biome_indices(out_buffer, size, biome_ids)
+		_fill_biome_indices(out_buffer, size, biome_ids, heights, origin_in_voxels,
+				step, pad, false)
 		return
 
-	_fill_biome_indices(out_buffer, size, biome_ids)
+	_fill_biome_indices(out_buffer, size, biome_ids, heights, origin_in_voxels,
+			step, pad, caves)
 
 	var inv_margin: float = 1.0 / margin
 	for cz in size.z:
@@ -87,8 +90,7 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 							wx_of(origin_in_voxels, cx, step), wy,
 							wz_of(origin_in_voxels, cz, step),
 							h, profile, entrance)
-					if air > 0.0:
-						sdf = maxf(sdf, minf(air * inv_margin, 1.0))
+					sdf = maxf(sdf, clampf(air * inv_margin, -1.0, 1.0))
 				out_buffer.set_voxel_f(sdf, cx, cy, cz, CHANNEL)
 
 func wx_of(origin: Vector3i, cx: int, step: int) -> float:
@@ -121,7 +123,11 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 			heights[pz * pad + px] = hb.x
 			var inside: bool = px > 0 and px <= size.x and pz > 0 and pz <= size.z
 			if inside:
-				biome_ids[(pz - 1) * size.x + (px - 1)] = int(hb.y)
+				var zone := int(hb.y)
+				if step == 1 << VEGETATION_LOD and biomes.cave_mouth(wx, wz, hb.x,
+						biomes.cave_profile(zone)):
+					zone = HazoBiomes.Zone.UNDERGROUND
+				biome_ids[(pz - 1) * size.x + (px - 1)] = zone
 				min_h = minf(min_h, hb.x)
 				max_h = maxf(max_h, hb.x)
 
@@ -139,11 +145,25 @@ static func clear_cache() -> void:
 	_cache_mutex.unlock()
 
 func _fill_biome_indices(out_buffer: VoxelBuffer, size: Vector3i,
-		biome_ids: PackedByteArray) -> void:
+		biome_ids: PackedByteArray, heights: PackedFloat32Array, origin: Vector3i,
+		step: int, pad: int, underground: bool) -> void:
+	var stepf := float(step)
+	var under_index: int = HazoBiomes.Zone.UNDERGROUND + TEXTURE_INDEX_OFFSET
 	for cz in size.z:
 		for cx in size.x:
-			var lo := Vector3i(cx, 0, cz)
-			var hi := Vector3i(cx + 1, size.y, cz + 1)
-			out_buffer.fill_area(int(biome_ids[cz * size.x + cx]) + TEXTURE_INDEX_OFFSET,
-					lo, hi, INDEX_CHANNEL)
-			out_buffer.fill_area(FULL_WEIGHT_SLOT0, lo, hi, WEIGHT_CHANNEL)
+			var split := 0
+			if underground:
+				var idx: int = (cz + 1) * pad + (cx + 1)
+				var dx: float = (heights[idx + 1] - heights[idx - 1]) / (2.0 * stepf)
+				var dz: float = (heights[idx + pad] - heights[idx - pad]) / (2.0 * stepf)
+				var depth: float = (2.0 + 1.5 * stepf) * sqrt(1.0 + dx * dx + dz * dz)
+				split = clampi(ceili((heights[idx] - depth - float(origin.y)) / stepf),
+						0, size.y)
+			if split > 0:
+				out_buffer.fill_area(under_index, Vector3i(cx, 0, cz),
+						Vector3i(cx + 1, split, cz + 1), INDEX_CHANNEL)
+			if split < size.y:
+				out_buffer.fill_area(int(biome_ids[cz * size.x + cx]) + TEXTURE_INDEX_OFFSET,
+						Vector3i(cx, split, cz), Vector3i(cx + 1, size.y, cz + 1), INDEX_CHANNEL)
+			out_buffer.fill_area(FULL_WEIGHT_SLOT0, Vector3i(cx, 0, cz),
+					Vector3i(cx + 1, size.y, cz + 1), WEIGHT_CHANNEL)

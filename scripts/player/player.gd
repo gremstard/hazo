@@ -170,6 +170,53 @@ func _toon_character() -> void:
 					sm.cull_mode == BaseMaterial3D.CULL_DISABLED)
 			mi.set_surface_override_material(s, toon)
 
+func _build_head_shadow() -> StringName:
+	var head := skeleton.find_bone(&"Head")
+	if head < 0:
+		return &""
+	const NAME := &"HeadShadow"
+	var shadow := skeleton.add_bone(NAME)
+	skeleton.set_bone_parent(shadow, skeleton.get_bone_parent(head))
+	skeleton.set_bone_rest(shadow, skeleton.get_bone_rest(head))
+	skeleton.reset_bone_pose(shadow)
+	var under_head := {head: true}
+	for i in skeleton.get_bone_count():
+		var p := skeleton.get_bone_parent(i)
+		while p >= 0:
+			if p == head:
+				under_head[i] = true
+				break
+			p = skeleton.get_bone_parent(p)
+	for mi in skeleton.find_children("*", "MeshInstance3D", false, false):
+		var body_mesh := mi as MeshInstance3D
+		if body_mesh.skin == null:
+			continue
+		var skin: Skin = body_mesh.skin.duplicate()
+		var head_bind := Transform3D()
+		for b in skin.get_bind_count():
+			if _bind_bone(skin, b) == head:
+				head_bind = skin.get_bind_pose(b)
+		for b in skin.get_bind_count():
+			if under_head.has(_bind_bone(skin, b)):
+				skin.set_bind_bone(b, shadow)
+				if skin.get_bind_name(b) != &"":
+					skin.set_bind_name(b, NAME)
+				skin.set_bind_pose(b, head_bind)
+		var twin := MeshInstance3D.new()
+		twin.name = body_mesh.name + "Shadow"
+		twin.mesh = body_mesh.mesh
+		twin.skin = skin
+		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		twin.transform = body_mesh.transform
+		skeleton.add_child(twin)
+		twin.skeleton = twin.get_path_to(skeleton)
+		body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return NAME
+
+func _bind_bone(skin: Skin, b: int) -> int:
+	var n := skin.get_bind_name(b)
+	return skeleton.find_bone(n) if n != &"" else skin.get_bind_bone(b)
+
 func _build_head_rig() -> void:
 	if character_root == null:
 		return
@@ -194,6 +241,8 @@ func _build_head_rig() -> void:
 	head_camera.rotation_tfps = GameSettings.rotation_tfps
 	head_camera.eye_offset = config.eye_offset
 	head_camera.hide_head = is_local()
+	if is_local():
+		head_camera.shadow_bone_name = _build_head_shadow()
 	skeleton.add_child(head_camera)
 
 	if is_local():

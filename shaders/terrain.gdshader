@@ -47,11 +47,26 @@ varying vec3 world_normal;
 varying float v_snow;
 varying float v_packed;
 
+varying float v_under;
+
+const float UNDERGROUND_INDEX = 14.0;
+
+vec4 decode_8bit_vec4(float v) {
+	uint i = floatBitsToUint(v);
+	return vec4(float(i & 0xffu), float((i >> 8u) & 0xffu),
+			float((i >> 16u) & 0xffu), float((i >> 24u) & 0xffu));
+}
+
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 
-	float cover = snow_cover(wp, wn, climate_map, map_extent);
+	vec4 idx = decode_8bit_vec4(CUSTOM1.x);
+	vec4 wts = decode_8bit_vec4(CUSTOM1.y);
+	vec4 is_under = vec4(equal(idx, vec4(UNDERGROUND_INDEX)));
+	v_under = dot(is_under, wts) / max(dot(wts, vec4(1.0)), 0.0001);
+
+	float cover = snow_cover(wp, wn, climate_map, map_extent) * (1.0 - v_under);
 	vec3 tr = snow_trample(wp.xz);
 	float lift = snow_lift(wp, cover, tr.x);
 	VERTEX.y += lift / max(length(MODEL_MATRIX[1].xyz), 0.0001);
@@ -89,7 +104,9 @@ void fragment() {
 	float slope = degrees(acos(clamp(n.y, 0.0, 1.0)));
 	col = mix(col, rock_tint.rgb, smoothstep(rock_slope_start, rock_slope_end, slope));
 
-	float ice = texture(climate_map, clamp(uv, vec2(0.0), vec2(1.0))).g;
+	col = mix(col, rock_tint.rgb * 0.8, v_under);
+
+	float ice = texture(climate_map, clamp(uv, vec2(0.0), vec2(1.0))).g * (1.0 - v_under);
 	vec3 ice_col = mix(ice_deep_tint.rgb, ice_tint.rgb,
 			smoothstep(0.3, 0.7, texture(ground_texture, world_pos.xz * texture_scale * 3.0).r));
 	col = mix(col, ice_col, ice);
