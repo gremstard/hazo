@@ -37,7 +37,10 @@ var _ground_height: float
 var _cached_foot_offset: float = -1.0
 var _veg_base_density: Dictionary = {}
 
+static var current: HazoWorld
+
 func _ready() -> void:
+	current = self
 	players = Session.players
 	if terrain == null or players == null or biomes == null:
 		push_error("HazoWorld: biomes / terrain / players not wired.")
@@ -519,6 +522,8 @@ func _process(_delta: float) -> void:
 	_follow_water()
 
 func _exit_tree() -> void:
+	if current == self:
+		current = null
 	_save_world_state()
 	Chat.active = false
 	Net.register_terrain_editor(Callable())
@@ -533,6 +538,40 @@ func _apply_terrain_edit(position: Vector3, radius: float, add: bool) -> void:
 	tool_.set("channel", VoxelBuffer.CHANNEL_SDF)
 	tool_.set("mode", VoxelTool.MODE_ADD if add else VoxelTool.MODE_REMOVE)
 	tool_.call("do_sphere", position, radius)
+
+var _sdf_tool: Object
+
+func terrain_sdf(at: Vector3) -> float:
+	if _sdf_tool == null:
+		if terrain == null or not terrain.has_method("get_voxel_tool"):
+			return 1.0
+		_sdf_tool = terrain.call("get_voxel_tool")
+		_sdf_tool.set("channel", VoxelBuffer.CHANNEL_SDF)
+	if _sdf_tool.has_method("get_voxel_f_interpolated"):
+		return float(_sdf_tool.call("get_voxel_f_interpolated", at))
+	return float(_sdf_tool.call("get_voxel_f", Vector3i(at.round())))
+
+func surface_near(at: Vector3) -> float:
+	const STEP := 0.5
+	var y := at.y
+	var v := terrain_sdf(Vector3(at.x, y, at.z))
+	if v < 0.0:
+		for i in 160:
+			var y2 := y + STEP
+			var v2 := terrain_sdf(Vector3(at.x, y2, at.z))
+			if v2 >= 0.0:
+				return lerpf(y, y2, -v / maxf(v2 - v, 0.0001))
+			y = y2
+			v = v2
+		return NAN
+	for i in 6:
+		var y2 := y - STEP
+		var v2 := terrain_sdf(Vector3(at.x, y2, at.z))
+		if v2 < 0.0:
+			return lerpf(y2, y, -v2 / maxf(v - v2, 0.0001))
+		y = y2
+		v = v2
+	return NAN
 
 func _attach_viewer() -> void:
 	if not ClassDB.class_exists(&"VoxelViewer"):

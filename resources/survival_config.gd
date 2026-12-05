@@ -45,3 +45,7 @@ extends Resource
 @export_group("Statuses")
 @export var poison_damage: float = 0.5
 @export var radiation_damage: float = 0.25
+@export var broken_leg_drain: float = 0.15
+@export var bleed_from: float = 12.0
+@export var bleed_damage: float = 0.6
+@export var bleed_seconds: float = 20.0

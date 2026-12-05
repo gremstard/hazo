@@ -3,9 +3,7 @@ extends Node
 const DEFAULT_PORT := 27015
 
 var game_type: int = HazoGameType.Type.LOCAL
-var invite_code: String = ""
-var whitelist: PackedStringArray = PackedStringArray()
-var _join_code: String = ""
+var claim_version := ""
 var joined: bool = false
 
 signal status(text: String)
@@ -45,19 +43,11 @@ func is_online() -> bool:
 func is_host() -> bool:
 	return is_online() and multiplayer.is_server()
 
-func host(port: int = DEFAULT_PORT, type: int = HazoGameType.Type.LOCAL,
-		allowed: PackedStringArray = PackedStringArray(), fixed_code: String = "") -> Error:
+func host(port: int = DEFAULT_PORT) -> Error:
 	leave()
-	game_type = type
-	whitelist = allowed
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	invite_code = HazoGameType.new_invite_code(rng) \
-			if HazoGameType.rules(type)["access"] == HazoGameType.Access.INVITE else ""
-	if not fixed_code.is_empty() and not invite_code.is_empty():
-		invite_code = fixed_code.to_upper()
+	game_type = HazoGameType.Type.PUBLIC
 	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_server(port, HazoGameType.max_clients(type))
+	var err := _peer.create_server(port, HazoGameType.max_clients(game_type))
 	if err != OK:
 		status.emit("Could not host on port %d (error %d)" % [port, err])
 		_peer = null
@@ -66,14 +56,12 @@ func host(port: int = DEFAULT_PORT, type: int = HazoGameType.Type.LOCAL,
 	multiplayer.multiplayer_peer = _peer
 	roster = {} if dedicated else {1: GameSettings.player_name.strip_edges().substr(0, NAME_MAX)}
 	roster_changed.emit()
-	status.emit("Hosting %s on port %d%s" % [HazoGameType.display_name(type), port,
-			("  -  invite code %s" % invite_code) if not invite_code.is_empty() else ""])
+	status.emit("Hosting %s on port %d" % [HazoGameType.display_name(game_type), port])
 	session_started.emit()
 	return OK
 
-func join(address: String, port: int = DEFAULT_PORT, code: String = "") -> Error:
+func join(address: String, port: int = DEFAULT_PORT) -> Error:
 	leave()
-	_join_code = code.strip_edges().to_upper()
 	_last_address = address
 	_last_port = port
 	_reconnect_left = RECONNECT_TRIES
@@ -97,7 +85,6 @@ func play_offline() -> void:
 
 func leave() -> void:
 	world_config.clear()
-	invite_code = ""
 	joined = false
 	roster.clear()
 	_reconnecting = false
@@ -490,8 +477,8 @@ func _use_auth(callback: Callable) -> void:
 func _on_peer_authenticating(id: int) -> void:
 	if multiplayer.is_server():
 		return
-	var payload := JSON.stringify({"code": _join_code, "name": GameSettings.player_name,
-			"version": HazoVersion.current()})
+	var payload := JSON.stringify({"name": GameSettings.player_name,
+			"version": claim_version if not claim_version.is_empty() else HazoVersion.current()})
 	var sm := multiplayer as SceneMultiplayer
 	sm.send_auth(id, payload.to_utf8_buffer())
 	sm.complete_auth(id)
@@ -509,16 +496,7 @@ func _server_auth(id: int, data: PackedByteArray) -> void:
 		sm.disconnect_peer(id)
 		return
 	if ok:
-		match HazoGameType.rules(game_type)["access"]:
-			HazoGameType.Access.INVITE:
-				ok = str(msg.get("code", "")).to_upper() == invite_code
-			HazoGameType.Access.WHITELIST:
-				ok = str(msg.get("name", "")).strip_edges() in whitelist
-			HazoGameType.Access.OPEN:
-				ok = true
-	if ok:
 		sm.complete_auth(id)
 	else:
-		status.emit("Refused a player (%s)" % ("wrong invite code"
-				if game_type == HazoGameType.Type.LOCAL else "not whitelisted"))
+		status.emit("Refused a player (bad handshake)")
 		sm.disconnect_peer(id)

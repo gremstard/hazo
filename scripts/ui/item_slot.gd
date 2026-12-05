@@ -4,7 +4,6 @@ extends Control
 var hud: HazoInventoryHud
 var container := 0
 var index := 0
-var key_label := ""
 var selected := false
 
 func _ready() -> void:
@@ -22,20 +21,17 @@ func _draw() -> void:
 		return
 	var r := Rect2(Vector2.ZERO, size)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0, 0, 0, 0.42)
-	sb.set_corner_radius_all(int(size.x * 0.12))
-	sb.set_border_width_all(maxi(1, int(size.x * 0.03)))
-	sb.border_color = Color(1, 1, 1, 0.85) if selected else Color(1, 1, 1, 0.10)
+	sb.bg_color = Color(0, 0, 0, 0.45)
+	sb.set_corner_radius_all(int(size.x * 0.04))
+	sb.set_border_width_all(maxi(2, int(size.x * 0.06)))
+	sb.border_color = Color(1, 1, 1, 0.9) if selected else Color(1, 1, 1, 0.16)
 	draw_style_box(sb, r)
 	var s := slot()
 	var font := get_theme_default_font()
-	if not key_label.is_empty():
-		draw_string(font, Vector2(size.x * 0.08, size.y * 0.24), key_label,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, int(size.y * 0.2), Color(1, 1, 1, 0.45))
 	if s.is_empty():
 		return
 	var tex := hud.icons.icon(s["id"])
-	var inset := r.grow(-size.x * 0.12)
+	var inset := r.grow(-size.x * 0.14)
 	if tex != null:
 		draw_texture_rect(tex, inset, false)
 	else:

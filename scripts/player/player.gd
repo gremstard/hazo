@@ -446,6 +446,7 @@ func _simulate(delta: float) -> void:
 		move_and_slide()
 		if vitals != null:
 			vitals.impact(asked, velocity)
+		_ground_net(asked)
 		_detect_landing(was_floor)
 
 	_apply_height(delta)
@@ -867,6 +868,42 @@ func is_protected() -> bool:
 func protect(seconds: float) -> void:
 	if multiplayer.is_server():
 		net_protect_for = seconds
+
+var _net_pinned := 0.0
+var ground_net_catches := 0
+
+func _ground_net(asked: Vector3) -> void:
+	var w := HazoWorld.current
+	if w == null:
+		return
+	var feet := global_position
+	if _net_pinned > 0.0:
+		_net_pinned -= get_physics_process_delta_time()
+		if _has_real_ground():
+			_net_pinned = 0.0
+		elif velocity.y <= 0.0:
+			var top := w.surface_near(feet + Vector3.UP * 0.5)
+			if not is_nan(top) and feet.y < top + 0.05:
+				global_position.y = top + 0.02
+				velocity.y = 0.0
+		return
+	if w.terrain_sdf(feet + Vector3.UP * 0.4) >= -0.25 or _has_real_ground():
+		return
+	var surface := w.surface_near(feet + Vector3.UP * 0.4)
+	if is_nan(surface) or surface <= feet.y:
+		return
+	global_position.y = surface + 0.02
+	if vitals != null and asked.y < 0.0:
+		vitals.impact(Vector3(0.0, asked.y, 0.0), Vector3.ZERO)
+	velocity.y = 0.0
+	_net_pinned = 10.0
+	ground_net_catches += 1
+
+func _has_real_ground() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5,
+			global_position + Vector3.DOWN * 0.8)
+	q.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 func teleported() -> void:
 	velocity = Vector3.ZERO

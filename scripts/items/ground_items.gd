@@ -33,12 +33,17 @@ var _drop_nodes := {}
 var _refresh_t := 0.0
 var target := ""
 var _highlight: ShaderMaterial
+var _idle_glow: ShaderMaterial
 
 signal target_changed(key: String)
 
 func _ready() -> void:
 	_highlight = ShaderMaterial.new()
 	_highlight.shader = preload("res://shaders/item_highlight.gdshader")
+	_idle_glow = ShaderMaterial.new()
+	_idle_glow.shader = _highlight.shader
+	_idle_glow.set_shader_parameter(&"strength", 0.45)
+	_idle_glow.set_shader_parameter(&"pulse_speed", 1.3)
 	Net.register_items(self)
 
 func _exit_tree() -> void:
@@ -250,6 +255,7 @@ func _make_node(it: Dictionary) -> MeshInstance3D:
 		n.scale = Vector3.ONE * float(look["scale"])
 		n.set_meta("lift", -(look["aabb"] as AABB).position.y * float(look["scale"]))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.material_overlay = _idle_glow
 	n.rotation.y = float(it["yaw"])
 	add_child(n)
 	n.global_position = (it["pos"] as Vector3) + Vector3.UP * float(n.get_meta("lift"))
@@ -300,7 +306,7 @@ func _aim(cam: Camera3D) -> void:
 func _set_highlight(key: String, on: bool) -> void:
 	var n := _node_for(key)
 	if n != null:
-		n.material_overlay = _highlight if on else null
+		n.material_overlay = _highlight if on else _idle_glow
 
 func _node_for(key: String) -> MeshInstance3D:
 	if key.is_empty():

@@ -97,6 +97,7 @@ func _build() -> void:
 			["Break leg", func(v): v.add_status(HazoVitals.Status.BROKEN_LEG, 45.0)],
 			["Poison", func(v): v.add_status(HazoVitals.Status.POISON, 20.0)],
 			["Radiation", func(v): v.add_status(HazoVitals.Status.RADIATION, 30.0)],
+			["Bleed", func(v): v.add_status(HazoVitals.Status.BLEEDING, v.cfg.bleed_seconds)],
 			["Starve", func(v):
 				v.p.net_food = 0.5
 				v.p.net_water = 0.5],

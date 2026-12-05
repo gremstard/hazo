@@ -116,24 +116,23 @@ func _on_dead_changed(dead: bool) -> void:
 func _draw_hud() -> void:
 	var vs := _canvas.size
 	var u := vs.y / 1080.0
-	var thick := maxf(3.0, roundf(6.0 * u))
+	var thick := maxf(6.0, roundf(14.0 * u))
 	_draw_needs(vs, u, thick)
 	_draw_stamina(vs, u, thick)
 	_draw_health(vs, u, thick)
 	_draw_statuses(vs, u, thick)
 
-func _draw_needs(vs: Vector2, u: float, thick: float) -> void:
-	var gap := maxf(2.0, roundf(3.0 * u))
+func _draw_needs(vs: Vector2, _u: float, thick: float) -> void:
 	var length := vs.y * 0.56
 	_canvas.draw_rect(Rect2(0, 0, thick, length * clampf(_food, 0.0, 1.0)), FOOD)
-	_canvas.draw_rect(Rect2(thick + gap, 0, thick, length * clampf(_water, 0.0, 1.0)), WATER)
+	_canvas.draw_rect(Rect2(thick, 0, thick, length * clampf(_water, 0.0, 1.0)), WATER)
 
 func _draw_stamina(vs: Vector2, u: float, thick: float) -> void:
 	var a := float(_alpha["stamina"])
 	if a <= 0.001:
 		return
 	var margin := roundf(16.0 * u)
-	var left := margin + thick * 2.0 + roundf(3.0 * u)
+	var left := margin + thick * 2.0
 	var right := HazoInventoryHud.column_left(vs) - margin
 	var cx := (left + right) * 0.5
 	var y := margin
@@ -178,9 +177,9 @@ func _draw_health(vs: Vector2, _u: float, thick: float) -> void:
 		_canvas.draw_rect(r, color)
 
 func _draw_statuses(vs: Vector2, u: float, thick: float) -> void:
-	var s := roundf(24.0 * u)
-	var gap := roundf(6.0 * u)
-	var x := roundf(10.0 * u)
+	var s := roundf(46.0 * u)
+	var gap := roundf(8.0 * u)
+	var x := roundf(12.0 * u)
 	var y := vs.y - thick - roundf(10.0 * u) - s
 	for bit in HazoVitals.SHOWN:
 		if not _status_age.has(bit):
@@ -211,6 +210,14 @@ func _draw_icon(bit: int, r: Rect2) -> void:
 			for end in [a1, b2]:
 				_canvas.draw_circle(end, w * 0.85, bone)
 			_canvas.draw_line(a2, b1, Color(0.85, 0.2, 0.15), maxf(1.0, w * 0.4), true)
+		HazoVitals.Status.BLEEDING:
+			var red := Color(0.80, 0.06, 0.06)
+			var rad := e * 0.25
+			var bottom := c + Vector2(-e * 0.08, e * 0.12)
+			_canvas.draw_circle(bottom, rad, red)
+			_canvas.draw_colored_polygon(PackedVector2Array([
+				bottom + Vector2(0, -e * 0.58), bottom + Vector2(-rad, 0), bottom + Vector2(rad, 0)]), red)
+			_canvas.draw_circle(c + Vector2(e * 0.32, e * 0.34), e * 0.09, red)
 		HazoVitals.Status.POISON:
 			var g := Color(0.48, 0.86, 0.30)
 			var rad := e * 0.27

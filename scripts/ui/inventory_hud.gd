@@ -3,6 +3,8 @@ extends CanvasLayer
 
 const BAG_COLUMNS := 6
 const TOAST_LIFE := 2.6
+const HOT_SLOT := 78.0
+const BAG_SLOT := 92.0
 
 var player: HazoPlayer
 var icons: HazoItemIcons
@@ -21,7 +23,7 @@ var _was_dead := false
 
 static func column_left(vs: Vector2) -> float:
 	var u := vs.y / 1080.0
-	return vs.x - roundf(16.0 * u) - roundf(56.0 * u)
+	return vs.x - roundf(16.0 * u) - roundf(HOT_SLOT * u)
 
 func _ready() -> void:
 	layer = 4
@@ -41,7 +43,7 @@ func _ready() -> void:
 	_panel = Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.05, 0.06, 0.92)
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(3)
 	_panel.add_theme_stylebox_override("panel", sb)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.visible = false
@@ -75,7 +77,6 @@ func _rebuild(inv: HazoInventory) -> void:
 	_bag_slots.clear()
 	for i in inv.hotbar.size():
 		_hot_slots.append(_make_slot(HazoInventory.Place.HOTBAR, i, _root))
-		_hot_slots[i].key_label = str(i + 1) if i < 9 else ""
 	for i in inv.bag.size():
 		_bag_slots.append(_make_slot(HazoInventory.Place.BAG, i, _panel))
 	_last_vs = Vector2.ZERO
@@ -93,14 +94,14 @@ func _make_slot(c: int, i: int, parent: Control) -> HazoSlot:
 func _layout(vs: Vector2) -> void:
 	var u := vs.y / 1080.0
 	var margin := roundf(16.0 * u)
-	var hs := roundf(56.0 * u)
-	var gap := roundf(6.0 * u)
+	var hs := roundf(HOT_SLOT * u)
+	var gap := roundf(8.0 * u)
 	for i in _hot_slots.size():
 		_hot_slots[i].position = Vector2(vs.x - margin - hs, margin + i * (hs + gap))
 		_hot_slots[i].size = Vector2(hs, hs)
-	var bs := roundf(68.0 * u)
+	var bs := roundf(BAG_SLOT * u)
 	var bgap := roundf(8.0 * u)
-	var pad := roundf(18.0 * u)
+	var pad := roundf(16.0 * u)
 	var cols := mini(BAG_COLUMNS, maxi(1, _bag_slots.size()))
 	var rows := ceili(float(_bag_slots.size()) / cols)
 	var grid := Vector2(cols * bs + (cols - 1) * bgap, rows * bs + (rows - 1) * bgap)
@@ -179,8 +180,8 @@ func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 func _draw_toasts(vs: Vector2, u: float, font: Font) -> void:
 	var right := column_left(vs) - roundf(12.0 * u)
 	var row := roundf(30.0 * u)
-	var y := roundf(16.0 * u) + roundf(56.0 * u) * 0.5 - row * 0.5
-	y = maxf(y, roundf(16.0 * u) + roundf(14.0 * u))
+	var y := roundf(16.0 * u) + roundf(HOT_SLOT * u) * 0.5 - row * 0.5
+	y = maxf(y, roundf(16.0 * u) + roundf(26.0 * u))
 	var fs := int(roundf(18.0 * u))
 	for i in range(_toasts.size() - 1, -1, -1):
 		var t: Dictionary = _toasts[i]

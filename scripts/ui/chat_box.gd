@@ -97,8 +97,6 @@ func _refresh_roster() -> void:
 	var ids: Array = Net.roster.keys()
 	ids.sort()
 	var lines := ["[b]Players (%d)[/b]" % ids.size()]
-	if multiplayer.is_server() and not Net.invite_code.is_empty():
-		lines.append("[color=#fd9]Invite code: %s[/color]" % Net.invite_code)
 	for id in ids:
 		var tag := " [color=#9fd]you[/color]" if id == multiplayer.get_unique_id() else ""
 		var hosting := " [color=#fd9]host[/color]" if id == 1 else ""

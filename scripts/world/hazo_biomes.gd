@@ -49,6 +49,11 @@ const WEIGHT_EPSILON := 0.002
 @export var coastal_band: float = 28.0
 @export var coast_break_period: float = 520.0
 @export_range(-1.0, 1.0, 0.01) var coast_break_bias: float = 0.32
+@export var hybrid_period: float = 760.0
+@export_range(-1.0, 1.0, 0.01) var hybrid_bias: float = 0.52
+@export_range(0.0, 0.5, 0.01) var hybrid_mix: float = 0.2
+const HYBRID_PATCH_CUT := 0.31
+@export var hybrid_patch_period: float = 16.0
 @export var shore_top: float = 2.5
 @export var coastal_mid_top: float = 8.0
 
@@ -117,6 +122,9 @@ var _mountainness := FastNoiseLite.new()
 var _grass := FastNoiseLite.new()
 var _coast := FastNoiseLite.new()
 var _coast_break := FastNoiseLite.new()
+var _hybrid := FastNoiseLite.new()
+var _partner := FastNoiseLite.new()
+var _hybrid_patch := FastNoiseLite.new()
 var _dune := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
@@ -173,6 +181,9 @@ func _setup() -> void:
 	_init_noise(_grass, seed + 202, grassland_period, 4)
 	_init_noise(_coast, seed + 606, coastal_period, 2)
 	_init_noise(_coast_break, seed + 909, coast_break_period, 2)
+	_init_noise(_hybrid, seed + 1001, hybrid_period, 1)
+	_init_noise(_partner, seed + 1102, hybrid_period * 1.4, 1)
+	_init_noise(_hybrid_patch, seed + 1203, hybrid_patch_period, 2)
 	_init_noise(_dune, seed + 303, desert_period, 2)
 	_init_noise(_ridge, seed + 707, mountain_ridge_period, 3)
 	_init_noise(_detail, seed + 404, detail_period, 3)
@@ -395,14 +406,16 @@ func height_and_zone(x: float, z: float) -> Vector2:
 	if ice > 0.5 or g.y > 0.5:
 		return Vector2(h, float(Zone.ICELANDS))
 
-	var best := 0
-	for i in range(1, BIOME_COUNT):
-		if w[i] > w[best]:
-			best = i
-	var zone := zone_for(best, base, w[Biome.GRASSLAND], x, z)
-	if zone != Zone.COASTAL_SHORE and best != Biome.MOUNTAINS \
+	var best := int(w[W_FIRST])
+	var fol := best
+	var grass_w: float = w[Biome.GRASSLAND]
+	if w[W_HYBRID] > 0.5 and _n01(_hybrid_patch, x, z) > HYBRID_PATCH_CUT:
+		fol = int(w[W_PARTNER])
+		grass_w = w[best]
+	var zone := zone_for(fol, base, grass_w, x, z)
+	if zone != Zone.COASTAL_SHORE and fol != Biome.MOUNTAINS \
 			and temperature_from(z, h, w) < snow_zone_temp:
-		match best:
+		match fol:
 			Biome.GRASSLAND: zone = Zone.SNOW_GRASS
 			Biome.COASTAL: zone = Zone.SNOW_COAST
 			Biome.DESERT: zone = Zone.SNOW_DESERT
@@ -438,8 +451,12 @@ func mountainousness(x: float, z: float) -> float:
 	_setup()
 	return _mountainness.get_noise_2d(x, z) + mountain_bias
 
+const W_HYBRID := 4
+const W_FIRST := 5
+const W_PARTNER := 6
+
 func weights_from(base: float, x: float, z: float) -> PackedFloat32Array:
-	var w := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	var w := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0])
 	var above: float = base - sea_level
 
 	var inland: float = smoothstep(0.0, coastal_band, above)
@@ -465,7 +482,35 @@ func weights_from(base: float, x: float, z: float) -> PackedFloat32Array:
 			w[i] /= total
 	else:
 		w[Biome.GRASSLAND] = 1.0
+
+	var first := _dominant(w)
+	w[W_FIRST] = first
+	var k := hybrid_at(x, z) if above > -12.0 else 0.0
+	if k > 0.0:
+		var b := hybrid_partner(first, x, z)
+		var take := hybrid_mix * k
+		for i in BIOME_COUNT:
+			w[i] *= 1.0 - take
+		w[b] += take
+		w[W_HYBRID] = k
+		w[W_PARTNER] = b
 	return w
+
+static func _dominant(w: PackedFloat32Array) -> int:
+	var best := 0
+	for i in range(1, BIOME_COUNT):
+		if w[i] > w[best]:
+			best = i
+	return best
+
+func hybrid_at(x: float, z: float) -> float:
+	_setup()
+	return smoothstep(-0.05, 0.05, _hybrid.get_noise_2d(x, z) - hybrid_bias)
+
+func hybrid_partner(first: int, x: float, z: float) -> int:
+	_setup()
+	var pick: int = posmod(floori(_partner.get_noise_2d(x, z) * 6.0), BIOME_COUNT - 1)
+	return pick if pick < first else pick + 1
 
 func weights(x: float, z: float) -> PackedFloat32Array:
 	return weights_from(base_height(x, z), x, z)
@@ -572,5 +617,13 @@ func bake_biome_map(resolution: int = 512) -> Image:
 		for px in h_res:
 			var x: float = -ext.x + (float(px) + 0.5) * (ext.x * 2.0 / h_res)
 			var w := weights(x, z)
+			var k: float = w[W_HYBRID]
+			if k > 0.0:
+				var fol := int(w[W_PARTNER]) \
+						if _n01(_hybrid_patch, x, z) > HYBRID_PATCH_CUT else int(w[W_FIRST])
+				var take := k * (1.0 - hybrid_mix)
+				for i in BIOME_COUNT:
+					w[i] *= 1.0 - take
+				w[fol] += take
 			img.set_pixel(px, py, Color(w[0], w[1], w[2], w[3]))
 	return img

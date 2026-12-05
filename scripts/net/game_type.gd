@@ -36,10 +36,3 @@ static func max_clients(t: int) -> int:
 
 static func display_name(t: int) -> String:
 	return "Type %d - %s" % [t, rules(t)["name"]]
-
-static func new_invite_code(rng: RandomNumberGenerator) -> String:
-	const ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-	var s := ""
-	for i in 6:
-		s += ALPHABET[rng.randi_range(0, ALPHABET.length() - 1)]
-	return s

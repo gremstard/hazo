@@ -185,25 +185,12 @@ func _show_create() -> void:
 		refresh.call())
 	form.add_child(UiKit.row("Map", map_pick))
 
-	var types: Array = []
-	for t in [HazoGameType.Type.LOCAL, HazoGameType.Type.PRIVATE, HazoGameType.Type.PUBLIC]:
-		types.append(HazoGameType.display_name(t))
 	var day_names: Array = []
 	for m in HazoWorldFile.DAY_LENGTHS:
 		day_names.append("%d min" % m)
 	var day_pick := UiKit.dropdown(day_names,
 			HazoWorldFile.DAY_LENGTHS.find(HazoWorldFile.DEFAULT_DAY_LENGTH),
 			func(i: int): w.day_minutes = HazoWorldFile.DAY_LENGTHS[i])
-	var lock_day := func():
-		var shared := w.uses_shared_clock()
-		day_pick.disabled = shared
-		if shared:
-			day_pick.selected = HazoWorldFile.DAY_LENGTHS.find(HazoWorldFile.SHARED_CYCLE_MINUTES)
-		else:
-			day_pick.selected = HazoWorldFile.DAY_LENGTHS.find(w.day_minutes)
-	form.add_child(UiKit.row("Rules", UiKit.dropdown(types, 0, func(i: int):
-		w.game_type = i + 1
-		lock_day.call())))
 	form.add_child(UiKit.row("Day length", day_pick))
 	form.add_child(UiKit.row("Fall damage", UiKit.checkbox(w.fall_damage,
 			func(v: bool): w.fall_damage = v)))
@@ -338,7 +325,7 @@ func _start_dedicated() -> void:
 		w.name = world_name
 		w.path = path
 		w.seed_text = opts.get("seed", HazoWorldFile.random_seed_text())
-		w.game_type = clampi(int(opts.get("type", "3")), 2, 3)
+		w.game_type = HazoGameType.Type.PUBLIC
 		w.day_minutes = HazoWorldFile.SHARED_CYCLE_MINUTES
 		if opts.has("fall-damage"):
 			w.fall_damage = not (str(opts["fall-damage"]).to_lower() in ["off", "0", "false", "no"])
@@ -349,16 +336,15 @@ func _start_dedicated() -> void:
 					w.map_type = t
 		w.save()
 	HazoWorldFile.current = w
-	var type := w.game_type if w.game_type != HazoGameType.Type.LOCAL else HazoGameType.Type.PUBLIC
 	Net.dedicated = true
 	Net.status.connect(func(line: String): print("HAZO server: " + line))
 	Net.chat_line.connect(func(line: String): print("HAZO chat: " + line))
 	var port := int(opts.get("port", str(Net.DEFAULT_PORT)))
-	if Net.host(port, type) != OK:
+	if Net.host(port) != OK:
 		push_error("HAZO server: could not open port %d" % port)
 		get_tree().quit(1)
 		return
 	print("HAZO server: '%s' (%s, seed '%s', %s) on port %d" % [w.name,
 			HazoWorldFile.MAP_TYPE_NAMES[w.resolved_map_type()], w.seed_text,
-			HazoGameType.display_name(type), port])
+			HazoGameType.display_name(HazoGameType.Type.PUBLIC), port])
 	get_tree().change_scene_to_file(WORLD)

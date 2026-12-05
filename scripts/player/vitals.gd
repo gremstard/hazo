@@ -1,9 +1,9 @@
 class_name HazoVitals
 extends RefCounted
 
-enum Status { BROKEN_LEG = 1, POISON = 2, RADIATION = 4 }
+enum Status { BROKEN_LEG = 1, POISON = 2, RADIATION = 4, BLEEDING = 8 }
 const EXHAUSTED := 1 << 8
-const SHOWN := [Status.BROKEN_LEG, Status.POISON, Status.RADIATION]
+const SHOWN := [Status.BLEEDING, Status.BROKEN_LEG, Status.POISON, Status.RADIATION]
 
 var p: HazoPlayer
 var cfg: SurvivalConfig
@@ -69,6 +69,13 @@ func _tick_needs(delta: float) -> void:
 	if has(Status.RADIATION):
 		hurt += cfg.radiation_damage
 		cause = "radiation"
+	if has(Status.BROKEN_LEG):
+		hurt += cfg.broken_leg_drain
+		cause = "broken leg"
+	if has(Status.BLEEDING):
+		var left := float(_timers.get(Status.BLEEDING, 0.0)) / maxf(cfg.bleed_seconds, 0.001)
+		hurt += cfg.bleed_damage * clampf(left, 0.0, 1.0)
+		cause = "bled out"
 	if hurt > 0.0:
 		damage(hurt * delta, cause)
 	elif p.net_food >= cfg.regen_min and p.net_water >= cfg.regen_min:
@@ -114,6 +121,8 @@ func impact(before: Vector3, after: Vector3) -> void:
 		return
 	if d.y < 0.0 and v_hurt >= cfg.broken_leg_damage and not p.is_protected():
 		add_status(Status.BROKEN_LEG, cfg.broken_leg_seconds)
+	if v_hurt + h_hurt >= cfg.bleed_from and not p.is_protected():
+		add_status(Status.BLEEDING, cfg.bleed_seconds)
 	damage(v_hurt + h_hurt, "fell" if v_hurt >= h_hurt else "crashed")
 
 func _curve(dv: float, safe: float, lethal: float) -> float:

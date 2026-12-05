@@ -15,6 +15,7 @@ extends SkeletonModifier3D
 @export var shadow_bone_name: StringName = &""
 
 var stable_eye_height: float = 1.62
+const NOD := Vector3(0.0, 0.12, -0.10)
 var yaw: float = 0.0
 var pitch: float = 0.0
 var body: Node3D
@@ -61,11 +62,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 			* Quaternion(bone_in_body.basis.orthonormalized())
 	var scaled_dev: Quaternion = Quaternion.IDENTITY.slerp(dev.normalized(), rotation_tfps)
 
-	var look_blend := Basis(Vector3.RIGHT, deg_to_rad(pitch * rotation_tfps))
+	var look := Basis(Vector3.RIGHT, deg_to_rad(pitch))
 
-	var offset: Vector3 = (Basis(scaled_dev) * look_blend) * eye_offset
-	var stable_pos := Vector3(offset.x, stable_eye_height, offset.z)
-	var animated_pos: Vector3 = bone_in_body.origin + offset
+	var nod: Vector3 = look * NOD - NOD
+	var stable_pos := Vector3(eye_offset.x, stable_eye_height, eye_offset.z) + nod
+	var animated_pos: Vector3 = bone_in_body.origin + Basis(scaled_dev) * (eye_offset + nod)
 	var local_pos: Vector3 = stable_pos.lerp(animated_pos, movement_tfps)
 
 	var aim := Basis(Vector3.RIGHT, deg_to_rad(pitch))
@@ -73,10 +74,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 
 	camera.global_transform = body.global_transform * Transform3D(local_basis, local_pos)
 
-	if _head_idx >= 0 and rotation_tfps > 0.0:
+	if _head_idx >= 0:
 		var current: Quaternion = skeleton.get_bone_pose_rotation(_head_idx)
 		skeleton.set_bone_pose_rotation(_head_idx,
-				current * Quaternion(Vector3.RIGHT, deg_to_rad(-pitch * rotation_tfps)))
+				current * Quaternion(Vector3.RIGHT, deg_to_rad(-pitch)))
 
 	if _shadow_idx >= 0:
 		skeleton.set_bone_pose_position(_shadow_idx, skeleton.get_bone_pose_position(_head_idx))
