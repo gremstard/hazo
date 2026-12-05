@@ -8,19 +8,30 @@ const PICK_REACH := 2.6
 const PICK_SERVER_REACH := 4.0
 
 const ZONE_ITEMS := {
-	HazoBiomes.Zone.GRASS_CORE: [0.55, {&"twig": 4, &"branch": 3, &"rock": 1, &"pebble": 1}],
-	HazoBiomes.Zone.GRASS_MID: [0.40, {&"twig": 3, &"branch": 2, &"rock": 1, &"pebble": 2}],
-	HazoBiomes.Zone.GRASS_EDGE: [0.30, {&"twig": 2, &"branch": 1, &"rock": 2, &"pebble": 3}],
-	HazoBiomes.Zone.COASTAL_SHORE: [0.30, {&"pebble": 4, &"rock": 2, &"twig": 1, &"branch": 1}],
-	HazoBiomes.Zone.COASTAL_MID: [0.30, {&"pebble": 3, &"rock": 2, &"twig": 2}],
-	HazoBiomes.Zone.COASTAL_INLAND: [0.35, {&"pebble": 2, &"rock": 2, &"twig": 2, &"branch": 1}],
-	HazoBiomes.Zone.DESERT_NATURAL: [0.25, {&"pebble": 3, &"rock": 3, &"twig": 1}],
+	HazoBiomes.Zone.GRASS_CORE: [0.55, {&"stick": 4, &"branch": 3, &"rock": 1, &"pebble": 2}],
+	HazoBiomes.Zone.GRASS_MID: [0.40, {&"stick": 3, &"branch": 2, &"rock": 1, &"pebble": 2}],
+	HazoBiomes.Zone.GRASS_EDGE: [0.30, {&"stick": 1, &"branch": 1, &"rock": 2, &"pebble": 3}],
+	HazoBiomes.Zone.COASTAL_SHORE: [0.35, {&"pebble": 5, &"rock": 2}],
+	HazoBiomes.Zone.COASTAL_MID: [0.30, {&"pebble": 3, &"rock": 2}],
+	HazoBiomes.Zone.COASTAL_INLAND: [0.35, {&"pebble": 2, &"rock": 2, &"stick": 2, &"branch": 1}],
+	HazoBiomes.Zone.DESERT_NATURAL: [0.25, {&"pebble": 2, &"rock": 3, &"stick": 1}],
 	HazoBiomes.Zone.DESERT_DUNES: [0.08, {&"pebble": 1}],
-	HazoBiomes.Zone.MOUNTAINS: [0.45, {&"rock": 4, &"pebble": 4}],
-	HazoBiomes.Zone.SNOW_GRASS: [0.35, {&"twig": 2, &"branch": 2, &"rock": 1, &"pebble": 1}],
+	HazoBiomes.Zone.MOUNTAINS: [0.45, {&"rock": 4, &"pebble": 3, &"stick": 1}],
+	HazoBiomes.Zone.SNOW_GRASS: [0.35, {&"stick": 2, &"branch": 2, &"rock": 1, &"pebble": 1}],
 	HazoBiomes.Zone.SNOW_COAST: [0.25, {&"pebble": 3, &"rock": 2}],
 	HazoBiomes.Zone.SNOW_DESERT: [0.20, {&"pebble": 2, &"rock": 2}],
 }
+const PEBBLE_ABOVE_WATER := 3.5
+
+const PLANT_CANDIDATES := 12
+const PLANT_FIRST := 100
+const PLANT_ZONES := {
+	HazoBiomes.Zone.GRASS_EDGE: 0.50, HazoBiomes.Zone.GRASS_MID: 0.45,
+	HazoBiomes.Zone.GRASS_CORE: 0.12, HazoBiomes.Zone.COASTAL_INLAND: 0.45,
+	HazoBiomes.Zone.COASTAL_MID: 0.35, HazoBiomes.Zone.DESERT_NATURAL: 0.12,
+	HazoBiomes.Zone.SNOW_GRASS: 0.10,
+}
+const HARVEST := {&"yellow_grass": [&"fiber", 4]}
 
 var biomes: HazoBiomes
 
@@ -74,8 +85,32 @@ func _cell_items(cell: Vector2i) -> Array:
 		var key := "s:%d:%d:%d" % [cell.x, cell.y, i]
 		if taken.has(key):
 			continue
-		out.append({"key": key, "id": _weighted(table[1], pick),
+		var weights: Dictionary = table[1]
+		if h > biomes.sea_level + PEBBLE_ABOVE_WATER and weights.has(&"pebble"):
+			weights = weights.duplicate()
+			weights.erase(&"pebble")
+		if weights.is_empty():
+			continue
+		out.append({"key": key, "id": _weighted(weights, pick),
 				"pos": Vector3(x, h, z), "yaw": yaw, "n": 1})
+	for i in PLANT_CANDIDATES:
+		var x := (float(cell.x) + rng.randf()) * CELL
+		var z := (float(cell.y) + rng.randf()) * CELL
+		var keep := rng.randf()
+		var yaw := rng.randf() * TAU
+		if absf(x) > half.x - 2.0 or absf(z) > half.y - 2.0:
+			continue
+		var hz := biomes.height_and_zone(x, z)
+		if keep > float(PLANT_ZONES.get(int(hz.y), 0.0)):
+			continue
+		var h: float = hz.x
+		if h < biomes.sea_level + 0.4:
+			continue
+		var key := "s:%d:%d:%d" % [cell.x, cell.y, PLANT_FIRST + i]
+		if taken.has(key):
+			continue
+		out.append({"key": key, "id": &"yellow_grass", "pos": Vector3(x, h, z),
+				"yaw": yaw, "n": 1})
 	return out
 
 static func _weighted(weights: Dictionary, r: float) -> StringName:
@@ -109,6 +144,13 @@ func server_pickup(peer: int, key: String) -> void:
 		return
 	if p.global_position.distance_to(it["pos"]) > PICK_SERVER_REACH:
 		return
+	if HARVEST.has(it["id"]):
+		var h: Array = HARVEST[it["id"]]
+		_remove(key)
+		Net.broadcast_gone(key)
+		if Net.use != null:
+			Net.use.give_item(p, h[0], int(h[1]))
+		return
 	var left := p.inventory.add(it["id"], int(it["n"]))
 	if left == int(it["n"]):
 		return
@@ -138,6 +180,33 @@ func server_drop(peer: int, c: int, i: int, count: int) -> void:
 	_push_inventory(p)
 	var ahead := p.global_position + p.global_transform.basis.z * -0.9
 	drop_at(s["id"], int(s["n"]), ahead)
+
+func server_remove(key: String) -> void:
+	_remove(key)
+	Net.broadcast_gone(key)
+
+func loose_on_ray(origin: Vector3, dir: Vector3, reach: float, ids: Array) -> String:
+	var pool := []
+	var c := Vector2i(floori(origin.x / CELL), floori(origin.z / CELL))
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			pool.append_array(_cell_items(c + Vector2i(dx, dz)))
+	pool.append_array(dropped.values())
+	var best := ""
+	var best_off := INF
+	for it in pool:
+		if not ids.has(it["id"]):
+			continue
+		var to: Vector3 = (it["pos"] as Vector3) + Vector3.UP * 0.06 - origin
+		var along := to.dot(dir)
+		if along < 0.2 or along > reach + 0.3:
+			continue
+		var off := (to - dir * along).length()
+		var allow := 0.3 + 0.25 * float(HazoItems.def(it["id"]).get("size", 0.3))
+		if off < allow and off < best_off:
+			best_off = off
+			best = it["key"]
+	return best
 
 func drop_at(id: StringName, n: int, at: Vector3) -> void:
 	var key := "d:%d" % _next_drop

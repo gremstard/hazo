@@ -1,0 +1,430 @@
+class_name HazoBuilding
+extends Node3D
+
+const CELL := 1.0
+const REACH := 5.0
+const SERVER_REACH := 7.0
+const WALL_T := 0.12
+const DOOR_T := 0.08
+const SLAB_T := 0.10
+const DOOR_REACH := 2.8
+
+const HP := {
+	&"wood_foundation": 500.0, &"wood_wall": 300.0, &"wooden_door": 200.0,
+	&"wood_ceiling": 80.0, &"crude_workstation": 250.0,
+}
+
+static var current: HazoBuilding
+
+var pieces := {}
+var _slots := {}
+var _next_id := 1
+var _nodes := {}
+
+var _ghost: MeshInstance3D
+var _ghost_ok: StandardMaterial3D
+var _ghost_bad: StandardMaterial3D
+var ghost_spec := {}
+var door_target := -1
+var rotate_steps := 0
+
+signal door_target_changed
+
+func _ready() -> void:
+	current = self
+	Net.register_building(self)
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
+	Net.register_building(null)
+
+static func slot_key(kind: String, s: Vector3i, axis: int = 0) -> String:
+	return "%s:%d:%d:%d:%d" % [kind, s.x, s.y, s.z, axis]
+
+static func keys_for(p: Dictionary) -> Array:
+	var s: Vector3i = p.get("slot", Vector3i.ZERO)
+	match p["type"]:
+		&"wood_foundation":
+			return [slot_key("f", s)]
+		&"wood_ceiling":
+			return [slot_key("h", s)]
+		&"wood_wall":
+			return [slot_key("w", s, int(p["axis"]))]
+		&"wooden_door":
+			return [slot_key("w", s, int(p["axis"])), slot_key("w", s + Vector3i.UP, int(p["axis"]))]
+	return []
+
+func _has(kind: String, s: Vector3i, axis: int = 0) -> bool:
+	return _slots.has(slot_key(kind, s, axis))
+
+static func box_for(p: Dictionary) -> Dictionary:
+	var s: Vector3i = p.get("slot", Vector3i.ZERO)
+	var b := Vector3(s)
+	match p["type"]:
+		&"wood_foundation":
+			return {"xform": Transform3D(Basis(), b + Vector3(0.5, 0.5, 0.5)), "size": Vector3.ONE}
+		&"wood_ceiling":
+			return {"xform": Transform3D(Basis(), b + Vector3(0.5, -SLAB_T * 0.5, 0.5)),
+					"size": Vector3(1, SLAB_T, 1)}
+		&"wood_wall", &"wooden_door":
+			var tall := 2.0 if p["type"] == &"wooden_door" else 1.0
+			var t := DOOR_T if p["type"] == &"wooden_door" else WALL_T
+			var w := 0.96 if p["type"] == &"wooden_door" else 1.0
+			if int(p["axis"]) == 0:
+				return {"xform": Transform3D(Basis(), b + Vector3(0.5, tall * 0.5, 0.0)),
+						"size": Vector3(w, tall, t)}
+			return {"xform": Transform3D(Basis(), b + Vector3(0.0, tall * 0.5, 0.5)),
+					"size": Vector3(t, tall, w)}
+		&"crude_workstation":
+			return {"xform": Transform3D(Basis(Vector3.UP, float(p.get("yaw", 0.0))),
+					(p["pos"] as Vector3) + Vector3.UP * 0.39), "size": Vector3(0.9, 0.78, 0.6)}
+	return {}
+
+func check(p: Dictionary) -> String:
+	if not HP.has(p.get("type", &"")):
+		return "not buildable"
+	for k in keys_for(p):
+		if _slots.has(k):
+			return "taken"
+	var s: Vector3i = p.get("slot", Vector3i.ZERO)
+	var why := ""
+	match p["type"]:
+		&"wood_foundation":
+			why = _check_ground(s)
+		&"wood_wall", &"wooden_door":
+			why = "" if _wall_supported(s, int(p["axis"])) else "nothing under it"
+		&"wood_ceiling":
+			why = "" if _ceiling_supported(s) else "nothing holding it"
+		&"crude_workstation":
+			why = ""
+	if not why.is_empty():
+		return why
+	return "blocked" if _blocked(p) else ""
+
+func _check_ground(s: Vector3i) -> String:
+	var bottom := float(s.y)
+	var top := bottom + 1.0
+	for o in [Vector2(0.5, 0.5), Vector2(0.05, 0.05), Vector2(0.95, 0.05),
+			Vector2(0.05, 0.95), Vector2(0.95, 0.95)]:
+		var g := ground_at(Vector2(s.x + o.x, s.z + o.y), top + 2.0)
+		if is_nan(g):
+			return "no ground"
+		if g > top - 0.05:
+			return "buried"
+		if g < bottom - 0.3:
+			return "floating"
+	return ""
+
+func ground_at(xz: Vector2, from_y: float) -> float:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(Vector3(xz.x, from_y, xz.y),
+			Vector3(xz.x, from_y - 6.0, xz.y))
+	var skip := []
+	for _i in 4:
+		q.exclude = skip
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			break
+		var c: Object = hit["collider"]
+		if c is HazoPlayer or (c is Node and (c as Node).has_meta(&"structure")) \
+				or c.has_method(&"get_library_item_id"):
+			skip.append(hit["rid"])
+			continue
+		return (hit["position"] as Vector3).y
+	if HazoWorld.current != null and HazoWorld.current.biomes != null:
+		var h: float = HazoWorld.current.biomes.height(xz.x, xz.y)
+		if h <= from_y and h > from_y - 6.0:
+			return h
+	return NAN
+
+func _wall_supported(s: Vector3i, axis: int) -> bool:
+	var other := s + (Vector3i(0, 0, -1) if axis == 0 else Vector3i(-1, 0, 0))
+	if _has("f", s + Vector3i.DOWN) or _has("f", other + Vector3i.DOWN):
+		return true
+	if _has("h", s) or _has("h", other):
+		return true
+	return _has("w", s + Vector3i.DOWN, axis)
+
+func _ceiling_supported(s: Vector3i) -> bool:
+	var below := s + Vector3i.DOWN
+	if _has("w", below, 0) or _has("w", below + Vector3i(0, 0, 1), 0) \
+			or _has("w", below, 1) or _has("w", below + Vector3i(1, 0, 0), 1):
+		return true
+	for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		if _has("h", s + d) or _has("f", below + d):
+			return true
+	return false
+
+func _blocked(p: Dictionary) -> bool:
+	var box := box_for(p)
+	if box.is_empty():
+		return true
+	var shape := BoxShape3D.new()
+	var sz: Vector3 = box["size"]
+	shape.size = Vector3(maxf(sz.x - 0.14, 0.02), maxf(sz.y - 0.14, 0.02), maxf(sz.z - 0.14, 0.02))
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = box["xform"]
+	for r in get_world_3d().direct_space_state.intersect_shape(q, 16):
+		var c: Object = r["collider"]
+		if c is HazoPlayer or (c is Node and (c as Node).has_meta(&"structure")) \
+				or c.has_method(&"get_library_item_id"):
+			return true
+	return false
+
+func server_place(peer: int, spec: Dictionary) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead():
+		return
+	var type := StringName(str(spec.get("type", "")))
+	if pl.held_id() != type or not HP.has(type):
+		return
+	var p := {"type": type, "slot": spec.get("slot", Vector3i.ZERO),
+			"axis": clampi(int(spec.get("axis", 0)), 0, 1), "pos": spec.get("pos", Vector3.ZERO),
+			"yaw": float(spec.get("yaw", 0.0)), "hinge": int(spec.get("hinge", 0)) & 3,
+			"open": false, "hp": float(HP[type])}
+	var centre: Vector3 = (box_for(p)["xform"] as Transform3D).origin
+	if pl.eye_position().distance_to(centre) > SERVER_REACH:
+		return
+	if not check(p).is_empty():
+		return
+	if HazoCrafting.remove(pl.inventory, type, 1) <= 0:
+		return
+	Net.items._push_inventory(pl)
+	p["id"] = _next_id
+	_next_id += 1
+	_add(p)
+	Net.broadcast_piece(p)
+
+func server_damage(id: int, amount: float) -> void:
+	if not pieces.has(id) or amount <= 0.0:
+		return
+	var p: Dictionary = pieces[id]
+	p["hp"] = float(p["hp"]) - amount
+	if float(p["hp"]) <= 0.0:
+		_remove(id)
+		Net.broadcast_piece_gone(id)
+
+func server_toggle_door(peer: int, id: int) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead() or not pieces.has(id):
+		return
+	var p: Dictionary = pieces[id]
+	if p["type"] != &"wooden_door":
+		return
+	if pl.global_position.distance_to((box_for(p)["xform"] as Transform3D).origin) > DOOR_REACH + 1.5:
+		return
+	p["open"] = not bool(p["open"])
+	_show(p)
+	Net.broadcast_piece(p)
+
+func near_station(at: Vector3) -> bool:
+	for p in pieces.values():
+		if p["type"] == &"crude_workstation" \
+				and (p["pos"] as Vector3).distance_to(at) <= HazoCrafting.STATION_REACH:
+			return true
+	return false
+
+func state() -> Array:
+	return pieces.values()
+
+func on_piece(p: Dictionary) -> void:
+	if pieces.has(int(p["id"])):
+		pieces[int(p["id"])] = p
+		_show(p)
+	else:
+		_add(p)
+
+func on_piece_gone(id: int) -> void:
+	_remove(id)
+
+func on_state(list: Array) -> void:
+	for p in list:
+		on_piece(p)
+
+func _add(p: Dictionary) -> void:
+	var id := int(p["id"])
+	pieces[id] = p
+	_next_id = maxi(_next_id, id + 1)
+	for k in keys_for(p):
+		_slots[k] = id
+	_show(p)
+
+func _remove(id: int) -> void:
+	if not pieces.has(id):
+		return
+	for k in keys_for(pieces[id]):
+		_slots.erase(k)
+	pieces.erase(id)
+	if _nodes.has(id):
+		_nodes[id].queue_free()
+		_nodes.erase(id)
+	if door_target == id:
+		door_target = -1
+		door_target_changed.emit()
+
+func _show(p: Dictionary) -> void:
+	var id := int(p["id"])
+	var box := box_for(p)
+	if box.is_empty():
+		return
+	var xf: Transform3D = box["xform"]
+	var size: Vector3 = box["size"]
+	var root: Node3D = _nodes.get(id)
+	if root == null:
+		root = Node3D.new()
+		add_child(root)
+		_nodes[id] = root
+		var body := StaticBody3D.new()
+		body.name = "Body"
+		body.set_meta(&"structure", id)
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = size
+		cs.shape = sh
+		body.add_child(cs)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _piece_mesh(p["type"], size)
+		body.add_child(mi)
+		root.add_child(body)
+	var body := root.get_node("Body") as StaticBody3D
+	if p["type"] == &"wooden_door":
+		var along := Vector3.RIGHT if int(p["axis"]) == 0 else Vector3.BACK
+		var half := 0.48
+		var side := -1.0 if (int(p["hinge"]) & 1) == 0 else 1.0
+		var hinge := xf.origin + along * half * side
+		root.transform = Transform3D(Basis(), hinge)
+		var swing := 0.0
+		if bool(p["open"]):
+			swing = deg_to_rad(90.0) * (1.0 if (int(p["hinge"]) & 2) == 0 else -1.0) * -side
+		root.basis = Basis(Vector3.UP, swing)
+		body.position = xf.origin - hinge
+	else:
+		root.transform = xf
+		body.position = Vector3.ZERO
+
+static var _mesh_cache := {}
+
+static func _piece_mesh(type: StringName, size: Vector3) -> Mesh:
+	var key := "%s|%s" % [type, size]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var col := HazoItems.C_WOOD
+	match type:
+		&"wood_wall": col = HazoItems.C_WOOD_LIGHT
+		&"wood_ceiling": col = HazoItems.C_WOOD_LIGHT * 0.92
+		&"wooden_door": col = HazoItems.C_WOOD_DARK
+		&"crude_workstation": col = HazoItems.C_STONE_DARK
+	var parts := [{"shape": "box", "size": size, "color": col}]
+	if type == &"crude_workstation":
+		parts = [{"shape": "box", "size": Vector3(1.0, 0.12, 0.62), "at": Vector3(0, 0.33, 0),
+				"color": HazoItems.C_WOOD},
+			{"shape": "box", "size": Vector3(0.9, 0.66, 0.5), "at": Vector3(0, -0.06, 0),
+				"color": HazoItems.C_STONE_DARK}]
+	var m := HazoItemModels.build(parts)
+	_mesh_cache[key] = m
+	return m
+
+func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
+	var from := cam.global_position
+	var fwd := -cam.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * REACH)
+	q.exclude = [me.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return {}
+	var pt: Vector3 = hit["position"]
+	var n: Vector3 = hit["normal"]
+	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
+	match type:
+		&"wood_foundation":
+			var c := Vector3i((pt + n * 0.02).floor())
+			var hc: Object = hit["collider"]
+			if not (hc is Node and (hc as Node).has_meta(&"structure")):
+				var g := pt.y
+				c.y = floori(g + 0.05)
+			return {"type": type, "slot": c}
+		&"wood_wall", &"wooden_door":
+			var c := Vector3i((pt + n * 0.02).floor())
+			var f := pt - Vector3(c)
+			var edges := [[f.z, Vector3i(c.x, c.y, c.z), 0], [1.0 - f.z, Vector3i(c.x, c.y, c.z + 1), 0],
+					[f.x, Vector3i(c.x, c.y, c.z), 1], [1.0 - f.x, Vector3i(c.x + 1, c.y, c.z), 1]]
+			edges.sort_custom(func(a, b): return a[0] < b[0])
+			return {"type": type, "slot": edges[0][1], "axis": edges[0][2], "hinge": rotate_steps & 3}
+		&"wood_ceiling":
+			var col: Vector3
+			var y: int
+			if n.y > 0.7:
+				y = roundi(pt.y)
+				col = pt + flat * 0.5
+			else:
+				col = pt + n * 0.5
+				y = floori(pt.y) + 1
+			return {"type": type, "slot": Vector3i(floori(col.x), y, floori(col.z))}
+		&"crude_workstation":
+			if n.y < 0.7:
+				return {}
+			var yaw := atan2(-flat.x, -flat.z) + PI + rotate_steps * PI * 0.5
+			return {"type": type, "pos": pt, "yaw": snappedf(yaw, PI * 0.5)}
+	return {}
+
+func show_ghost(spec: Dictionary) -> void:
+	ghost_spec = spec
+	if spec.is_empty():
+		if _ghost != null:
+			_ghost.visible = false
+		return
+	if _ghost == null:
+		_ghost = MeshInstance3D.new()
+		_ghost.mesh = BoxMesh.new()
+		_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghost_ok = _ghost_mat(Color(0.45, 1.0, 0.5, 0.35))
+		_ghost_bad = _ghost_mat(Color(1.0, 0.35, 0.3, 0.35))
+		add_child(_ghost)
+	var p := spec.duplicate()
+	p["open"] = false
+	var box := box_for(p)
+	if box.is_empty():
+		_ghost.visible = false
+		return
+	_ghost.visible = true
+	(_ghost.mesh as BoxMesh).size = (box["size"] as Vector3) * 1.01
+	_ghost.global_transform = box["xform"]
+	var ok := check(p).is_empty()
+	_ghost.material_override = _ghost_ok if ok else _ghost_bad
+	ghost_spec["ok"] = ok
+
+static func _ghost_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = false
+	return m
+
+func _process(_delta: float) -> void:
+	if Net.dedicated:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var me := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	var found := -1
+	if cam != null and me != null and not me.is_dead() \
+			and (Net.items == null or Net.items.target.is_empty()):
+		var from := cam.global_position
+		var q := PhysicsRayQueryParameters3D.create(from, from - cam.global_transform.basis.z * DOOR_REACH)
+		q.exclude = [me.get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and hit["collider"] is Node \
+				and (hit["collider"] as Node).has_meta(&"structure"):
+			var id := int((hit["collider"] as Node).get_meta(&"structure"))
+			if pieces.has(id) and pieces[id]["type"] == &"wooden_door":
+				found = id
+	if found != door_target:
+		door_target = found
+		door_target_changed.emit()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"interact") and door_target >= 0 and not Chat.typing:
+		Net.toggle_door(door_target)
+		get_viewport().set_input_as_handled()

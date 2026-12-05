@@ -465,6 +465,142 @@ func _ground_state(s: Dictionary) -> void:
 	if items != null:
 		items.on_state(s)
 
+var use: HazoUse
+var building: HazoBuilding
+
+func register_use(handler: HazoUse) -> void:
+	use = handler
+
+func register_building(handler: HazoBuilding) -> void:
+	building = handler
+
+func select_slot(i: int) -> void:
+	if multiplayer.is_server():
+		_server_select(multiplayer.get_unique_id(), i)
+	else:
+		request_select.rpc_id(1, i)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_select(i: int) -> void:
+	if multiplayer.is_server():
+		_server_select(multiplayer.get_remote_sender_id(), i)
+
+func _server_select(peer: int, i: int) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p != null:
+		p.held_slot = clampi(i, 0, 8)
+
+func use_item(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary) -> void:
+	if multiplayer.is_server():
+		if use != null:
+			use.server_use(multiplayer.get_unique_id(), primary, origin, dir, claim)
+	else:
+		request_use.rpc_id(1, primary, origin, dir, claim)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_use(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary) -> void:
+	if multiplayer.is_server() and use != null:
+		use.server_use(multiplayer.get_remote_sender_id(), primary, origin, dir, claim)
+
+func pick_bush(claim: Dictionary) -> void:
+	if multiplayer.is_server():
+		if use != null:
+			use.server_pick_bush(multiplayer.get_unique_id(), claim)
+	else:
+		request_pick_bush.rpc_id(1, claim)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_pick_bush(claim: Dictionary) -> void:
+	if multiplayer.is_server() and use != null:
+		use.server_pick_bush(multiplayer.get_remote_sender_id(), claim)
+
+func hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
+	_hit_fx.rpc(point, normal, kind)
+
+@rpc("authority", "call_local", "unreliable")
+func _hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
+	if use != null and not dedicated:
+		use.show_fx(point, normal, kind)
+
+func dart_fx(from: Vector3, vel: Vector3) -> void:
+	_dart_fx.rpc(from, vel)
+
+@rpc("authority", "call_local", "reliable")
+func _dart_fx(from: Vector3, vel: Vector3) -> void:
+	if use != null and not dedicated:
+		use.show_dart(from, vel)
+
+func craft(id: String, times: int) -> void:
+	if multiplayer.is_server():
+		_server_craft(multiplayer.get_unique_id(), id, times)
+	else:
+		request_craft.rpc_id(1, id, times)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_craft(id: String, times: int) -> void:
+	if multiplayer.is_server():
+		_server_craft(multiplayer.get_remote_sender_id(), id, times)
+
+func _server_craft(peer: int, id: String, times: int) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	var r := HazoCrafting.recipe(id)
+	if p == null or p.is_dead() or r.is_empty() or items == null:
+		return
+	var at_station := building != null and building.near_station(p.global_position)
+	var made := HazoCrafting.craft(p.inventory, r, at_station, clampi(times, 1, 50))
+	if made > 0:
+		items._push_inventory(p)
+		notify_picked(peer, str(r["out"]), made * int(r["n"]))
+
+func place(spec: Dictionary) -> void:
+	if multiplayer.is_server():
+		if building != null:
+			building.server_place(multiplayer.get_unique_id(), spec)
+	else:
+		request_place.rpc_id(1, spec)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_place(spec: Dictionary) -> void:
+	if multiplayer.is_server() and building != null:
+		building.server_place(multiplayer.get_remote_sender_id(), spec)
+
+func toggle_door(id: int) -> void:
+	if multiplayer.is_server():
+		if building != null:
+			building.server_toggle_door(multiplayer.get_unique_id(), id)
+	else:
+		request_door.rpc_id(1, id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_door(id: int) -> void:
+	if multiplayer.is_server() and building != null:
+		building.server_toggle_door(multiplayer.get_remote_sender_id(), id)
+
+func broadcast_piece(p: Dictionary) -> void:
+	_piece.rpc(p)
+
+@rpc("authority", "call_remote", "reliable")
+func _piece(p: Dictionary) -> void:
+	if building != null:
+		building.on_piece(p)
+
+func broadcast_piece_gone(id: int) -> void:
+	_piece_gone.rpc(id)
+
+@rpc("authority", "call_remote", "reliable")
+func _piece_gone(id: int) -> void:
+	if building != null:
+		building.on_piece_gone(id)
+
+func send_building_state(peer: int) -> void:
+	if building != null and peer != multiplayer.get_unique_id():
+		_building_state.rpc_id(peer, building.state())
+
+@rpc("authority", "call_remote", "reliable")
+func _building_state(list: Array) -> void:
+	if building != null:
+		building.on_state(list)
+
 func _use_auth(callback: Callable) -> void:
 	var sm := multiplayer as SceneMultiplayer
 	if sm == null:

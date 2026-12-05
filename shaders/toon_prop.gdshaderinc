@@ -15,6 +15,24 @@ uniform float alpha_cut : hint_range(0.0, 1.0, 0.01) = 0.5;
 uniform float alpha_mip_scale : hint_range(0.0, 1.0, 0.01) = 0.25;
 #endif
 
+#ifdef ORE_VEINS
+
+#include "res://shaders/ore_veins.gdshaderinc"
+varying vec3 v_world;
+
+void vertex() {
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+#endif
+
+#ifdef VIEW_MODEL
+
+void vertex() {
+	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	POSITION.z = mix(POSITION.z, POSITION.w, 0.92);
+}
+#endif
+
 void fragment() {
 	vec4 t = texture(albedo_texture, UV);
 	vec3 c = t.rgb * albedo_color.rgb;
@@ -31,6 +49,22 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+#ifdef ORE_VEINS
+	float edge;
+	int ore = ore_at(v_world, edge);
+
+	float solid = smoothstep(0.0, 0.01, edge);
+	if (ore == 1) {
+
+		ALBEDO = mix(c, ORE_QUARTZ, solid);
+		EMISSION = ORE_QUARTZ * 0.45 * solid;
+	} else if (ore == 2) {
+
+		float glint = pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 6.0);
+		ALBEDO = mix(c, ORE_PYRITE, solid);
+		EMISSION = ORE_PYRITE * (0.05 + 0.35 * glint) * solid;
+	}
+#endif
 }
 
 void light() {

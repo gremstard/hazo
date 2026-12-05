@@ -15,6 +15,7 @@ var _root: Control
 var _overlay: Control
 var _backdrop: Control
 var _panel: Panel
+var _craft: HazoCraftPanel
 var _hot_slots: Array[HazoSlot] = []
 var _bag_slots: Array[HazoSlot] = []
 var _toasts: Array = []
@@ -48,6 +49,10 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.visible = false
 	_root.add_child(_panel)
+	_craft = HazoCraftPanel.new()
+	_craft.hud = self
+	_craft.visible = false
+	_root.add_child(_craft)
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -69,6 +74,8 @@ func _on_changed() -> void:
 		_rebuild(inv)
 	selected = clampi(selected, 0, maxi(0, inv.hotbar.size() - 1))
 	_redraw_slots()
+	if _craft != null:
+		_craft.refresh()
 
 func _rebuild(inv: HazoInventory) -> void:
 	for s in _hot_slots + _bag_slots:
@@ -111,6 +118,7 @@ func _layout(vs: Vector2) -> void:
 		_bag_slots[i].position = Vector2(pad + (i % cols) * (bs + bgap),
 				pad + (i / cols) * (bs + bgap))
 		_bag_slots[i].size = Vector2(bs, bs)
+	_craft.layout(u, Rect2(_panel.position, _panel.size))
 
 func _redraw_slots() -> void:
 	for i in _hot_slots.size():
@@ -147,7 +155,13 @@ func _draw_overlay() -> void:
 	_draw_toasts(vs, u, font)
 
 func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
-	if open or Net.items == null or Net.items.target.is_empty():
+	if open or Net.items == null:
+		return
+	if Net.items.target.is_empty():
+		var bush := Net.use != null and not Net.use.bush_target.is_empty()
+		var door := Net.building != null and Net.building.door_target >= 0
+		if bush or door:
+			_draw_key(vs, u, font, "")
 		return
 	var info := Net.items.target_info()
 	if info.is_empty():
@@ -155,11 +169,14 @@ func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 	var name := HazoItems.display_name(info["id"])
 	if int(info["n"]) > 1:
 		name += "  ×%d" % int(info["n"])
+	_draw_key(vs, u, font, name)
+
+func _draw_key(vs: Vector2, u: float, font: Font, name: String) -> void:
 	var fs := int(roundf(20.0 * u))
 	var key := "E"
 	var kw := roundf(26.0 * u)
 	var tw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var gap := roundf(8.0 * u)
+	var gap := roundf(8.0 * u) if not name.is_empty() else 0.0
 	var total := kw + gap + tw
 	var at := Vector2(vs.x * 0.5 - total * 0.5, vs.y * 0.5 + roundf(44.0 * u))
 	var box := Rect2(at, Vector2(kw, kw))
@@ -172,6 +189,8 @@ func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 	var base := at.y + kw * 0.5 + fs * 0.36
 	_overlay.draw_string(font, Vector2(at.x, base), key, HORIZONTAL_ALIGNMENT_CENTER, kw, fs,
 			Color.WHITE)
+	if name.is_empty():
+		return
 	var tp := Vector2(at.x + kw + gap, base)
 	_overlay.draw_string_outline(font, tp, name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 			int(4.0 * u), Color(0, 0, 0, 0.6))
@@ -226,6 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var n := int(k.physical_keycode) - KEY_1
 	if n >= 0 and n < mini(9, _hot_slots.size()):
 		selected = n
+		Net.select_slot(selected)
 		_redraw_slots()
 		get_viewport().set_input_as_handled()
 
@@ -235,6 +255,9 @@ func _set_open(v: bool) -> void:
 	open = v
 	_backdrop.visible = v
 	_panel.visible = v
+	_craft.visible = v
+	if v:
+		_craft.refresh()
 	for s in _hot_slots + _bag_slots:
 		s.mouse_filter = Control.MOUSE_FILTER_STOP if v else Control.MOUSE_FILTER_IGNORE
 	if v:

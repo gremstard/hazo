@@ -1,20 +1,178 @@
 class_name HazoItems
 extends RefCounted
 
-enum Kind { RESOURCE, TOOL, WEAPON, USABLE }
+enum Kind { RESOURCE, TOOL, WEAPON, USABLE, PLACEABLE }
 
 const LOAF := "res://assets/packs/loafbrr_assets/"
 const NATURE := "res://assets/Ultimate Nature Pack by Quaternius/OBJ/"
 
-const DEFS := {
+const C_WOOD := Color(0.56, 0.39, 0.23)
+const C_WOOD_DARK := Color(0.40, 0.27, 0.16)
+const C_WOOD_LIGHT := Color(0.72, 0.56, 0.36)
+const C_STONE := Color(0.58, 0.58, 0.60)
+const C_STONE_DARK := Color(0.44, 0.44, 0.47)
+const C_STRING := Color(0.86, 0.80, 0.58)
+const C_FIBER := Color(0.86, 0.76, 0.36)
+const C_QUARTZ := Color(1.0, 0.78, 0.90)
+const C_PYRITE := Color(0.80, 0.56, 0.08)
+
+const _ROCK_HIT := {"act": "hit", "cd": 0.9, "reach": 2.3,
+		"gather": {"wood": 2, "stone": 2, "bush": 1}, "dmg": 8.0, "build": 3.0}
+static func _head_tool(wood: int, stone: int, dmg: float, cd: float) -> Dictionary:
+	return {
+		"primary": {"act": "hit", "cd": cd, "reach": 2.5,
+				"gather": {"wood": wood, "stone": stone, "bush": 2}, "dmg": dmg * 0.6,
+				"build": dmg * 0.5},
+		"secondary": {"act": "swing", "cd": cd * 1.25, "reach": 2.6,
+				"gather": {"wood": maxi(1, wood / 3), "stone": maxi(1, stone / 3), "bush": 2},
+				"dmg": dmg, "build": dmg * 0.3},
+	}
+
+static var DEFS := {
 	&"rock": {"name": "Rock", "kind": Kind.TOOL, "stack": 1,
-			"model": NATURE + "Rock_1.obj", "size": 0.28, "tint": Color(1, 1, 1)},
+			"model": NATURE + "Rock_1.obj", "size": 0.34, "tint": Color(1, 1, 1),
+			"use": {"primary": _ROCK_HIT}},
 	&"pebble": {"name": "Pebble", "kind": Kind.RESOURCE, "stack": 64,
 			"model": NATURE + "Rock_3.obj", "size": 0.12, "tint": Color(1.05, 1.05, 1.05)},
-	&"twig": {"name": "Twig", "kind": Kind.RESOURCE, "stack": 64,
+	&"stick": {"name": "Stick", "kind": Kind.RESOURCE, "stack": 64,
 			"model": LOAF + "Hilly_Prop_Branch_3.obj", "size": 0.5, "tint": Color(1, 1, 1)},
 	&"branch": {"name": "Branch", "kind": Kind.RESOURCE, "stack": 16,
 			"model": LOAF + "Hilly_Prop_Branch_1.obj", "size": 1.3, "tint": Color(1, 1, 1)},
+	&"yellow_grass": {"name": "Tall grass", "kind": Kind.RESOURCE, "stack": 1,
+			"model": NATURE + "Grass.obj", "size": 1.3, "recolor": Color(0.96, 0.84, 0.26)},
+
+	&"wood": {"name": "Wood", "kind": Kind.RESOURCE, "stack": 100, "size": 0.45,
+			"parts": [{"shape": "cyl", "r": 0.085, "h": 0.45, "rot": Vector3(0, 0, 90), "color": C_WOOD},
+				{"shape": "cyl", "r": 0.06, "h": 0.40, "at": Vector3(0, 0.1, 0.09),
+				"rot": Vector3(0, 0, 90), "color": C_WOOD_LIGHT}]},
+	&"stone": {"name": "Stone", "kind": Kind.RESOURCE, "stack": 100,
+			"model": NATURE + "Rock_2.obj", "size": 0.24, "tint": Color(0.9, 0.9, 0.92)},
+	&"fiber": {"name": "Fiber", "kind": Kind.RESOURCE, "stack": 100, "size": 0.4,
+			"parts": [{"shape": "box", "size": Vector3(0.02, 0.4, 0.02), "rot": Vector3(0, 0, 8), "color": C_FIBER},
+				{"shape": "box", "size": Vector3(0.02, 0.38, 0.02), "at": Vector3(0.03, 0, 0.01), "rot": Vector3(0, 0, -6), "color": C_FIBER * 0.9},
+				{"shape": "box", "size": Vector3(0.02, 0.36, 0.02), "at": Vector3(-0.025, 0, 0.02), "rot": Vector3(4, 0, 2), "color": C_FIBER * 1.08},
+				{"shape": "box", "size": Vector3(0.08, 0.03, 0.05), "at": Vector3(0, -0.04, 0.01), "color": C_STRING * 0.8}]},
+	&"berries": {"name": "Berries", "kind": Kind.USABLE, "stack": 32, "size": 0.1,
+			"parts": [{"shape": "ball", "r": 0.025, "color": Color(0.55, 0.10, 0.28)},
+				{"shape": "ball", "r": 0.024, "at": Vector3(0.04, 0, 0.01), "color": Color(0.45, 0.08, 0.30)},
+				{"shape": "ball", "r": 0.023, "at": Vector3(0.02, 0.035, -0.01), "color": Color(0.62, 0.14, 0.26)},
+				{"shape": "ball", "r": 0.022, "at": Vector3(-0.03, 0.01, 0.03), "color": Color(0.50, 0.09, 0.33)}],
+			"use": {"primary": {"act": "eat", "cd": 0.8, "food": 5.0, "water": 2.0}}},
+	&"bramble": {"name": "Bramble", "kind": Kind.RESOURCE, "stack": 64,
+			"model": LOAF + "Hilly_Prop_Branch_2.obj", "size": 0.45, "tint": Color(0.75, 0.95, 0.55)},
+	&"quartz": {"name": "Quartz", "kind": Kind.RESOURCE, "stack": 64, "size": 0.16,
+			"parts": [{"shape": "crystal", "r": 0.03, "h": 0.15, "rot": Vector3(0, 0, 12), "color": C_QUARTZ, "emit": 0.7},
+				{"shape": "crystal", "r": 0.022, "h": 0.1, "at": Vector3(0.04, -0.02, 0.01), "rot": Vector3(10, 0, -25), "color": C_QUARTZ, "emit": 0.7},
+				{"shape": "crystal", "r": 0.018, "h": 0.08, "at": Vector3(-0.035, -0.03, 0.02), "rot": Vector3(-15, 0, 30), "color": C_QUARTZ, "emit": 0.7}]},
+	&"pyrite": {"name": "Pyrite", "kind": Kind.RESOURCE, "stack": 64, "size": 0.14,
+			"parts": [{"shape": "box", "size": Vector3(0.07, 0.07, 0.07), "rot": Vector3(10, 20, 0), "color": C_PYRITE, "emit": 0.15},
+				{"shape": "box", "size": Vector3(0.05, 0.05, 0.05), "at": Vector3(0.05, -0.01, 0.02), "rot": Vector3(-5, 45, 10), "color": C_PYRITE, "emit": 0.15},
+				{"shape": "box", "size": Vector3(0.04, 0.04, 0.04), "at": Vector3(-0.04, -0.015, 0.03), "rot": Vector3(30, 10, 0), "color": C_PYRITE * 0.9, "emit": 0.15}]},
+
+	&"cobble": {"name": "Cobble", "kind": Kind.RESOURCE, "stack": 100, "size": 0.16,
+			"parts": [{"shape": "box", "size": Vector3(0.16, 0.09, 0.12), "rot": Vector3(0, 12, 0), "color": C_STONE}]},
+	&"string": {"name": "String", "kind": Kind.RESOURCE, "stack": 64, "size": 0.16,
+			"parts": [{"shape": "ring", "r": 0.06, "t": 0.014, "color": C_STRING},
+				{"shape": "ring", "r": 0.05, "t": 0.014, "at": Vector3(0, 0.02, 0), "color": C_STRING * 0.92}]},
+	&"weave_patch": {"name": "Weave Patch", "kind": Kind.RESOURCE, "stack": 32, "size": 0.3,
+			"parts": [{"shape": "box", "size": Vector3(0.3, 0.025, 0.3), "color": C_FIBER * 0.85},
+				{"shape": "box", "size": Vector3(0.3, 0.03, 0.03), "at": Vector3(0, 0.003, 0.06), "color": C_FIBER * 0.7},
+				{"shape": "box", "size": Vector3(0.03, 0.03, 0.3), "at": Vector3(-0.06, 0.003, 0), "color": C_FIBER * 0.7}]},
+	&"large_weave": {"name": "Large Weave", "kind": Kind.RESOURCE, "stack": 8, "size": 0.65,
+			"parts": [{"shape": "box", "size": Vector3(0.65, 0.04, 0.65), "color": C_FIBER * 0.75},
+				{"shape": "box", "size": Vector3(0.65, 0.045, 0.05), "at": Vector3(0, 0.002, 0.15), "color": C_FIBER * 0.6},
+				{"shape": "box", "size": Vector3(0.65, 0.045, 0.05), "at": Vector3(0, 0.002, -0.15), "color": C_FIBER * 0.6},
+				{"shape": "box", "size": Vector3(0.05, 0.045, 0.65), "at": Vector3(0.15, 0.002, 0), "color": C_FIBER * 0.6},
+				{"shape": "box", "size": Vector3(0.05, 0.045, 0.65), "at": Vector3(-0.15, 0.002, 0), "color": C_FIBER * 0.6}]},
+	&"shaft": {"name": "Shaft", "kind": Kind.RESOURCE, "stack": 32, "size": 0.8,
+			"parts": [{"shape": "cyl", "r": 0.022, "h": 0.8, "color": C_WOOD_LIGHT}]},
+	&"pole": {"name": "Pole", "kind": Kind.RESOURCE, "stack": 16, "size": 1.8,
+			"parts": [{"shape": "cyl", "r": 0.04, "h": 1.8, "color": C_WOOD}]},
+	&"sharpened_cobble": {"name": "Sharpened Cobble", "kind": Kind.RESOURCE, "stack": 32, "size": 0.17,
+			"parts": [{"shape": "blade", "r": 0.06, "h": 0.17, "rot": Vector3(0, 0, 90), "color": C_STONE}]},
+	&"sharpened_pebble": {"name": "Sharpened Pebble", "kind": Kind.RESOURCE, "stack": 32, "size": 0.1,
+			"parts": [{"shape": "blade", "r": 0.03, "h": 0.1, "rot": Vector3(0, 0, 90), "color": C_STONE * 1.08}]},
+	&"flattened_cobble": {"name": "Flattened Cobble", "kind": Kind.RESOURCE, "stack": 32, "size": 0.17,
+			"parts": [{"shape": "box", "size": Vector3(0.17, 0.035, 0.12), "color": C_STONE_DARK}]},
+
+	&"hammer": {"name": "Hammer", "kind": Kind.TOOL, "stack": 1, "size": 0.62, "grip": 0.25,
+			"parts": [{"shape": "cyl", "r": 0.022, "h": 0.55, "color": C_WOOD_LIGHT},
+				{"shape": "cyl", "r": 0.06, "h": 0.2, "at": Vector3(0, 0.29, 0), "rot": Vector3(0, 0, 90), "color": C_WOOD_DARK}],
+			"use": {"primary": {"act": "hit", "cd": 0.8, "reach": 2.4,
+					"gather": {"wood": 2, "stone": 3, "bush": 1}, "dmg": 10.0, "build": 6.0},
+				"secondary": {"act": "hit", "cd": 1.4, "reach": 2.4,
+					"gather": {"wood": 3, "stone": 5, "bush": 1}, "dmg": 18.0, "build": 12.0}}},
+	&"sharpener": {"name": "Sharpener", "kind": Kind.TOOL, "stack": 1, "size": 0.2,
+			"parts": [{"shape": "box", "size": Vector3(0.2, 0.035, 0.06), "color": C_QUARTZ, "emit": 0.35}]},
+	&"large_hammer": {"name": "Large Hammer", "kind": Kind.TOOL, "stack": 1, "size": 0.85, "grip": 0.32,
+			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
+				{"shape": "box", "size": Vector3(0.2, 0.09, 0.11), "at": Vector3(0, 0.4, 0), "color": C_STONE_DARK},
+				{"shape": "ring", "r": 0.03, "t": 0.012, "at": Vector3(0, 0.33, 0), "color": C_STRING}],
+			"use": _head_tool(3, 6, 26.0, 1.05)},
+	&"crude_pick": {"name": "Crude Pick", "kind": Kind.TOOL, "stack": 1, "size": 0.85, "grip": 0.32,
+			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
+				{"shape": "blade", "r": 0.05, "h": 0.2, "at": Vector3(0.1, 0.4, 0), "rot": Vector3(0, 0, -90), "color": C_STONE},
+				{"shape": "ring", "r": 0.03, "t": 0.012, "at": Vector3(0, 0.36, 0), "color": C_STRING}],
+			"use": _head_tool(2, 8, 20.0, 1.0)},
+	&"doublehammer": {"name": "Doublehammer", "kind": Kind.TOOL, "stack": 1, "size": 0.85, "grip": 0.32,
+			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
+				{"shape": "box", "size": Vector3(0.3, 0.1, 0.12), "at": Vector3(0, 0.4, 0), "color": C_STONE_DARK},
+				{"shape": "box", "size": Vector3(0.05, 0.12, 0.13), "at": Vector3(0, 0.4, 0), "color": C_STRING},],
+			"use": _head_tool(3, 10, 32.0, 1.3)},
+	&"cutter_axe": {"name": "Cutter Axe", "kind": Kind.TOOL, "stack": 1, "size": 0.85, "grip": 0.32,
+			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
+				{"shape": "blade", "r": 0.06, "h": 0.15, "at": Vector3(0.08, 0.38, 0), "rot": Vector3(0, 0, -90), "color": C_STONE},
+				{"shape": "blade", "r": 0.06, "h": 0.15, "at": Vector3(-0.08, 0.38, 0), "rot": Vector3(0, 0, 90), "color": C_STONE},
+				{"shape": "ring", "r": 0.03, "t": 0.012, "at": Vector3(0, 0.34, 0), "color": C_STRING}],
+			"use": _head_tool(9, 2, 24.0, 1.05)},
+	&"crude_axe": {"name": "Crude Axe", "kind": Kind.TOOL, "stack": 1, "size": 0.85, "grip": 0.32,
+			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
+				{"shape": "blade", "r": 0.06, "h": 0.16, "at": Vector3(0.08, 0.38, 0), "rot": Vector3(0, 0, -90), "color": C_STONE},
+				{"shape": "box", "size": Vector3(0.1, 0.07, 0.1), "at": Vector3(-0.06, 0.38, 0), "color": C_STONE_DARK},
+				{"shape": "ring", "r": 0.03, "t": 0.012, "at": Vector3(0, 0.34, 0), "color": C_STRING}],
+			"use": _head_tool(7, 4, 22.0, 1.0)},
+	&"mini_pick": {"name": "Mini Pick", "kind": Kind.TOOL, "stack": 1, "size": 0.45, "grip": 0.15,
+			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.4, "color": C_WOOD},
+				{"shape": "blade", "r": 0.028, "h": 0.1, "at": Vector3(0.05, 0.2, 0), "rot": Vector3(0, 0, -90), "color": C_STONE},
+				{"shape": "ring", "r": 0.02, "t": 0.008, "at": Vector3(0, 0.18, 0), "color": C_STRING}],
+			"use": {"primary": {"act": "hit", "cd": 0.45, "reach": 2.2,
+					"gather": {"wood": 1, "stone": 3, "bush": 1}, "dmg": 9.0, "build": 3.0}}},
+
+	&"knife": {"name": "Knife", "kind": Kind.WEAPON, "stack": 1, "size": 0.3, "grip": 0.05,
+			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.14, "color": C_WOOD},
+				{"shape": "ring", "r": 0.02, "t": 0.008, "at": Vector3(0, 0.05, 0), "color": C_STRING},
+				{"shape": "blade", "r": 0.025, "h": 0.15, "at": Vector3(0, 0.14, 0), "color": C_STONE * 1.08}],
+			"use": {"primary": {"act": "swipe", "cd": 0.45, "reach": 2.0,
+					"gather": {"bush": 2}, "dmg": 14.0, "build": 1.0},
+				"secondary": {"act": "jab", "cd": 0.75, "reach": 2.2,
+					"gather": {"bush": 1}, "dmg": 24.0, "build": 1.0}}},
+	&"crude_pike": {"name": "Crude Pike", "kind": Kind.WEAPON, "stack": 1, "size": 1.9, "grip": 0.6,
+			"parts": [{"shape": "cyl", "r": 0.035, "h": 1.8, "color": C_WOOD},
+				{"shape": "blade", "r": 0.03, "h": 0.12, "at": Vector3(0, 0.95, 0), "color": C_STONE * 1.08},
+				{"shape": "ring", "r": 0.04, "t": 0.01, "at": Vector3(0, 0.86, 0), "color": C_STRING}],
+			"use": {"primary": {"act": "jab", "cd": 1.0, "reach": 3.4, "dmg": 30.0, "build": 2.0}}},
+	&"crude_dart": {"name": "Crude Dart", "kind": Kind.WEAPON, "stack": 8, "size": 0.7, "grip": 0.25,
+			"parts": [{"shape": "cyl", "r": 0.018, "h": 0.62, "color": C_WOOD_LIGHT},
+				{"shape": "blade", "r": 0.026, "h": 0.09, "at": Vector3(0, 0.35, 0), "color": C_STONE * 1.08},
+				{"shape": "ring", "r": 0.022, "t": 0.008, "at": Vector3(0, 0.28, 0), "color": C_STRING}],
+			"use": {"primary": {"act": "throw", "cd": 1.1, "speed": 26.0, "dmg": 34.0, "build": 2.0}}},
+
+	&"crude_workstation": {"name": "Crude Workstation", "kind": Kind.PLACEABLE, "stack": 1, "size": 0.5,
+			"parts": [{"shape": "box", "size": Vector3(1.0, 0.12, 0.6), "at": Vector3(0, 0.36, 0), "color": C_WOOD},
+				{"shape": "box", "size": Vector3(0.9, 0.72, 0.5), "color": C_STONE_DARK}],
+			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
+	&"wood_foundation": {"name": "Wood Foundation", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 1, 1), "color": C_WOOD}],
+			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
+	&"wood_wall": {"name": "Wood Wall", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 1, 0.12), "color": C_WOOD_LIGHT}],
+			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
+	&"wood_ceiling": {"name": "Wood Ceiling / Floor", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 0.1, 1), "color": C_WOOD_LIGHT * 0.92}],
+			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
+	&"wooden_door": {"name": "Wooden Door", "kind": Kind.PLACEABLE, "stack": 4, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 2, 0.08), "color": C_WOOD_DARK}],
+			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
 }
 
 static func exists(id: StringName) -> bool:
@@ -35,6 +193,10 @@ static func kind(id: StringName) -> int:
 static func prefers_hotbar(id: StringName) -> bool:
 	return kind(id) != Kind.RESOURCE
 
+static func action(id: StringName, primary: bool) -> Dictionary:
+	var use: Dictionary = def(id).get("use", {})
+	return use.get("primary" if primary else "secondary", {})
+
 static var _meshes := {}
 
 static func look(id: StringName) -> Dictionary:
@@ -42,16 +204,24 @@ static func look(id: StringName) -> Dictionary:
 		return _meshes[id]
 	var d := def(id)
 	var out := {}
-	var raw: Mesh = load(str(d.get("model", ""))) if d.has("model") else null
-	if raw != null:
-		var mesh := HazoPackImport.prepare(raw, false, not str(d["model"]).begins_with(LOAF))
-		var tint: Color = d.get("tint", Color(1, 1, 1))
-		if tint != Color(1, 1, 1):
-			for si in mesh.get_surface_count():
-				var m := mesh.surface_get_material(si) as ShaderMaterial
-				if m != null and m.get_shader_parameter("albedo_color") != null:
-					m.set_shader_parameter("albedo_color",
-							(m.get_shader_parameter("albedo_color") as Color) * tint)
+	var mesh: Mesh = null
+	if d.has("parts"):
+		mesh = HazoItemModels.build(d["parts"])
+	elif d.has("model"):
+		var raw: Mesh = load(str(d["model"]))
+		if raw != null:
+			mesh = HazoPackImport.prepare(raw, false, not str(d["model"]).begins_with(LOAF))
+			var tint: Color = d.get("tint", Color(1, 1, 1))
+			var recolor: Variant = d.get("recolor")
+			if tint != Color(1, 1, 1) or recolor != null:
+				for si in mesh.get_surface_count():
+					var m := mesh.surface_get_material(si) as ShaderMaterial
+					if m != null and m.get_shader_parameter("albedo_color") != null:
+						m = m.duplicate()
+						m.set_shader_parameter("albedo_color", recolor if recolor != null
+								else (m.get_shader_parameter("albedo_color") as Color) * tint)
+						mesh.surface_set_material(si, m)
+	if mesh != null:
 		var ab := mesh.get_aabb()
 		var longest := maxf(ab.size.x, maxf(ab.size.y, ab.size.z))
 		out = {"mesh": mesh, "scale": float(d.get("size", 0.3)) / maxf(longest, 0.001),

@@ -80,6 +80,14 @@ func _ready() -> void:
 	ground_items.name = "GroundItems"
 	ground_items.biomes = biomes
 	add_child(ground_items)
+	var use := HazoUse.new()
+	use.name = "Use"
+	use.biomes = biomes
+	use.instancer = terrain.get_node_or_null(^"Vegetation") as Node3D
+	add_child(use)
+	var building := HazoBuilding.new()
+	building.name = "Building"
+	add_child(building)
 
 	Chat.active = true
 	Net.register_terrain_editor(_apply_terrain_edit)
@@ -350,6 +358,7 @@ func _spawn_player(peer_id: int) -> void:
 	if peer_id != multiplayer.get_unique_id():
 		_attach_server_viewer(p)
 		Net.send_ground_state(peer_id)
+		Net.send_building_state(peer_id)
 		_held[peer_id] = {"xz": xz, "ground": biomes.height(xz.x, xz.y), "t": 0.0}
 
 func _despawn_player(peer_id: int) -> void:

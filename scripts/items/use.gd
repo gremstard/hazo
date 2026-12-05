@@ -1,0 +1,460 @@
+class_name HazoUse
+extends Node3D
+
+const REFILL := 900.0
+const FORGET := 1800.0
+const BUSH_REACH := 2.6
+const BUSH_SERVER_REACH := 4.5
+const CLAIM_SLACK := 1.2
+const COOLDOWN_SLACK := 0.8
+
+const WOOD_POOL := 45
+const LOG_POOL := 25
+const BUSH_POOL := 6
+const BERRY_POOL := 6
+const BERRY_BUSH_POOL := 10
+
+var biomes: HazoBiomes
+var instancer: Node3D
+var library: Resource
+
+var _kinds := {}
+var _pools := {}
+var _ready_at := {}
+var bush_target := {}
+
+signal bush_target_changed
+
+func _ready() -> void:
+	if instancer != null:
+		library = instancer.get("library")
+	_classify_library()
+	if not Net.dedicated:
+		_ore_materials()
+	Net.register_use(self)
+
+func _exit_tree() -> void:
+	Net.register_use(null)
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+func _classify_library() -> void:
+	if library == null:
+		return
+	for id in library.call("get_all_item_ids"):
+		var it: Resource = library.call("get_item", id)
+		if it == null:
+			continue
+		_kinds[int(id)] = classify_name(str(it.get("name")))
+
+static func classify_name(n: String) -> Dictionary:
+	var trunk := n.contains("Oak") or n.contains("Tree") or n.contains("Palm") \
+			or n.contains("Birch") or n.contains("Willow")
+	if trunk:
+		return {"kind": "wood", "name": n, "trunk": true}
+	if n.contains("Log") or n.contains("Stump") or n.contains("Trunk"):
+		return {"kind": "wood", "name": n, "trunk": false}
+	if n.contains("Bush"):
+		return {"kind": "bush", "name": n, "berries": n.contains("Berries")}
+	if n.begins_with("Rock") or n.contains("Boulder") or n.contains("Cliff") \
+			or n.contains("OasisRock") or n.contains("Skull"):
+		return {"kind": "stone", "name": n}
+	return {"kind": "", "name": n}
+
+func kind_of(body: Object) -> Dictionary:
+	if body == null or not body.has_method(&"get_library_item_id"):
+		return {}
+	return _kinds.get(int(body.call(&"get_library_item_id")), {})
+
+func _ore_materials() -> void:
+	if library == null:
+		return
+	var ore_shader := load("res://shaders/toon_prop_ore.gdshader") as Shader
+	for id in _kinds:
+		if _kinds[id]["kind"] != "stone":
+			continue
+		var it: Resource = library.call("get_item", id)
+		for prop in ["mesh", "_mesh_lod1", "_mesh_lod2", "_mesh_lod3"]:
+			var mesh := it.get(prop) as Mesh
+			if mesh == null:
+				continue
+			for s in mesh.get_surface_count():
+				var m := mesh.surface_get_material(s) as ShaderMaterial
+				if m == null or m.shader == ore_shader:
+					continue
+				var o := m.duplicate() as ShaderMaterial
+				o.shader = ore_shader
+				mesh.surface_set_material(s, o)
+
+static func pool_key(item_id: int, origin: Vector3) -> String:
+	return "v:%d:%d:%d:%d" % [item_id, roundi(origin.x * 10.0), roundi(origin.y * 10.0),
+			roundi(origin.z * 10.0)]
+
+static func pool_size(k: Dictionary, size: Vector3) -> int:
+	match str(k.get("kind", "")):
+		"wood":
+			return WOOD_POOL if k.get("trunk", false) else LOG_POOL
+		"bush":
+			return BUSH_POOL
+		"stone":
+			return clampi(roundi(size.x * size.y * size.z * 22.0), 8, 240)
+	return 0
+
+func draw_pool(key: String, full: int, want: int) -> int:
+	var now := _now()
+	var p: Dictionary = _pools.get(key, {})
+	if p.is_empty() or (int(p["left"]) <= 0 and now - float(p["dry_at"]) > REFILL):
+		p = {"left": full, "t": now, "dry_at": -1.0}
+	var got := mini(want, int(p["left"]))
+	p["left"] = int(p["left"]) - got
+	p["t"] = now
+	if int(p["left"]) <= 0 and float(p["dry_at"]) < 0.0:
+		p["dry_at"] = now
+	_pools[key] = p
+	return got
+
+func _forget_old() -> void:
+	var now := _now()
+	for k in _pools.keys():
+		if now - float(_pools[k]["t"]) > FORGET:
+			_pools.erase(k)
+
+func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null or p.is_dead():
+		return
+	var id := p.held_id()
+	var act := HazoItems.action(id, primary)
+	if act.is_empty():
+		return
+	var now := _now()
+	if now < float(_ready_at.get(peer, 0.0)):
+		return
+	_ready_at[peer] = now + float(act.get("cd", 0.5)) * COOLDOWN_SLACK
+	var eye := p.eye_position()
+	if origin.distance_to(eye) > 1.5:
+		origin = eye
+	dir = dir.normalized() if dir.length_squared() > 0.01 else p.aim_direction()
+	match str(act["act"]):
+		"eat":
+			_eat(p, id, act)
+		"throw":
+			_throw(p, id, act, origin, dir)
+		"hit", "jab":
+			_strike(p, act, origin, dir, [0.0], claim)
+		"swing", "swipe":
+			_strike(p, act, origin, dir, [0.0, -14.0, 14.0], claim)
+	if _pools.size() > 4000:
+		_forget_old()
+
+func _eat(p: HazoPlayer, id: StringName, act: Dictionary) -> void:
+	if HazoCrafting.remove(p.inventory, id, 1) <= 0:
+		return
+	p.net_food = minf(100.0, p.net_food + float(act.get("food", 0.0)))
+	p.net_water = minf(100.0, p.net_water + float(act.get("water", 0.0)))
+	Net.items._push_inventory(p)
+
+func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
+		fan: Array, claim: Dictionary) -> void:
+	var reach := float(act.get("reach", 2.3))
+	var space := get_world_3d().direct_space_state
+	for yaw in fan:
+		var d: Vector3 = dir.rotated(Vector3.UP, deg_to_rad(float(yaw)))
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * reach)
+		q.exclude = [p.get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and _resolve(p, act, hit, d):
+			return
+		if _strike_loose(p, act, origin, d, reach if hit.is_empty() else
+				origin.distance_to(hit["position"]) + 0.3):
+			return
+	if not claim.is_empty():
+		_resolve_claim(p, act, origin, dir, reach, claim)
+
+func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> bool:
+	var body: Object = hit["collider"]
+	var point: Vector3 = hit["position"]
+	var normal: Vector3 = hit["normal"]
+	if body is HazoPlayer:
+		_hurt(p, body as HazoPlayer, float(act.get("dmg", 0.0)), point, normal)
+		return true
+	if body is Node and (body as Node).has_meta(&"structure"):
+		var b := HazoBuilding.current
+		if b != null:
+			b.server_damage(int((body as Node).get_meta(&"structure")), float(act.get("build", 0.0)))
+		Net.hit_fx(point, normal, "wood_dull")
+		return true
+	var k := kind_of(body)
+	if k.is_empty() or str(k["kind"]).is_empty():
+		return false
+	if k["kind"] == "wood" and k.get("trunk", false) and int(hit.get("shape", 0)) != 0:
+		return false
+	var b3 := body as Node3D
+	var size := _body_size(b3)
+	_gather(p, act, k, pool_key(int(body.call(&"get_library_item_id")), b3.global_position),
+			size, point, normal, dir)
+	return true
+
+func _resolve_claim(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
+		reach: float, claim: Dictionary) -> void:
+	var point: Vector3 = claim.get("point", Vector3.INF)
+	var to := point - origin
+	if to.length() > reach + CLAIM_SLACK or to.normalized().dot(dir) < 0.85:
+		return
+	var k: Dictionary = _kinds.get(int(claim.get("item", -1)), {})
+	if k.is_empty() or str(k["kind"]).is_empty():
+		return
+	if k["kind"] == "wood" and k.get("trunk", false) and int(claim.get("shape", 0)) != 0:
+		return
+	_gather(p, act, k, pool_key(int(claim["item"]), claim.get("origin", point)),
+			claim.get("size", Vector3.ONE), point, claim.get("normal", -dir), dir)
+
+static func _body_size(b: Node3D) -> Vector3:
+	var co := b as CollisionObject3D
+	if co == null:
+		return Vector3.ONE
+	var owners := co.get_shape_owners()
+	if owners.is_empty():
+		return Vector3.ONE
+	var sh := co.shape_owner_get_shape(owners[0], 0)
+	var ab := AABB()
+	if sh is ConvexPolygonShape3D:
+		var pts := (sh as ConvexPolygonShape3D).points
+		if pts.is_empty():
+			return Vector3.ONE
+		ab = AABB(pts[0], Vector3.ZERO)
+		for v in pts:
+			ab = ab.expand(v)
+	elif sh is BoxShape3D:
+		ab = AABB(Vector3.ZERO, (sh as BoxShape3D).size)
+	else:
+		return Vector3.ONE
+	return ab.size * b.global_transform.basis.get_scale()
+
+func _gather(p: HazoPlayer, act: Dictionary, k: Dictionary, key: String, size: Vector3,
+		point: Vector3, normal: Vector3, dir: Vector3) -> void:
+	var kind := str(k["kind"])
+	var gather: Dictionary = act.get("gather", {})
+	var want := int(gather.get(kind, 0))
+	var ore := HazoOre.at_hit(point, dir) if kind == "stone" else HazoOre.NONE
+	var fx := kind
+	if ore == HazoOre.QUARTZ:
+		fx = "quartz"
+	elif ore == HazoOre.PYRITE:
+		fx = "pyrite"
+	if want <= 0:
+		Net.hit_fx(point, normal, fx + "_dull")
+		return
+	var got := draw_pool(key, pool_size(k, size), want)
+	if got <= 0:
+		Net.hit_fx(point, normal, "dry")
+		return
+	var give: StringName = &"wood"
+	if kind == "stone":
+		give = &"stone"
+	elif kind == "bush":
+		give = &"bramble"
+	give_item(p, give, got)
+	if ore == HazoOre.QUARTZ:
+		give_item(p, &"quartz", 1)
+	elif ore == HazoOre.PYRITE:
+		give_item(p, &"pyrite", 1)
+	Net.hit_fx(point, normal, fx)
+
+func _strike_loose(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3, reach: float) -> bool:
+	if int(act.get("gather", {}).get("stone", 0)) <= 0 or Net.items == null:
+		return false
+	var key := Net.items.loose_on_ray(origin, dir, reach, [&"pebble", &"rock"])
+	if key.is_empty():
+		return false
+	var it := Net.items.lookup(key)
+	if it.is_empty() or p.global_position.distance_to(it["pos"]) > HazoGroundItems.PICK_SERVER_REACH:
+		return false
+	var n := 1 if it["id"] == &"pebble" else 3
+	Net.items.server_remove(key)
+	give_item(p, &"stone", n * int(it.get("n", 1)))
+	Net.hit_fx((it["pos"] as Vector3) + Vector3.UP * 0.05, Vector3.UP, "stone")
+	return true
+
+func _hurt(from: HazoPlayer, to: HazoPlayer, dmg: float, point: Vector3, normal: Vector3) -> void:
+	if dmg <= 0.0 or to.is_dead() or to.vitals == null:
+		return
+	to.vitals.damage(dmg, "killed by " + Net.display_name(from.owner_peer))
+	if dmg >= to.survival.bleed_from and not to.is_protected() and not to.is_dead():
+		to.vitals.add_status(HazoVitals.Status.BLEEDING, to.survival.bleed_seconds)
+	Net.hit_fx(point, normal, "flesh")
+
+func give_item(p: HazoPlayer, id: StringName, n: int) -> void:
+	if n <= 0:
+		return
+	var left := p.inventory.add(id, n)
+	if left < n:
+		Net.items._push_inventory(p)
+		Net.notify_picked(p.owner_peer, str(id), n - left)
+	if left > 0:
+		Net.items.drop_at(id, left, p.global_position + p.global_transform.basis.z * -0.6)
+
+var _darts := []
+const GRAVITY := 9.8
+
+func _throw(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
+	if HazoCrafting.remove(p.inventory, id, 1) <= 0:
+		return
+	Net.items._push_inventory(p)
+	var vel := dir * float(act.get("speed", 24.0))
+	_darts.append({"p": p, "pos": origin + dir * 0.4, "vel": vel, "id": id, "t": 0.0,
+			"dmg": float(act.get("dmg", 30.0))})
+	Net.dart_fx(origin + dir * 0.4, vel)
+
+func _physics_process(delta: float) -> void:
+	if not _flying.is_empty():
+		_fly_drawn(delta)
+	if _darts.is_empty() or not multiplayer.is_server():
+		return
+	var space := get_world_3d().direct_space_state
+	for d in _darts.duplicate():
+		var from: Vector3 = d["pos"]
+		d["vel"] = (d["vel"] as Vector3) + Vector3.DOWN * GRAVITY * delta
+		var to: Vector3 = from + (d["vel"] as Vector3) * delta
+		d["t"] = float(d["t"]) + delta
+		var q := PhysicsRayQueryParameters3D.create(from, to)
+		var thrower := d["p"] as HazoPlayer
+		if is_instance_valid(thrower):
+			q.exclude = [thrower.get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() or float(d["t"]) > 6.0:
+			_darts.erase(d)
+			var at: Vector3 = to if hit.is_empty() else hit["position"]
+			if not hit.is_empty() and hit["collider"] is HazoPlayer and is_instance_valid(thrower):
+				_hurt(thrower, hit["collider"] as HazoPlayer, float(d["dmg"]), at, hit["normal"])
+			elif not hit.is_empty() and (hit["collider"] as Node).has_meta(&"structure") \
+					and HazoBuilding.current != null:
+				HazoBuilding.current.server_damage(int((hit["collider"] as Node).get_meta(&"structure")), 2.0)
+			Net.items.drop_at(d["id"], 1, at)
+		else:
+			d["pos"] = to
+
+func server_pick_bush(peer: int, claim: Dictionary) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null or p.is_dead():
+		return
+	var origin: Vector3 = claim.get("origin", Vector3.INF)
+	if p.global_position.distance_to(origin) > BUSH_SERVER_REACH:
+		return
+	var k: Dictionary = _kinds.get(int(claim.get("item", -1)), {})
+	if k.get("kind", "") != "bush":
+		return
+	var full := BERRY_BUSH_POOL if k.get("berries", false) else BERRY_POOL
+	var got := draw_pool("b" + pool_key(int(claim["item"]), origin), full, 2)
+	if got > 0:
+		give_item(p, &"berries", got)
+
+func local_claim(origin: Vector3, dir: Vector3, reach: float, exclude: Array) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * reach)
+	q.exclude = exclude
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not (hit["collider"] as Object).has_method(&"get_library_item_id"):
+		return {}
+	var b := hit["collider"] as Node3D
+	return {"item": int(b.call(&"get_library_item_id")), "origin": b.global_position,
+			"size": _body_size(b), "point": hit["position"], "normal": hit["normal"],
+			"shape": int(hit.get("shape", 0))}
+
+func _process(_delta: float) -> void:
+	if Net.dedicated:
+		return
+	_aim_bush()
+
+func _aim_bush() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var me := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	var found := {}
+	if cam != null and me != null and not me.is_dead() \
+			and (Net.items == null or Net.items.target.is_empty()):
+		var c := local_claim(cam.global_position, -cam.global_transform.basis.z,
+				BUSH_REACH + 1.0, [me.get_rid()])
+		if not c.is_empty() and _kinds.get(int(c["item"]), {}).get("kind", "") == "bush" \
+				and (c["point"] as Vector3).distance_to(me.eye_position()) < BUSH_REACH + 0.6:
+			found = c
+	var same: bool = found.get("origin", Vector3.INF) == bush_target.get("origin", Vector3.INF)
+	if not same:
+		bush_target = found
+		bush_target_changed.emit()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"interact") and not bush_target.is_empty() and not Chat.typing:
+		Net.pick_bush(bush_target)
+		get_viewport().set_input_as_handled()
+
+const FX_COLORS := {
+	"wood": Color(0.62, 0.45, 0.27), "stone": Color(0.62, 0.62, 0.64),
+	"bush": Color(0.32, 0.48, 0.20), "quartz": Color(1.0, 0.88, 0.95),
+	"pyrite": Color(0.95, 0.78, 0.30), "flesh": Color(0.55, 0.06, 0.06),
+	"dry": Color(0.55, 0.52, 0.48),
+}
+
+func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.distance_to(point) > 60.0:
+		return
+	var dull := kind.ends_with("_dull")
+	var base := kind.trim_suffix("_dull")
+	var col: Color = FX_COLORS.get(base, Color(0.6, 0.6, 0.6))
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 4 if dull or kind == "dry" else 12
+	p.lifetime = 0.55
+	p.direction = normal
+	p.spread = 55.0
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 3.2
+	p.gravity = Vector3.DOWN * 9.0
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var m := BoxMesh.new()
+	m.size = Vector3.ONE * (0.03 if base != "flesh" else 0.02)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite"] \
+			else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	m.material = mat
+	p.mesh = m
+	add_child(p)
+	p.global_position = point + normal * 0.03
+	p.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
+
+func show_dart(from: Vector3, vel: Vector3) -> void:
+	var look := HazoItems.look(&"crude_dart")
+	var n := MeshInstance3D.new()
+	if not look.is_empty():
+		n.mesh = look["mesh"]
+		n.scale = Vector3.ONE * float(look["scale"])
+	add_child(n)
+	n.global_position = from
+	n.set_meta("vel", vel)
+	n.set_meta("t", 0.0)
+	_flying.append(n)
+
+var _flying: Array[MeshInstance3D] = []
+
+func _fly_drawn(delta: float) -> void:
+	var space := get_world_3d().direct_space_state
+	for n in _flying.duplicate():
+		var v: Vector3 = n.get_meta("vel")
+		v += Vector3.DOWN * GRAVITY * delta
+		var to: Vector3 = n.global_position + v * delta
+		var q := PhysicsRayQueryParameters3D.create(n.global_position, to)
+		var hit := space.intersect_ray(q)
+		var t := float(n.get_meta("t")) + delta
+		if not hit.is_empty() or t > 6.0:
+			_flying.erase(n)
+			n.queue_free()
+			continue
+		n.set_meta("vel", v)
+		n.set_meta("t", t)
+		n.global_position = to
+		if v.length_squared() > 0.01:
+			n.basis = Basis(Quaternion(Vector3.UP, v.normalized())).scaled(n.scale)

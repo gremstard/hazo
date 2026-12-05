@@ -34,10 +34,13 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_stamina: float = 100.0
 @export var net_status: int = 0
 @export var net_death_cause: String = ""
+@export var net_held: String = ""
 
 @export var survival: SurvivalConfig
 var vitals: HazoVitals
 var inventory := HazoInventory.new()
+var held_slot := 0
+var held: HazoHeld
 
 var state: State = State.AIRBORNE
 var gear: Gear = Gear.WALK
@@ -131,6 +134,10 @@ func _ready() -> void:
 
 	_build_head_rig()
 	_toon_character()
+	held = HazoHeld.new()
+	held.name = "Held"
+	held.player = self
+	add_child(held)
 
 	set_process_input(is_local())
 	set_process_unhandled_input(is_local())
@@ -311,7 +318,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var dy: float = m.y * sens
 		_pitch += dy if GameSettings.invert_y else -dy
 		_pitch = clampf(_pitch, -config.pitch_limit_degrees, config.pitch_limit_degrees)
-	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
 
@@ -463,6 +471,9 @@ func _publish() -> void:
 		net_protect_for = maxf(0.0, net_protect_for - get_physics_process_delta_time())
 	net_speed = _prev_speed
 	net_crouching = _crouching
+	var h := str(held_id())
+	if net_held != h:
+		net_held = h
 
 func _reconcile(delta: float) -> void:
 	var error: float = global_position.distance_to(net_position)
@@ -836,6 +847,21 @@ func _update_animation(_delta: float) -> void:
 func _spend(amount: float) -> void:
 	if vitals != null:
 		vitals.spend(amount)
+
+func held_id() -> StringName:
+	if not is_server():
+		return StringName(net_held)
+	var a := inventory.hotbar
+	if held_slot < 0 or held_slot >= a.size() or a[held_slot].is_empty():
+		return &""
+	return a[held_slot]["id"]
+
+func eye_position() -> Vector3:
+	return global_position + Vector3.UP * _eye_height
+
+func aim_direction() -> Vector3:
+	return (Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, deg_to_rad(_pitch)) \
+			* Vector3.FORWARD).normalized()
 
 func is_dead() -> bool:
 	return net_health <= 0.0
