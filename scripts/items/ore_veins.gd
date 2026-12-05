@@ -3,10 +3,10 @@ extends RefCounted
 
 enum { NONE, QUARTZ, PYRITE }
 
-const QUARTZ_CELL := 0.28
-const PYRITE_CELL := 0.22
-const QUARTZ_CUT := 0.78
-const PYRITE_CUT := 0.80
+const QUARTZ_CELL := 0.9
+const PYRITE_CELL := 0.8
+const QUARTZ_CUT := 0.86
+const PYRITE_CUT := 0.87
 const M32 := 0xFFFFFFFF
 
 static func _hash(x: int, y: int, z: int, seed: int) -> int:

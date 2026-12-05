@@ -1,10 +1,10 @@
-const float ORE_QUARTZ_CELL = 0.28;
-const float ORE_PYRITE_CELL = 0.22;
-const float ORE_QUARTZ_CUT = 0.78;
-const float ORE_PYRITE_CUT = 0.80;
+const float ORE_QUARTZ_CELL = 0.9;
+const float ORE_PYRITE_CELL = 0.8;
+const float ORE_QUARTZ_CUT = 0.86;
+const float ORE_PYRITE_CUT = 0.87;
 
-const vec3 ORE_QUARTZ = vec3(1.0, 0.78, 0.90);
-const vec3 ORE_PYRITE = vec3(0.80, 0.56, 0.08);
+const vec3 ORE_QUARTZ = vec3(1.0, 0.70, 0.86);
+const vec3 ORE_PYRITE = vec3(0.70, 0.46, 0.03);
 
 uint ore_hash(ivec3 c, uint seed) {
 	uint h = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u) ^ (uint(c.z) * 83492791u) ^ seed;

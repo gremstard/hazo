@@ -130,6 +130,8 @@ func _redraw_slots() -> void:
 func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
+	if Net.building != null and not Net.building.station_opened.is_connected(open_station):
+		Net.building.station_opened.connect(open_station)
 	var vs := _root.size
 	if vs != _last_vs:
 		_last_vs = vs
@@ -160,7 +162,8 @@ func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 	if Net.items.target.is_empty():
 		var bush := Net.use != null and not Net.use.bush_target.is_empty()
 		var door := Net.building != null and Net.building.door_target >= 0
-		if bush or door:
+		var station := Net.building != null and Net.building.station_target >= 0
+		if bush or door or station:
 			_draw_key(vs, u, font, "")
 		return
 	var info := Net.items.target_info()
@@ -232,7 +235,9 @@ func _input(event: InputEvent) -> void:
 	if Chat.typing or player == null or not is_instance_valid(player) or player.is_dead():
 		return
 	if event.is_action_pressed(&"inventory"):
+		_craft.station_id = -1
 		_set_open(not open)
+		_last_vs = Vector2.ZERO
 		get_viewport().set_input_as_handled()
 	elif open and event.is_action_pressed(&"ui_cancel"):
 		_set_open(false)
@@ -249,10 +254,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		_redraw_slots()
 		get_viewport().set_input_as_handled()
 
+func open_station(id: int) -> void:
+	if player == null or not is_instance_valid(player) or player.is_dead():
+		return
+	_craft.station_id = id
+	_last_vs = Vector2.ZERO
+	_set_open(true)
+	_craft.refresh()
+
+func close() -> void:
+	_set_open(false)
+
+func relayout() -> void:
+	_last_vs = Vector2.ZERO
+
 func _set_open(v: bool) -> void:
 	if open == v:
 		return
 	open = v
+	if not v:
+		_craft.station_id = -1
 	_backdrop.visible = v
 	_panel.visible = v
 	_craft.visible = v

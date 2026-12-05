@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_disabled;
 
-#define VIEW_MODEL
+#define CARVE
 #include "res://shaders/toon_prop.gdshaderinc"

@@ -34,6 +34,14 @@ var _waited := 0.0
 var _viewer: Node3D
 var _spawn_xz: Vector2
 var _ground_height: float
+var _probe_up := 30.0
+
+var saved_players := {}
+var building_node: HazoBuilding
+var worked_node: HazoWorked
+var _restored_ground := {}
+const AUTOSAVE := 120.0
+var _autosave_t := 0.0
 var _cached_foot_offset: float = -1.0
 var _veg_base_density: Dictionary = {}
 
@@ -49,6 +57,9 @@ func _ready() -> void:
 
 	if multiplayer.multiplayer_peer == null:
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	var wf := HazoWorldFile.current
+	if multiplayer.is_server() and wf != null and wf.state is Dictionary and not wf.state.is_empty():
+		saved_players = HazoWorldSave.players_of(wf.state)
 	if multiplayer.is_server():
 		Net.peer_world_ready.connect(_spawn_player)
 		multiplayer.peer_disconnected.connect(_despawn_player)
@@ -68,6 +79,9 @@ func _ready() -> void:
 		_spawned = true
 	_spawn_xz = _spawn_points.get(multiplayer.get_unique_id(), _find_land(spawn_hint))
 	_ground_height = biomes.height(_spawn_xz.x, _spawn_xz.y)
+	if _restored_ground.has(multiplayer.get_unique_id()):
+		_ground_height = _restored_ground[multiplayer.get_unique_id()]
+		_probe_up = 1.5
 	if not Net.dedicated:
 		_await_local_player()
 
@@ -88,6 +102,15 @@ func _ready() -> void:
 	var building := HazoBuilding.new()
 	building.name = "Building"
 	add_child(building)
+	building_node = building
+	var worked := HazoWorked.new()
+	worked.name = "Worked"
+	worked.instancer = use.instancer
+	worked.use = use
+	add_child(worked)
+	worked_node = worked
+	if multiplayer.is_server() and wf != null and wf.state is Dictionary and not wf.state.is_empty():
+		HazoWorldSave.apply(self, wf.state)
 
 	Chat.active = true
 	Net.register_terrain_editor(_apply_terrain_edit)
@@ -201,10 +224,12 @@ func _setup_clock(world: HazoWorldFile) -> void:
 
 func _save_world_state() -> void:
 	var world := HazoWorldFile.current
-	if world == null or world.path.is_empty() or not multiplayer.is_server():
+	if world == null or world.path.is_empty() or multiplayer.multiplayer_peer == null \
+			or not multiplayer.is_server():
 		return
 	if day_cycle != null:
 		world.time_of_day = day_cycle.time_of_day
+	world.state = HazoWorldSave.collect(self)
 	world.last_played = int(Time.get_unix_time_from_system())
 	world.save()
 
@@ -349,8 +374,17 @@ func _spawn_player(peer_id: int) -> void:
 	if p == null:
 		return
 	var xz := spawn_point_for(peer_id)
+	var ground := biomes.height(xz.x, xz.y)
+	var rec: Dictionary = saved_players.get(HazoWorldSave.player_name(peer_id), {})
+	var restored := not rec.is_empty() and float(rec.get("health", 0.0)) > 0.0 and p is HazoPlayer
+	if restored:
+		var at: Vector3 = rec["pos"]
+		xz = Vector2(at.x, at.z)
+		ground = at.y - _foot_offset(p) - 0.05
+		_restored_ground[peer_id] = ground
+		HazoWorldSave.restore_player(p as HazoPlayer, rec)
 	_spawn_points[peer_id] = xz
-	p.global_position = Vector3(xz.x, _stand_height(biomes.height(xz.x, xz.y), p), xz.y)
+	p.global_position = Vector3(xz.x, _stand_height(ground, p), xz.y)
 	if p is CharacterBody3D:
 		(p as CharacterBody3D).velocity = Vector3.ZERO
 	if p.has_method("protect"):
@@ -359,10 +393,16 @@ func _spawn_player(peer_id: int) -> void:
 		_attach_server_viewer(p)
 		Net.send_ground_state(peer_id)
 		Net.send_building_state(peer_id)
-		_held[peer_id] = {"xz": xz, "ground": biomes.height(xz.x, xz.y), "t": 0.0}
+		Net.send_worked_state(peer_id)
+		_held[peer_id] = {"xz": xz, "ground": ground, "t": 0.0,
+				"up": 1.5 if restored else 30.0}
 
 func _despawn_player(peer_id: int) -> void:
 	_held.erase(peer_id)
+	var leaving := Session.get_player(peer_id) as HazoPlayer
+	var who := HazoWorldSave.player_name(peer_id)
+	if leaving != null and who != "":
+		saved_players[who] = HazoWorldSave.player_record(leaving)
 	Session.despawn_player(peer_id)
 
 func _attach_server_viewer(p: Node3D) -> void:
@@ -392,7 +432,7 @@ func _hold_remote_players(delta: float) -> void:
 		h["t"] = float(h["t"]) + delta
 		var xz: Vector2 = h["xz"]
 		var q := PhysicsRayQueryParameters3D.create(
-				Vector3(xz.x, float(h["ground"]) + 30.0, xz.y),
+				Vector3(xz.x, float(h["ground"]) + float(h.get("up", 30.0)), xz.y),
 				Vector3(xz.x, float(h["ground"]) - 30.0, xz.y))
 		if p is CollisionObject3D:
 			q.exclude = [(p as CollisionObject3D).get_rid()]
@@ -527,8 +567,19 @@ func _follow_water() -> void:
 	water.global_position = Vector3(
 			snappedf(c.x, 64.0), biomes.sea_level, snappedf(c.z, 64.0))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_follow_water()
+	_autosave_t += delta
+	if _autosave_t >= AUTOSAVE:
+		_autosave_t = 0.0
+		_save_world_state()
+
+func save_now() -> void:
+	_save_world_state()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save_world_state()
 
 func _exit_tree() -> void:
 	if current == self:
@@ -680,7 +731,7 @@ func _surroundings_loaded() -> bool:
 
 func _probe_ground() -> Vector3:
 	var space := get_world_3d().direct_space_state
-	var from := Vector3(_spawn_xz.x, _ground_height + 30.0, _spawn_xz.y)
+	var from := Vector3(_spawn_xz.x, _ground_height + _probe_up, _spawn_xz.y)
 	var to := Vector3(_spawn_xz.x, _ground_height - 30.0, _spawn_xz.y)
 	var q := PhysicsRayQueryParameters3D.create(from, to)
 	if player is CollisionObject3D:

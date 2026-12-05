@@ -26,7 +26,10 @@ var _ghost_ok: StandardMaterial3D
 var _ghost_bad: StandardMaterial3D
 var ghost_spec := {}
 var door_target := -1
+var station_target := -1
 var rotate_steps := 0
+
+signal station_opened(id: int)
 
 signal door_target_changed
 
@@ -220,11 +223,22 @@ func server_toggle_door(peer: int, id: int) -> void:
 	Net.broadcast_piece(p)
 
 func near_station(at: Vector3) -> bool:
+	return station_speed(at) > 0.0
+
+func station_speed(at: Vector3) -> float:
+	var best := 0.0
 	for p in pieces.values():
-		if p["type"] == &"crude_workstation" \
+		var st: Dictionary = HazoItems.def(p["type"]).get("station", {})
+		if not st.is_empty() and p.has("pos") \
 				and (p["pos"] as Vector3).distance_to(at) <= HazoCrafting.STATION_REACH:
-			return true
-	return false
+			best = maxf(best, float(st.get("speed", 1.0)))
+	return best
+
+func station_in_reach(id: int, at: Vector3) -> bool:
+	if not pieces.has(id) or not pieces[id].has("pos"):
+		return false
+	return not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty() \
+			and (pieces[id]["pos"] as Vector3).distance_to(at) <= HazoCrafting.STATION_REACH
 
 func state() -> Array:
 	return pieces.values()
@@ -409,6 +423,7 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var me := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
 	var found := -1
+	var station := -1
 	if cam != null and me != null and not me.is_dead() \
 			and (Net.items == null or Net.items.target.is_empty()):
 		var from := cam.global_position
@@ -420,11 +435,19 @@ func _process(_delta: float) -> void:
 			var id := int((hit["collider"] as Node).get_meta(&"structure"))
 			if pieces.has(id) and pieces[id]["type"] == &"wooden_door":
 				found = id
+			elif pieces.has(id) and not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty():
+				station = id
 	if found != door_target:
 		door_target = found
+		door_target_changed.emit()
+	if station != station_target:
+		station_target = station
 		door_target_changed.emit()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact") and door_target >= 0 and not Chat.typing:
 		Net.toggle_door(door_target)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"interact") and station_target >= 0 and not Chat.typing:
+		station_opened.emit(station_target)
 		get_viewport().set_input_as_handled()

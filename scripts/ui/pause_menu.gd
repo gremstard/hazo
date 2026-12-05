@@ -55,6 +55,10 @@ func _clear() -> void:
 		c.queue_free()
 		_box.remove_child(c)
 
+func _save() -> void:
+	if HazoWorld.current != null:
+		HazoWorld.current.save_now()
+
 func _show_root() -> void:
 	_clear()
 	_box.add_child(UiKit.title("Paused", 34))
@@ -63,8 +67,11 @@ func _show_root() -> void:
 	_box.add_child(UiKit.button("Settings", _show_settings))
 	_box.add_child(UiKit.button("Main menu", func():
 		get_tree().paused = false
+		_save()
 		get_tree().change_scene_to_file(MAIN_MENU)))
-	_box.add_child(UiKit.button("Quit", func(): get_tree().quit()))
+	_box.add_child(UiKit.button("Quit", func():
+		_save()
+		get_tree().quit()))
 
 func _show_settings() -> void:
 	_clear()

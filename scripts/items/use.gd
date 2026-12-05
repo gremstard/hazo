@@ -185,6 +185,16 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 			b.server_damage(int((body as Node).get_meta(&"structure")), float(act.get("build", 0.0)))
 		Net.hit_fx(point, normal, "wood_dull")
 		return true
+	if body is Node and (body as Node).has_meta(&"worked") and Net.worked != null:
+		var wkey: String = (body as Node).get_meta(&"worked")
+		var we: Dictionary = Net.worked.entries.get(wkey, {})
+		if we.is_empty():
+			return false
+		var wk: Dictionary = _kinds.get(int(we["item"]), {})
+		if wk.get("trunk", false) and int(hit.get("shape", 0)) != 0 and float(we["felled_at"]) < 0.0:
+			return false
+		_gather(p, act, wk, wkey, int(we["item"]), we["xf"], Vector3.ONE, point, normal, dir)
+		return true
 	var k := kind_of(body)
 	if k.is_empty() or str(k["kind"]).is_empty():
 		return false
@@ -192,7 +202,8 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 		return false
 	var b3 := body as Node3D
 	var size := _body_size(b3)
-	_gather(p, act, k, pool_key(int(body.call(&"get_library_item_id")), b3.global_position),
+	var item := int(body.call(&"get_library_item_id"))
+	_gather(p, act, k, pool_key(item, b3.global_position), item, b3.global_transform,
 			size, point, normal, dir)
 	return true
 
@@ -205,10 +216,20 @@ func _resolve_claim(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector
 	var k: Dictionary = _kinds.get(int(claim.get("item", -1)), {})
 	if k.is_empty() or str(k["kind"]).is_empty():
 		return
-	if k["kind"] == "wood" and k.get("trunk", false) and int(claim.get("shape", 0)) != 0:
+	if k["kind"] == "wood" and k.get("trunk", false) and int(claim.get("shape", 0)) != 0 \
+			and not claim.get("felled", false):
 		return
-	_gather(p, act, k, pool_key(int(claim["item"]), claim.get("origin", point)),
-			claim.get("size", Vector3.ONE), point, claim.get("normal", -dir), dir)
+	var xf: Transform3D = claim.get("xf", Transform3D(Basis(), claim.get("origin", point)))
+	if xf.origin.distance_to(point) > 8.0:
+		return
+	var key: String = claim.get("worked", pool_key(int(claim["item"]), xf.origin))
+	if claim.has("worked"):
+		var we: Dictionary = Net.worked.entries.get(key, {}) if Net.worked != null else {}
+		if we.is_empty() or int(we["item"]) != int(claim["item"]):
+			return
+		xf = we["xf"]
+	_gather(p, act, k, key, int(claim["item"]), xf, claim.get("size", Vector3.ONE), point,
+			claim.get("normal", -dir), dir)
 
 static func _body_size(b: Node3D) -> Vector3:
 	var co := b as CollisionObject3D
@@ -232,8 +253,8 @@ static func _body_size(b: Node3D) -> Vector3:
 		return Vector3.ONE
 	return ab.size * b.global_transform.basis.get_scale()
 
-func _gather(p: HazoPlayer, act: Dictionary, k: Dictionary, key: String, size: Vector3,
-		point: Vector3, normal: Vector3, dir: Vector3) -> void:
+func _gather(p: HazoPlayer, act: Dictionary, k: Dictionary, key: String, item: int,
+		xf: Transform3D, size: Vector3, point: Vector3, normal: Vector3, dir: Vector3) -> void:
 	var kind := str(k["kind"])
 	var gather: Dictionary = act.get("gather", {})
 	var want := int(gather.get(kind, 0))
@@ -246,7 +267,11 @@ func _gather(p: HazoPlayer, act: Dictionary, k: Dictionary, key: String, size: V
 	if want <= 0:
 		Net.hit_fx(point, normal, fx + "_dull")
 		return
-	var got := draw_pool(key, pool_size(k, size), want)
+	var got := 0
+	if kind in ["wood", "stone"] and Net.worked != null:
+		got = Net.worked.server_work(key, item, xf, k, size, want, point, p.global_position)
+	else:
+		got = draw_pool(key, pool_size(k, size), want)
 	if got <= 0:
 		Net.hit_fx(point, normal, "dry")
 		return
@@ -257,9 +282,9 @@ func _gather(p: HazoPlayer, act: Dictionary, k: Dictionary, key: String, size: V
 		give = &"bramble"
 	give_item(p, give, got)
 	if ore == HazoOre.QUARTZ:
-		give_item(p, &"quartz", 1)
+		give_item(p, &"quartz_shard", 1)
 	elif ore == HazoOre.PYRITE:
-		give_item(p, &"pyrite", 1)
+		give_item(p, &"pyrite_nugget", 1)
 	Net.hit_fx(point, normal, fx)
 
 func _strike_loose(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3, reach: float) -> bool:
@@ -354,12 +379,22 @@ func local_claim(origin: Vector3, dir: Vector3, reach: float, exclude: Array) ->
 	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * reach)
 	q.exclude = exclude
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not (hit["collider"] as Object).has_method(&"get_library_item_id"):
+	if hit.is_empty():
 		return {}
 	var b := hit["collider"] as Node3D
+	if b != null and b.has_meta(&"worked") and Net.worked != null:
+		var key: String = b.get_meta(&"worked")
+		var e: Dictionary = Net.worked.entries.get(key, {})
+		if e.is_empty():
+			return {}
+		return {"item": int(e["item"]), "origin": (e["xf"] as Transform3D).origin, "xf": e["xf"],
+				"worked": key, "felled": float(e["felled_at"]) >= 0.0, "point": hit["position"],
+				"normal": hit["normal"], "shape": int(hit.get("shape", 0))}
+	if b == null or not b.has_method(&"get_library_item_id"):
+		return {}
 	return {"item": int(b.call(&"get_library_item_id")), "origin": b.global_position,
-			"size": _body_size(b), "point": hit["position"], "normal": hit["normal"],
-			"shape": int(hit.get("shape", 0))}
+			"xf": b.global_transform, "size": _body_size(b), "point": hit["position"],
+			"normal": hit["normal"], "shape": int(hit.get("shape", 0))}
 
 func _process(_delta: float) -> void:
 	if Net.dedicated:

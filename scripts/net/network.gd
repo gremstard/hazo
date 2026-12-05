@@ -467,12 +467,16 @@ func _ground_state(s: Dictionary) -> void:
 
 var use: HazoUse
 var building: HazoBuilding
+var worked: HazoWorked
 
 func register_use(handler: HazoUse) -> void:
 	use = handler
 
 func register_building(handler: HazoBuilding) -> void:
 	building = handler
+
+func register_worked(handler: HazoWorked) -> void:
+	worked = handler
 
 func select_slot(i: int) -> void:
 	if multiplayer.is_server():
@@ -522,6 +526,32 @@ func _hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	if use != null and not dedicated:
 		use.show_fx(point, normal, kind)
 
+func arm_anim(kind: String) -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	if multiplayer.is_server():
+		_arm_anim.rpc(multiplayer.get_unique_id(), kind)
+	else:
+		request_arm_anim.rpc_id(1, kind)
+
+@rpc("any_peer", "call_remote", "unreliable")
+func request_arm_anim(kind: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if kind.length() > 12:
+		return
+	_play_arm(peer, kind)
+	_arm_anim.rpc(peer, kind)
+
+@rpc("authority", "call_remote", "unreliable")
+func _arm_anim(peer: int, kind: String) -> void:
+	if peer != multiplayer.get_unique_id():
+		_play_arm(peer, kind)
+
+func _play_arm(peer: int, kind: String) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p != null and p.held != null and p.held.arm != null:
+		p.held.arm.play(kind)
+
 func dart_fx(from: Vector3, vel: Vector3) -> void:
 	_dart_fx.rpc(from, vel)
 
@@ -530,27 +560,79 @@ func _dart_fx(from: Vector3, vel: Vector3) -> void:
 	if use != null and not dedicated:
 		use.show_dart(from, vel)
 
-func craft(id: String, times: int) -> void:
+signal craft_started(id: String, times: int, seconds: float)
+signal craft_finished(id: String, made: int)
+
+var _craft_jobs := {}
+
+func craft(id: String, times: int, station: int = -1) -> void:
 	if multiplayer.is_server():
-		_server_craft(multiplayer.get_unique_id(), id, times)
+		_server_craft(multiplayer.get_unique_id(), id, times, station)
 	else:
-		request_craft.rpc_id(1, id, times)
+		request_craft.rpc_id(1, id, times, station)
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_craft(id: String, times: int) -> void:
+func request_craft(id: String, times: int, station: int) -> void:
 	if multiplayer.is_server():
-		_server_craft(multiplayer.get_remote_sender_id(), id, times)
+		_server_craft(multiplayer.get_remote_sender_id(), id, times, station)
 
-func _server_craft(peer: int, id: String, times: int) -> void:
+func _server_craft(peer: int, id: String, times: int, station: int) -> void:
 	var p := Session.get_player(peer) as HazoPlayer
 	var r := HazoCrafting.recipe(id)
-	if p == null or p.is_dead() or r.is_empty() or items == null:
+	if p == null or p.is_dead() or r.is_empty() or items == null or _craft_jobs.has(peer):
 		return
-	var at_station := building != null and building.near_station(p.global_position)
-	var made := HazoCrafting.craft(p.inventory, r, at_station, clampi(times, 1, 50))
-	if made > 0:
-		items._push_inventory(p)
-		notify_picked(peer, str(r["out"]), made * int(r["n"]))
+	times = clampi(times, 1, 50)
+	var at := station >= 0 and building != null and building.station_in_reach(station, p.global_position)
+	var speed := building.station_speed(p.global_position) if at else 1.0
+	if not HazoCrafting.missing(p.inventory, r, at, times).is_empty():
+		_tell_craft_finished(peer, id, 0)
+		return
+	var secs := HazoCrafting.seconds(r, times, speed)
+	_craft_jobs[peer] = {"id": id, "times": times, "station": station,
+			"ends": Time.get_ticks_msec() / 1000.0 + secs}
+	if peer == multiplayer.get_unique_id():
+		craft_started.emit(id, times, secs)
+	else:
+		_craft_started.rpc_id(peer, id, times, secs)
+
+@rpc("authority", "call_remote", "reliable")
+func _craft_started(id: String, times: int, secs: float) -> void:
+	craft_started.emit(id, times, secs)
+
+func _tick_crafts() -> void:
+	if _craft_jobs.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	for peer in _craft_jobs.keys():
+		var job: Dictionary = _craft_jobs[peer]
+		if now < float(job["ends"]):
+			continue
+		_craft_jobs.erase(peer)
+		var p := Session.get_player(peer) as HazoPlayer
+		var r := HazoCrafting.recipe(job["id"])
+		if p == null or p.is_dead() or r.is_empty():
+			continue
+		var station := int(job["station"])
+		var at := station >= 0 and building != null and building.station_in_reach(station, p.global_position)
+		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]))
+		if made > 0:
+			items._push_inventory(p)
+			notify_picked(peer, str(r["out"]), made * int(r["n"]))
+		_tell_craft_finished(peer, job["id"], made)
+
+func _tell_craft_finished(peer: int, id: String, made: int) -> void:
+	if peer == multiplayer.get_unique_id():
+		craft_finished.emit(id, made)
+	else:
+		_craft_finished.rpc_id(peer, id, made)
+
+@rpc("authority", "call_remote", "reliable")
+func _craft_finished(id: String, made: int) -> void:
+	craft_finished.emit(id, made)
+
+func _process(_delta: float) -> void:
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_tick_crafts()
 
 func place(spec: Dictionary) -> void:
 	if multiplayer.is_server():
@@ -600,6 +682,24 @@ func send_building_state(peer: int) -> void:
 func _building_state(list: Array) -> void:
 	if building != null:
 		building.on_state(list)
+
+func send_worked(key: String, w: Dictionary) -> void:
+	if multiplayer.multiplayer_peer != null:
+		_worked.rpc(key, w)
+
+@rpc("authority", "call_remote", "reliable")
+func _worked(key: String, w: Dictionary) -> void:
+	if worked != null:
+		worked.on_entry(key, w)
+
+func send_worked_state(peer: int) -> void:
+	if worked != null and peer != multiplayer.get_unique_id():
+		_worked_state.rpc_id(peer, worked.state())
+
+@rpc("authority", "call_remote", "reliable")
+func _worked_state(all: Dictionary) -> void:
+	if worked != null:
+		worked.on_state(all)
 
 func _use_auth(callback: Callable) -> void:
 	var sm := multiplayer as SceneMultiplayer

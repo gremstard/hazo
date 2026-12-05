@@ -8,18 +8,18 @@ const PICK_REACH := 2.6
 const PICK_SERVER_REACH := 4.0
 
 const ZONE_ITEMS := {
-	HazoBiomes.Zone.GRASS_CORE: [0.55, {&"stick": 4, &"branch": 3, &"rock": 1, &"pebble": 2}],
-	HazoBiomes.Zone.GRASS_MID: [0.40, {&"stick": 3, &"branch": 2, &"rock": 1, &"pebble": 2}],
-	HazoBiomes.Zone.GRASS_EDGE: [0.30, {&"stick": 1, &"branch": 1, &"rock": 2, &"pebble": 3}],
-	HazoBiomes.Zone.COASTAL_SHORE: [0.35, {&"pebble": 5, &"rock": 2}],
-	HazoBiomes.Zone.COASTAL_MID: [0.30, {&"pebble": 3, &"rock": 2}],
-	HazoBiomes.Zone.COASTAL_INLAND: [0.35, {&"pebble": 2, &"rock": 2, &"stick": 2, &"branch": 1}],
-	HazoBiomes.Zone.DESERT_NATURAL: [0.25, {&"pebble": 2, &"rock": 3, &"stick": 1}],
-	HazoBiomes.Zone.DESERT_DUNES: [0.08, {&"pebble": 1}],
-	HazoBiomes.Zone.MOUNTAINS: [0.45, {&"rock": 4, &"pebble": 3, &"stick": 1}],
-	HazoBiomes.Zone.SNOW_GRASS: [0.35, {&"stick": 2, &"branch": 2, &"rock": 1, &"pebble": 1}],
-	HazoBiomes.Zone.SNOW_COAST: [0.25, {&"pebble": 3, &"rock": 2}],
-	HazoBiomes.Zone.SNOW_DESERT: [0.20, {&"pebble": 2, &"rock": 2}],
+	HazoBiomes.Zone.GRASS_CORE: [0.65, {&"twig": 4, &"branch": 3, &"rock": 1, &"pebble": 2}],
+	HazoBiomes.Zone.GRASS_MID: [0.50, {&"twig": 4, &"branch": 2, &"rock": 1, &"pebble": 2}],
+	HazoBiomes.Zone.GRASS_EDGE: [0.40, {&"twig": 3, &"branch": 1, &"rock": 2, &"pebble": 3}],
+	HazoBiomes.Zone.COASTAL_SHORE: [0.45, {&"pebble": 5, &"rock": 2, &"twig": 2}],
+	HazoBiomes.Zone.COASTAL_MID: [0.40, {&"pebble": 3, &"rock": 2, &"twig": 2}],
+	HazoBiomes.Zone.COASTAL_INLAND: [0.45, {&"pebble": 2, &"rock": 2, &"twig": 3, &"branch": 1}],
+	HazoBiomes.Zone.DESERT_NATURAL: [0.35, {&"pebble": 2, &"rock": 3, &"twig": 2}],
+	HazoBiomes.Zone.DESERT_DUNES: [0.15, {&"pebble": 1, &"twig": 1}],
+	HazoBiomes.Zone.MOUNTAINS: [0.50, {&"rock": 4, &"pebble": 3, &"twig": 2}],
+	HazoBiomes.Zone.SNOW_GRASS: [0.45, {&"twig": 3, &"branch": 2, &"rock": 1, &"pebble": 1}],
+	HazoBiomes.Zone.SNOW_COAST: [0.35, {&"pebble": 3, &"rock": 2, &"twig": 1}],
+	HazoBiomes.Zone.SNOW_DESERT: [0.30, {&"pebble": 2, &"rock": 2, &"twig": 1}],
 }
 const PEBBLE_ABOVE_WATER := 3.5
 

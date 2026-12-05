@@ -13,8 +13,8 @@ const C_STONE := Color(0.58, 0.58, 0.60)
 const C_STONE_DARK := Color(0.44, 0.44, 0.47)
 const C_STRING := Color(0.86, 0.80, 0.58)
 const C_FIBER := Color(0.86, 0.76, 0.36)
-const C_QUARTZ := Color(1.0, 0.78, 0.90)
-const C_PYRITE := Color(0.80, 0.56, 0.08)
+const C_QUARTZ := Color(1.0, 0.70, 0.86)
+const C_PYRITE := Color(0.70, 0.46, 0.03)
 
 const _ROCK_HIT := {"act": "hit", "cd": 0.9, "reach": 2.3,
 		"gather": {"wood": 2, "stone": 2, "bush": 1}, "dmg": 8.0, "build": 3.0}
@@ -34,11 +34,11 @@ static var DEFS := {
 			"use": {"primary": _ROCK_HIT}},
 	&"pebble": {"name": "Pebble", "kind": Kind.RESOURCE, "stack": 64,
 			"model": NATURE + "Rock_3.obj", "size": 0.12, "tint": Color(1.05, 1.05, 1.05)},
-	&"stick": {"name": "Stick", "kind": Kind.RESOURCE, "stack": 64,
-			"model": LOAF + "Hilly_Prop_Branch_3.obj", "size": 0.5, "tint": Color(1, 1, 1)},
+	&"twig": {"name": "Twig", "kind": Kind.RESOURCE, "stack": 64,
+			"model": LOAF + "Hilly_Prop_Branch_3.obj", "size": 0.32, "tint": Color(1.1, 1.05, 1.0)},
 	&"branch": {"name": "Branch", "kind": Kind.RESOURCE, "stack": 16,
 			"model": LOAF + "Hilly_Prop_Branch_1.obj", "size": 1.3, "tint": Color(1, 1, 1)},
-	&"yellow_grass": {"name": "Tall grass", "kind": Kind.RESOURCE, "stack": 1,
+	&"yellow_grass": {"name": "Fiber", "kind": Kind.RESOURCE, "stack": 1,
 			"model": NATURE + "Grass.obj", "size": 1.3, "recolor": Color(0.96, 0.84, 0.26)},
 
 	&"wood": {"name": "Wood", "kind": Kind.RESOURCE, "stack": 100, "size": 0.45,
@@ -60,11 +60,11 @@ static var DEFS := {
 			"use": {"primary": {"act": "eat", "cd": 0.8, "food": 5.0, "water": 2.0}}},
 	&"bramble": {"name": "Bramble", "kind": Kind.RESOURCE, "stack": 64,
 			"model": LOAF + "Hilly_Prop_Branch_2.obj", "size": 0.45, "tint": Color(0.75, 0.95, 0.55)},
-	&"quartz": {"name": "Quartz", "kind": Kind.RESOURCE, "stack": 64, "size": 0.16,
+	&"quartz_shard": {"name": "Quartz Shard", "kind": Kind.RESOURCE, "stack": 64, "size": 0.16,
 			"parts": [{"shape": "crystal", "r": 0.03, "h": 0.15, "rot": Vector3(0, 0, 12), "color": C_QUARTZ, "emit": 0.7},
 				{"shape": "crystal", "r": 0.022, "h": 0.1, "at": Vector3(0.04, -0.02, 0.01), "rot": Vector3(10, 0, -25), "color": C_QUARTZ, "emit": 0.7},
 				{"shape": "crystal", "r": 0.018, "h": 0.08, "at": Vector3(-0.035, -0.03, 0.02), "rot": Vector3(-15, 0, 30), "color": C_QUARTZ, "emit": 0.7}]},
-	&"pyrite": {"name": "Pyrite", "kind": Kind.RESOURCE, "stack": 64, "size": 0.14,
+	&"pyrite_nugget": {"name": "Pyrite Nugget", "kind": Kind.RESOURCE, "stack": 64, "size": 0.14,
 			"parts": [{"shape": "box", "size": Vector3(0.07, 0.07, 0.07), "rot": Vector3(10, 20, 0), "color": C_PYRITE, "emit": 0.15},
 				{"shape": "box", "size": Vector3(0.05, 0.05, 0.05), "at": Vector3(0.05, -0.01, 0.02), "rot": Vector3(-5, 45, 10), "color": C_PYRITE, "emit": 0.15},
 				{"shape": "box", "size": Vector3(0.04, 0.04, 0.04), "at": Vector3(-0.04, -0.015, 0.03), "rot": Vector3(30, 10, 0), "color": C_PYRITE * 0.9, "emit": 0.15}]},
@@ -84,6 +84,8 @@ static var DEFS := {
 				{"shape": "box", "size": Vector3(0.65, 0.045, 0.05), "at": Vector3(0, 0.002, -0.15), "color": C_FIBER * 0.6},
 				{"shape": "box", "size": Vector3(0.05, 0.045, 0.65), "at": Vector3(0.15, 0.002, 0), "color": C_FIBER * 0.6},
 				{"shape": "box", "size": Vector3(0.05, 0.045, 0.65), "at": Vector3(-0.15, 0.002, 0), "color": C_FIBER * 0.6}]},
+	&"stick": {"name": "Stick", "kind": Kind.RESOURCE, "stack": 64, "size": 0.5,
+			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.5, "rot": Vector3(0, 0, 4), "color": C_WOOD}]},
 	&"shaft": {"name": "Shaft", "kind": Kind.RESOURCE, "stack": 32, "size": 0.8,
 			"parts": [{"shape": "cyl", "r": 0.022, "h": 0.8, "color": C_WOOD_LIGHT}]},
 	&"pole": {"name": "Pole", "kind": Kind.RESOURCE, "stack": 16, "size": 1.8,
@@ -158,6 +160,7 @@ static var DEFS := {
 			"use": {"primary": {"act": "throw", "cd": 1.1, "speed": 26.0, "dmg": 34.0, "build": 2.0}}},
 
 	&"crude_workstation": {"name": "Crude Workstation", "kind": Kind.PLACEABLE, "stack": 1, "size": 0.5,
+			"station": {"speed": 1.5},
 			"parts": [{"shape": "box", "size": Vector3(1.0, 0.12, 0.6), "at": Vector3(0, 0.36, 0), "color": C_WOOD},
 				{"shape": "box", "size": Vector3(0.9, 0.72, 0.5), "color": C_STONE_DARK}],
 			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
@@ -174,6 +177,50 @@ static var DEFS := {
 			"parts": [{"shape": "box", "size": Vector3(1, 2, 0.08), "color": C_WOOD_DARK}],
 			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
 }
+
+const DESC := {
+	&"rock": "A hand-filling rock. Your first tool: knocks wood off trunks and stone off rocks.",
+	&"pebble": "A small stone from near the water.",
+	&"twig": "A thin twig. Four make a stick.",
+	&"branch": "A fallen branch, found where trees grow.",
+	&"yellow_grass": "Tall yellow grass. Pull it for fiber.",
+	&"wood": "Rough wood chopped from a trunk.",
+	&"stone": "A chunk of stone knocked off a rock.",
+	&"fiber": "Grass fibre, for string and weaves.",
+	&"berries": "Sweet and a little juicy. Eat them.",
+	&"bramble": "Thorny cuttings from a bush.",
+	&"quartz_shard": "A glowing pink-white shard from a quartz patch in rock. Hard enough to sharpen stone.",
+	&"pyrite_nugget": "A shiny gold nugget from a pyrite patch in rock.",
+	&"cobble": "A fist-sized piece of stone.",
+	&"string": "Twisted fibre. Ties heads to handles.",
+	&"weave_patch": "A small square of woven fibre.",
+	&"large_weave": "A big woven mat, for walls and floors.",
+	&"stick": "A straight stick.",
+	&"shaft": "A sturdy handle. The base of most tools.",
+	&"pole": "A long pole, for building and pikes.",
+	&"sharpened_cobble": "Cobble knapped to an edge. Axe and pick heads.",
+	&"sharpened_pebble": "A pebble knapped to a point. Knife and dart tips.",
+	&"flattened_cobble": "Cobble beaten flat. Hammer heads.",
+	&"hammer": "A wooden mallet. Crafting needs it.",
+	&"sharpener": "A quartz whetstone. Sharpens stone.",
+	&"large_hammer": "A heavy stone hammer. Breaks rock well.",
+	&"crude_pick": "A stone pick. Breaks rock best.",
+	&"doublehammer": "Two heads, one heavy swing. Breaks rock hard, slowly.",
+	&"cutter_axe": "Two blades. Chops wood fastest.",
+	&"crude_axe": "A blade and a hammer face. Good on wood, fair on rock.",
+	&"mini_pick": "Small and quick. Many light hits.",
+	&"knife": "Swipe, or jab hard.",
+	&"crude_pike": "A long jab that keeps them at a distance.",
+	&"crude_dart": "Thrown. Pick it up again where it lands.",
+	&"crude_workstation": "A rough bench. Crafts more, and crafts faster.",
+	&"wood_foundation": "The base of a building: 1 x 1 x 1 m.",
+	&"wood_wall": "A wall on the edge of a foundation.",
+	&"wood_ceiling": "A ceiling, or a floor for the storey above. The weakest piece.",
+	&"wooden_door": "Two blocks tall, on a hinge.",
+}
+
+static func description(id: StringName) -> String:
+	return str(DESC.get(id, ""))
 
 static func exists(id: StringName) -> bool:
 	return DEFS.has(id)

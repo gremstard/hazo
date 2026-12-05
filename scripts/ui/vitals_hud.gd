@@ -72,6 +72,8 @@ func _build_death() -> void:
 		Net.respawn())
 	box.add_child(_respawn)
 	box.add_child(UiKit.button("Quit", func():
+		if HazoWorld.current != null:
+			HazoWorld.current.save_now()
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")))
 
 func _process(delta: float) -> void:
@@ -157,7 +159,7 @@ static func death_text(cause: String) -> String:
 func _draw_hud() -> void:
 	var vs := _canvas.size
 	var u := vs.y / 1080.0
-	var thick := maxf(6.0, roundf(14.0 * u))
+	var thick := maxf(12.0, roundf(28.0 * u))
 	_draw_needs(vs, u, thick)
 	_draw_stamina(vs, u, thick)
 	_draw_health(vs, u, thick)
