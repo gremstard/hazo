@@ -90,6 +90,25 @@ func _build() -> void:
 
 	_box.add_child(UiKit.button("Apply and rebuild world", _apply))
 
+	var grid := GridContainer.new()
+	grid.columns = 3
+	for b in [["Hurt 20", func(v): v.damage(20.0, "dev")],
+			["Kill", func(v): v.p.die("dev")],
+			["Break leg", func(v): v.add_status(HazoVitals.Status.BROKEN_LEG, 45.0)],
+			["Poison", func(v): v.add_status(HazoVitals.Status.POISON, 20.0)],
+			["Radiation", func(v): v.add_status(HazoVitals.Status.RADIATION, 30.0)],
+			["Starve", func(v):
+				v.p.net_food = 0.5
+				v.p.net_water = 0.5],
+			["Drain stamina", func(v): v.spend(200.0)],
+			["Heal", func(v): v.reset(false)]]:
+		var act: Callable = b[1]
+		grid.add_child(UiKit.button(b[0], func():
+			var pl = world.get("player") if world != null else null
+			if pl != null and pl.get("vitals") != null:
+				act.call(pl.vitals), 130))
+	_box.add_child(grid)
+
 func _build_row(property: String, type: int) -> Control:
 	var value: Variant = _edited.get(property)
 	var label := property.capitalize()

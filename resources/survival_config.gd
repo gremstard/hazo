@@ -1,0 +1,47 @@
+class_name SurvivalConfig
+extends Resource
+
+@export_group("Health")
+@export var max_health: float = 100.0
+@export var regen_per_second: float = 0.08
+@export var regen_min: float = 50.0
+@export var starving_damage: float = 0.10
+@export var thirst_damage: float = 0.20
+
+@export_group("Food and water")
+@export var food_per_second: float = 100.0 / 5400.0
+@export var water_per_second: float = 100.0 / 3600.0
+@export var drain_jog: float = 1.4
+@export var drain_run: float = 1.9
+@export var drain_sprint: float = 2.5
+@export var respawn_food: float = 60.0
+@export var respawn_water: float = 60.0
+
+@export_group("Stamina")
+@export var max_stamina: float = 100.0
+@export var cost_jog: float = 2.5
+@export var cost_run: float = 6.0
+@export var cost_sprint: float = 10.0
+@export var cost_jump: float = 8.0
+@export var cost_roll: float = 14.0
+@export var cost_slide: float = 6.0
+@export var cost_mantle: float = 5.0
+@export var regen_stamina: float = 14.0
+@export var regen_delay: float = 0.9
+@export var tired_regen_factor: float = 0.5
+@export var tired_below: float = 20.0
+@export var exhausted_until: float = 20.0
+
+@export_group("Impact damage")
+@export var vertical_safe: float = 12.5
+@export var vertical_lethal: float = 26.0
+@export var horizontal_safe: float = 6.5
+@export var horizontal_lethal: float = 22.0
+@export var impact_exponent: float = 1.5
+@export var broken_leg_damage: float = 20.0
+@export var broken_leg_seconds: float = 45.0
+@export var water_cushion_depth: float = 0.5
+
+@export_group("Statuses")
+@export var poison_damage: float = 0.5
+@export var radiation_damage: float = 0.25

@@ -34,6 +34,21 @@ properties/6/replication_mode = 2
 properties/7/path = NodePath(".:net_protect_for")
 properties/7/spawn = true
 properties/7/replication_mode = 2
+properties/8/path = NodePath(".:net_health")
+properties/8/spawn = true
+properties/8/replication_mode = 2
+properties/9/path = NodePath(".:net_food")
+properties/9/spawn = true
+properties/9/replication_mode = 2
+properties/10/path = NodePath(".:net_water")
+properties/10/spawn = true
+properties/10/replication_mode = 2
+properties/11/path = NodePath(".:net_stamina")
+properties/11/spawn = true
+properties/11/replication_mode = 2
+properties/12/path = NodePath(".:net_status")
+properties/12/spawn = true
+properties/12/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D" unique_id=22809122 node_paths=PackedStringArray("body_collider", "animation_tree", "character_root", "camera", "third_person_arm", "third_person_camera")]
 slide_on_ceiling = false

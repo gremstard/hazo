@@ -28,6 +28,7 @@ var map_type: int = MapType.FROM_SEED
 var game_type: int = HazoGameType.Type.LOCAL
 var day_minutes: int = DEFAULT_DAY_LENGTH
 var map_detail := 1
+var fall_damage := true
 var created := 0
 var last_played := 0
 var time_of_day := 0.3
@@ -78,7 +79,7 @@ func uses_shared_clock() -> bool:
 func to_dict() -> Dictionary:
 	return {"format": FORMAT, "name": name, "seed": seed_text, "map_type": map_type,
 			"game_type": game_type, "day_minutes": day_minutes, "map_detail": map_detail,
-			"created": created, "last_played": last_played, "time_of_day": time_of_day,
+			"fall_damage": fall_damage, "created": created, "last_played": last_played, "time_of_day": time_of_day,
 			"game_version": HazoVersion.current()}
 
 static func from_dict(d: Dictionary) -> HazoWorldFile:
@@ -89,6 +90,7 @@ static func from_dict(d: Dictionary) -> HazoWorldFile:
 	w.game_type = clampi(int(d.get("game_type", HazoGameType.Type.LOCAL)), 1, 3)
 	w.day_minutes = int(d.get("day_minutes", DEFAULT_DAY_LENGTH))
 	w.map_detail = clampi(int(d.get("map_detail", 1)), 0, BIOME_MAP_SIZES.size() - 1)
+	w.fall_damage = bool(d.get("fall_damage", true))
 	w.created = int(d.get("created", 0))
 	w.last_played = int(d.get("last_played", 0))
 	w.time_of_day = clampf(float(d.get("time_of_day", 0.3)), 0.0, 1.0)

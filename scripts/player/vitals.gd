@@ -1,0 +1,142 @@
+class_name HazoVitals
+extends RefCounted
+
+enum Status { BROKEN_LEG = 1, POISON = 2, RADIATION = 4 }
+const EXHAUSTED := 1 << 8
+const SHOWN := [Status.BROKEN_LEG, Status.POISON, Status.RADIATION]
+
+var p: HazoPlayer
+var cfg: SurvivalConfig
+var _timers := {}
+var _since_spend := 99.0
+var impact_damage := true
+var frozen := false
+
+func _init(player: HazoPlayer, config: SurvivalConfig) -> void:
+	p = player
+	cfg = config
+
+func tick(delta: float) -> void:
+	if p.is_dead() or frozen:
+		return
+	_tick_stamina(delta)
+	_tick_needs(delta)
+	_tick_statuses(delta)
+
+func _moving_gear() -> int:
+	if p.state != HazoPlayer.State.GROUNDED or p._prev_speed < 0.5:
+		return -1
+	return p.gear
+
+func _tick_stamina(delta: float) -> void:
+	var cost := 0.0
+	match _moving_gear():
+		HazoPlayer.Gear.JOG: cost = cfg.cost_jog
+		HazoPlayer.Gear.RUN: cost = cfg.cost_run
+		HazoPlayer.Gear.SPRINT: cost = cfg.cost_sprint
+	if cost > 0.0:
+		spend(cost * delta)
+	else:
+		_since_spend += delta
+		if _since_spend >= cfg.regen_delay and p.net_stamina < cfg.max_stamina:
+			var rate := cfg.regen_stamina
+			if minf(p.net_food, p.net_water) < cfg.tired_below:
+				rate *= cfg.tired_regen_factor
+			p.net_stamina = minf(cfg.max_stamina, p.net_stamina + rate * delta)
+	if p.net_status & EXHAUSTED and p.net_stamina >= cfg.exhausted_until:
+		p.net_status &= ~EXHAUSTED
+
+func _tick_needs(delta: float) -> void:
+	var activity := 1.0
+	match _moving_gear():
+		HazoPlayer.Gear.JOG: activity = cfg.drain_jog
+		HazoPlayer.Gear.RUN: activity = cfg.drain_run
+		HazoPlayer.Gear.SPRINT: activity = cfg.drain_sprint
+	p.net_food = maxf(0.0, p.net_food - cfg.food_per_second * activity * delta)
+	p.net_water = maxf(0.0, p.net_water - cfg.water_per_second * activity * delta)
+
+	var hurt := 0.0
+	var cause := ""
+	if p.net_water <= 0.0:
+		hurt += cfg.thirst_damage
+		cause = "thirst"
+	if p.net_food <= 0.0:
+		hurt += cfg.starving_damage
+		cause = "starved" if cause.is_empty() else cause
+	if has(Status.POISON):
+		hurt += cfg.poison_damage
+		cause = "poison"
+	if has(Status.RADIATION):
+		hurt += cfg.radiation_damage
+		cause = "radiation"
+	if hurt > 0.0:
+		damage(hurt * delta, cause)
+	elif p.net_food >= cfg.regen_min and p.net_water >= cfg.regen_min:
+		p.net_health = minf(cfg.max_health, p.net_health + cfg.regen_per_second * delta)
+
+func _tick_statuses(delta: float) -> void:
+	for bit in _timers.keys():
+		_timers[bit] = float(_timers[bit]) - delta
+		if float(_timers[bit]) <= 0.0:
+			clear_status(bit)
+
+static func can_exert(player: HazoPlayer) -> bool:
+	return player.net_stamina > 0.0 and not (player.net_status & EXHAUSTED)
+
+func spend(amount: float) -> void:
+	_since_spend = 0.0
+	p.net_stamina = maxf(0.0, p.net_stamina - amount)
+	if p.net_stamina <= 0.0:
+		p.net_status |= EXHAUSTED
+
+func damage(amount: float, cause: String) -> void:
+	if amount <= 0.0 or p.is_dead() or p.is_protected():
+		return
+	p.net_health = maxf(0.0, p.net_health - amount)
+	if p.net_health <= 0.0:
+		p.die(cause)
+
+func impact(before: Vector3, after: Vector3) -> void:
+	if not impact_damage:
+		return
+	var d := before - after
+	var vertical := absf(d.y)
+	var horizontal := Vector2(d.x, d.z).length()
+	if vertical < cfg.vertical_safe and horizontal < cfg.horizontal_safe:
+		return
+	var world := p.get_tree().current_scene as HazoWorld
+	if world != null and world.biomes != null \
+			and p.global_position.y < world.biomes.sea_level - cfg.water_cushion_depth:
+		return
+	var v_hurt := _curve(vertical, cfg.vertical_safe, cfg.vertical_lethal)
+	var h_hurt := _curve(horizontal, cfg.horizontal_safe, cfg.horizontal_lethal)
+	if v_hurt + h_hurt < 0.5:
+		return
+	if d.y < 0.0 and v_hurt >= cfg.broken_leg_damage and not p.is_protected():
+		add_status(Status.BROKEN_LEG, cfg.broken_leg_seconds)
+	damage(v_hurt + h_hurt, "fell" if v_hurt >= h_hurt else "crashed")
+
+func _curve(dv: float, safe: float, lethal: float) -> float:
+	if dv <= safe:
+		return 0.0
+	return cfg.max_health * pow((dv - safe) / (lethal - safe), cfg.impact_exponent)
+
+func has(bit: int) -> bool:
+	return p.net_status & bit != 0
+
+func add_status(bit: int, seconds: float) -> void:
+	p.net_status |= bit
+	_timers[bit] = maxf(float(_timers.get(bit, 0.0)), seconds)
+
+func clear_status(bit: int) -> void:
+	p.net_status &= ~bit
+	_timers.erase(bit)
+
+func reset(respawn: bool) -> void:
+	_timers.clear()
+	_since_spend = 99.0
+	p.net_status = 0
+	p.net_health = cfg.max_health
+	p.net_stamina = cfg.max_stamina
+	p.net_food = cfg.respawn_food if respawn else 100.0
+	p.net_water = cfg.respawn_water if respawn else 100.0

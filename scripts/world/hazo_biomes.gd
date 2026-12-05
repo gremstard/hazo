@@ -218,6 +218,8 @@ func _base_and_river(x: float, z: float) -> Vector2:
 const RIVER_HALF_WIDTH := 7.0
 const RIVER_VALLEY := 45.0
 const RIVER_DEPTH := 2.5
+const RIVER_FREEZE_TEMP := -2.0
+const RIVER_ICE_LIFT := 0.25
 const RIVER_PERIOD := 900.0
 const RIVER_METRES := RIVER_PERIOD / 2.9
 
@@ -332,12 +334,23 @@ func _iced(h: float, ice: float, x: float, z: float) -> float:
 	var plain: float = sea_level + icelands_height + _detail.get_noise_2d(x, z) * 0.35
 	return lerpf(h, plain, ice)
 
+func _ground(base: float, w: PackedFloat32Array, x: float, z: float, carve: float,
+		ice: float) -> Vector2:
+	var h := _carve_river(_biome_height(base, w, x, z), carve)
+	var frozen := 0.0
+	if carve > 0.0 and h < sea_level + RIVER_ICE_LIFT:
+		var cold: float = smoothstep(RIVER_FREEZE_TEMP + 2.0, RIVER_FREEZE_TEMP - 2.0,
+				temperature_from(z, sea_level, w))
+		if cold > 0.0:
+			frozen = cold * smoothstep(sea_level + RIVER_ICE_LIFT, sea_level - 0.3, h)
+			h = lerpf(h, sea_level + RIVER_ICE_LIFT, cold)
+	return Vector2(_iced(h, ice, x, z), frozen)
+
 func height(x: float, z: float) -> float:
 	var br := _base_and_river(x, z)
 	var base := br.x
 	var w := weights_from(base, x, z)
-	return _iced(_carve_river(_biome_height(base, w, x, z), br.y),
-			_ice_weight_from(base, x, z), x, z)
+	return _ground(base, w, x, z, br.y, _ice_weight_from(base, x, z)).x
 
 func coastal_zone(base: float) -> int:
 	var above: float = base - sea_level
@@ -373,8 +386,9 @@ func height_and_zone(x: float, z: float) -> Vector2:
 	var base := br.x
 	var w := weights_from(base, x, z)
 	var ice := _ice_weight_from(base, x, z)
-	var h := _iced(_carve_river(_biome_height(base, w, x, z), br.y), ice, x, z)
-	if ice > 0.5:
+	var g := _ground(base, w, x, z, br.y, ice)
+	var h := g.x
+	if ice > 0.5 or g.y > 0.5:
 		return Vector2(h, float(Zone.ICELANDS))
 
 	var best := 0
@@ -406,8 +420,7 @@ func temperature(x: float, z: float) -> float:
 	var br := _base_and_river(x, z)
 	var base := br.x
 	var w := weights_from(base, x, z)
-	var h := _iced(_carve_river(_biome_height(base, w, x, z), br.y),
-			_ice_weight_from(base, x, z), x, z)
+	var h := _ground(base, w, x, z, br.y, _ice_weight_from(base, x, z)).x
 	return temperature_from(z, h, w)
 
 func snow_cover_for(temp: float) -> float:
@@ -528,7 +541,9 @@ func bake_climate_map(resolution: int = 512) -> Image:
 			var base := br.x
 			var w := weights_from(base, x, z)
 			var ice := _ice_weight_from(base, x, z)
-			var h := _iced(_carve_river(_biome_height(base, w, x, z), br.y), ice, x, z)
+			var g := _ground(base, w, x, z, br.y, ice)
+			var h := g.x
+			ice = maxf(ice, g.y)
 			var temp := temperature_from(z, h, w)
 			var snow: float = snow_cover_for(temp) * (1.0 - ice)
 			if h < sea_level:

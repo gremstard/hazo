@@ -205,6 +205,8 @@ func _show_create() -> void:
 		w.game_type = i + 1
 		lock_day.call())))
 	form.add_child(UiKit.row("Day length", day_pick))
+	form.add_child(UiKit.row("Fall damage", UiKit.checkbox(w.fall_damage,
+			func(v: bool): w.fall_damage = v)))
 	form.add_child(UiKit.row("Map detail", UiKit.dropdown(HazoWorldFile.MAP_DETAIL_NAMES,
 			w.map_detail, func(i: int): w.map_detail = i)))
 	refresh.call()
@@ -338,6 +340,8 @@ func _start_dedicated() -> void:
 		w.seed_text = opts.get("seed", HazoWorldFile.random_seed_text())
 		w.game_type = clampi(int(opts.get("type", "3")), 2, 3)
 		w.day_minutes = HazoWorldFile.SHARED_CYCLE_MINUTES
+		if opts.has("fall-damage"):
+			w.fall_damage = not (str(opts["fall-damage"]).to_lower() in ["off", "0", "false", "no"])
 		if opts.has("map"):
 			for t in HazoWorldFile.MAP_TYPE_NAMES:
 				if str(HazoWorldFile.MAP_TYPE_NAMES[t]).to_lower().replace(" ", "") \

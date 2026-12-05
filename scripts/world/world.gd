@@ -75,6 +75,7 @@ func _ready() -> void:
 
 	Chat.active = true
 	Net.register_terrain_editor(_apply_terrain_edit)
+	Net.register_respawner(respawn)
 
 var climate_image: Image
 var _trample: HazoSnowTrample
@@ -96,14 +97,18 @@ func _check_borders() -> void:
 			_kill(n, "crossed the border")
 
 func _kill(n: Node3D, cause: String) -> void:
-	var peer_id: int = int(str(n.name))
-	Net.broadcast_system("%s died (%s)" % [Net.display_name(peer_id), cause])
-	var xz := spawn_point_for(peer_id)
-	n.global_position = Vector3(xz.x, _stand_height(biomes.height(xz.x, xz.y), n), xz.y)
-	if n.has_method("teleported"):
-		n.call("teleported")
-	if n.has_method("protect"):
-		n.call("protect", spawn_protection)
+	if n.has_method("die"):
+		n.call("die", cause)
+
+func respawn(peer_id: int) -> void:
+	var p := Session.get_player(peer_id)
+	if p == null or not p.call("is_dead") or _held.has(peer_id):
+		return
+	var xz := _random_coast_spawn()
+	p.global_position = Vector3(xz.x, _stand_height(biomes.height(xz.x, xz.y), p), xz.y)
+	p.call("teleported")
+	_held[peer_id] = {"xz": xz, "ground": biomes.height(xz.x, xz.y), "t": 0.0,
+			"revive": true}
 
 func _setup_climate() -> void:
 	if terrain_material == null:
@@ -378,6 +383,9 @@ func _hold_remote_players(delta: float) -> void:
 		if ground_ok or float(h["t"]) > spawn_timeout:
 			var y: float = hit["position"].y if ground_ok else float(h["ground"])
 			p.global_position = Vector3(xz.x, _stand_height(y, p), xz.y)
+			if h.get("revive", false):
+				p.call("revive")
+				p.call("protect", spawn_protection)
 			_held.erase(peer_id)
 			continue
 		p.global_position = Vector3(xz.x, _stand_height(float(h["ground"]), p), xz.y)
@@ -390,6 +398,7 @@ func _await_local_player() -> void:
 		var n := players.get_node_or_null(id)
 		if n != null and n.is_inside_tree():
 			player = n
+			_add_hud()
 			_spawn_xz = spawn_point_for(multiplayer.get_unique_id())
 			_ground_height = biomes.height(_spawn_xz.x, _spawn_xz.y)
 			_attach_viewer()
@@ -397,6 +406,16 @@ func _await_local_player() -> void:
 			return
 		await get_tree().process_frame
 	push_warning("HazoWorld: local player never appeared.")
+
+var hud: HazoVitalsHud
+
+func _add_hud() -> void:
+	if hud != null:
+		return
+	hud = HazoVitalsHud.new()
+	hud.name = "VitalsHud"
+	hud.player = player
+	add_child(hud)
 
 func _find_land(hint: Vector2) -> Vector2:
 	if biomes.height(hint.x, hint.y) > biomes.sea_level + 2.0:
@@ -492,6 +511,7 @@ func _exit_tree() -> void:
 	_save_world_state()
 	Chat.active = false
 	Net.register_terrain_editor(Callable())
+	Net.register_respawner(Callable())
 
 func _apply_terrain_edit(position: Vector3, radius: float, add: bool) -> void:
 	if terrain == null or not terrain.has_method("get_voxel_tool"):

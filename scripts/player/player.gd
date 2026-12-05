@@ -28,6 +28,14 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_protect_for: float = 0.0
 @export var net_speed: float = 0.0
 @export var net_crouching: bool = false
+@export var net_health: float = 100.0
+@export var net_food: float = 100.0
+@export var net_water: float = 100.0
+@export var net_stamina: float = 100.0
+@export var net_status: int = 0
+
+@export var survival: SurvivalConfig
+var vitals: HazoVitals
 
 var state: State = State.AIRBORNE
 var gear: Gear = Gear.WALK
@@ -101,6 +109,11 @@ func is_server() -> bool:
 func _ready() -> void:
 	if config == null:
 		config = MovementConfig.new()
+	if survival == null:
+		survival = SurvivalConfig.new()
+	if is_server():
+		vitals = HazoVitals.new(self, survival)
+		vitals.impact_damage = HazoWorldFile.active().fall_damage
 	if body_collider != null and body_collider.shape is CapsuleShape3D:
 		body_collider.shape = body_collider.shape.duplicate()
 		_capsule = body_collider.shape as CapsuleShape3D
@@ -398,10 +411,13 @@ func _physics_process(delta: float) -> void:
 			push_input.rpc_id(1, _remote_input["move"], _remote_input["buttons"],
 					_remote_input["yaw"], _remote_input["pitch"])
 
-	if server or local:
+	if (server or local) and not is_dead():
 		_simulate(delta)
+	_show_alive()
 
 	if server:
+		if vitals != null:
+			vitals.tick(delta)
 		_publish()
 	elif local:
 		_reconcile(delta)
@@ -425,7 +441,10 @@ func _simulate(delta: float) -> void:
 
 	if state != State.MANTLING:
 		var was_floor := is_on_floor()
+		var asked := velocity
 		move_and_slide()
+		if vitals != null:
+			vitals.impact(asked, velocity)
 		_detect_landing(was_floor)
 
 	_apply_height(delta)
@@ -514,6 +533,8 @@ func _resolve_gear() -> Gear:
 		return Gear.CROUCH
 	if not _has_move:
 		return Gear.WALK
+	if not HazoVitals.can_exert(self) or net_status & HazoVitals.Status.BROKEN_LEG:
+		return Gear.WALK
 	if _gear_engaged and _jump_held:
 		return Gear.SPRINT if _gear_mod else Gear.RUN
 	return Gear.JOG if _gear_mod else Gear.WALK
@@ -548,6 +569,8 @@ func _consume_jump() -> bool:
 		return false
 	if _gear_arming and not _jump_pressed:
 		return false
+	if not HazoVitals.can_exert(self) or net_status & HazoVitals.Status.BROKEN_LEG:
+		return false
 	_jump_buffer = 0.0
 	return true
 
@@ -564,6 +587,7 @@ func _do_jump() -> void:
 		height = config.jump_height_normal
 		_gear_arming = true
 	velocity.y = sqrt(2.0 * config.gravity * height)
+	_spend(survival.cost_jump)
 	_coyote = 0.0
 	_set_state(State.AIRBORNE)
 
@@ -599,9 +623,10 @@ func _try_slide() -> bool:
 	if _crouch_buffer <= 0.0 or _slide_cooldown > 0.0:
 		return false
 	var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), _prev_speed)
-	if speed < config.slide_min_speed:
+	if speed < config.slide_min_speed or not HazoVitals.can_exert(self):
 		return false
 	_crouch_buffer = 0.0
+	_spend(survival.cost_slide)
 	var dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
 	velocity.x = dir.x * config.slide_entry_speed
 	velocity.z = dir.z * config.slide_entry_speed
@@ -639,7 +664,10 @@ func _process_sliding(delta: float) -> void:
 func _try_roll() -> bool:
 	if _roll_buffer <= 0.0 or _roll_cooldown > 0.0 or not is_on_floor():
 		return false
+	if not HazoVitals.can_exert(self) or net_status & HazoVitals.Status.BROKEN_LEG:
+		return false
 	_roll_buffer = 0.0
+	_spend(survival.cost_roll)
 	var dir := _wish_dir()
 	if dir == Vector3.ZERO:
 		dir = _facing()
@@ -680,6 +708,7 @@ func _try_mantle() -> bool:
 	_mantle_duration = config.mantle_time * clampf(height / config.mantle_max_height, 0.6, 1.3)
 	velocity = Vector3.ZERO
 	_target_height = config.stand_height
+	_spend(survival.cost_mantle)
 	_set_state(State.MANTLING)
 	return true
 
@@ -800,6 +829,34 @@ func _update_animation(_delta: float) -> void:
 			else:
 				_travel(&"Move")
 				animation_tree.set("parameters/Move/blend_position", speed)
+
+func _spend(amount: float) -> void:
+	if vitals != null:
+		vitals.spend(amount)
+
+func is_dead() -> bool:
+	return net_health <= 0.0
+
+func die(cause: String) -> void:
+	if not is_server() or is_dead():
+		return
+	net_health = 0.0
+	net_status = 0
+	velocity = Vector3.ZERO
+	Net.broadcast_system("%s died (%s)" % [Net.display_name(owner_peer), cause])
+
+func revive() -> void:
+	if vitals != null:
+		vitals.reset(true)
+
+func _show_alive() -> void:
+	var alive := not is_dead()
+	if character_root != null and character_root.visible != alive:
+		character_root.visible = alive
+		if _nameplate != null:
+			_nameplate.visible = alive and not is_local()
+	if body_collider != null and body_collider.disabled == alive:
+		body_collider.disabled = not alive
 
 func is_protected() -> bool:
 	return net_protect_for > 0.0

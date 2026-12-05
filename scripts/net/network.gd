@@ -272,6 +272,7 @@ func collect_world_config() -> Dictionary:
 	cfg["world_game_type"] = w.game_type
 	cfg["day_minutes"] = w.day_minutes
 	cfg["map_detail"] = w.map_detail
+	cfg["fall_damage"] = w.fall_damage
 	var cycle := get_tree().root.find_child("DayCycle", true, false)
 	if cycle != null:
 		cfg["phase"] = cycle.get("phase")
@@ -294,6 +295,7 @@ func receive_world_config(cfg: Dictionary) -> void:
 	w.game_type = int(cfg.get("world_game_type", game_type))
 	w.day_minutes = int(cfg.get("day_minutes", HazoWorldFile.DEFAULT_DAY_LENGTH))
 	w.map_detail = int(cfg.get("map_detail", 1))
+	w.fall_damage = bool(cfg.get("fall_damage", true))
 	HazoWorldFile.current = w
 	status.emit("Received world settings from host")
 	world_config_received.emit()
@@ -372,6 +374,23 @@ func _do_teleport(peer_id: int, to: Vector3) -> void:
 		(who as CharacterBody3D).velocity = Vector3.ZERO
 	if who.has_method("teleported"):
 		who.call("teleported")
+
+var _respawner: Callable = Callable()
+
+func register_respawner(cb: Callable) -> void:
+	_respawner = cb
+
+func respawn() -> void:
+	if multiplayer.is_server():
+		if _respawner.is_valid():
+			_respawner.call(multiplayer.get_unique_id())
+	else:
+		request_respawn.rpc_id(1)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_respawn() -> void:
+	if multiplayer.is_server() and _respawner.is_valid():
+		_respawner.call(multiplayer.get_remote_sender_id())
 
 func _use_auth(callback: Callable) -> void:
 	var sm := multiplayer as SceneMultiplayer
