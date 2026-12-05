@@ -189,6 +189,11 @@ func _setup_climate() -> void:
 		uw.name = "Underwater"
 		uw.world = self
 		add_child(uw)
+	if not Net.dedicated and get_node_or_null("Codex") == null:
+		var codex := HazoCodex.new()
+		codex.name = "Codex"
+		codex.world = self
+		add_child(codex)
 
 func _apply_settings() -> void:
 	view_distance = GameSettings.view_distance

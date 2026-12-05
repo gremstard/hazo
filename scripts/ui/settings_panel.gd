@@ -3,6 +3,8 @@ extends VBoxContainer
 
 signal closed
 
+var only: StringName = &""
+
 const SECTION_TITLES := {
 	"video": "Video",
 	"controls": "Controls",
@@ -14,8 +16,8 @@ func _ready() -> void:
 
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	for section in GameSettings.SCHEMA:
-		if section == "multiplayer" and not OS.get_environment("HAZO_ACCOUNT_NAME").strip_edges().is_empty():
+	for section in sections():
+		if only != &"" and section != only:
 			continue
 		var page := VBoxContainer.new()
 		page.name = SECTION_TITLES.get(section, str(section).capitalize())
@@ -30,12 +32,28 @@ func _ready() -> void:
 				_reset.bind(section), 220))
 		page.add_child(UiKit.scroll(inner))
 		tabs.add_child(page)
-	add_child(tabs)
+	if only != &"" and tabs.get_child_count() == 1:
+		var page := tabs.get_child(0) as Control
+		tabs.remove_child(page)
+		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		page.visible = true
+		add_child(page)
+		tabs.free()
+	else:
+		add_child(tabs)
 
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_END
 	footer.add_child(UiKit.button("Back", func(): closed.emit(), 140))
 	add_child(footer)
+
+static func sections() -> Array:
+	var out := []
+	for section in GameSettings.SCHEMA:
+		if section == "multiplayer" and not OS.get_environment("HAZO_ACCOUNT_NAME").strip_edges().is_empty():
+			continue
+		out.append(section)
+	return out
 
 func _build_row(section: StringName, key: StringName) -> Control:
 	var spec: Dictionary = GameSettings.SCHEMA[section][key]

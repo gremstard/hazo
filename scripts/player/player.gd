@@ -130,6 +130,7 @@ func _ready() -> void:
 
 	if animation_tree != null:
 		_ensure_animation_libraries()
+		_ensure_swim_state()
 		animation_tree.active = true
 		_playback = animation_tree.get("parameters/playback")
 
@@ -306,6 +307,29 @@ func _ensure_animation_libraries() -> void:
 		var lib: AnimationLibrary = load(entry[1])
 		if lib != null:
 			anim.add_animation_library(lib_name, lib)
+
+func _ensure_swim_state() -> void:
+	var sm := animation_tree.tree_root as AnimationNodeStateMachine
+	if sm == null or sm.has_node(&"Swim"):
+		return
+	var blend := AnimationNodeBlendSpace1D.new()
+	blend.min_space = 0.0
+	blend.max_space = SWIM_FAST
+	for pt in [[&"ual1/Swim_Idle_Loop", 0.0], [&"ual1/Swim_Fwd_Loop", SWIM_SPEED]]:
+		var a := AnimationNodeAnimation.new()
+		a.animation = pt[0]
+		blend.add_blend_point(a, pt[1])
+	var others: Array[StringName] = []
+	for n in sm.get_node_list():
+		if n != &"Start" and n != &"End":
+			others.append(n)
+	sm.add_node(&"Swim", blend, Vector2(600, 400))
+	for n in others:
+		for pair in [[n, &"Swim"], [&"Swim", n]]:
+			var t := AnimationNodeStateMachineTransition.new()
+			t.xfade_time = 0.3
+			t.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
+			sm.add_transition(pair[0], pair[1], t)
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
@@ -894,8 +918,9 @@ func _update_animation(_delta: float) -> void:
 	match state:
 		State.MANTLING: _travel(&"Mantle")
 		State.SWIMMING:
-			_travel(&"Move")
-			animation_tree.set("parameters/Move/blend_position", minf(speed, config.walk_speed * 0.6))
+			_travel(&"Swim")
+			var through: float = velocity.length() if is_local() else net_speed
+			animation_tree.set("parameters/Swim/blend_position", through)
 		State.ROLLING: _travel(&"Roll")
 		State.SLIDING: _travel(&"SlideStart" if _slide_time < 0.25 else &"Slide")
 		State.AIRBORNE: _travel(&"JumpStart" if _airtime < 0.2 and velocity.y > 0.0 else &"Air")

@@ -77,6 +77,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name", "HAZO")))
+	get_tree().root.theme = UiKit.theme()
 	load_settings()
 	apply_all()
 
