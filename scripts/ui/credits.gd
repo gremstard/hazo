@@ -17,6 +17,7 @@ const SECTIONS := [
 	["Textures", [
 		["Tiny Texture Packs 1, 2 and 3", "Screaming Brain Studios", "CC0"],
 		["Skyboxes", "Kenney", "CC0"],
+		["Foliage Sprites (reeds, tumbleweed)", "Kenney", "CC0"],
 	]],
 	["Technology", [
 		["Godot Engine", "Juan Linietsky, Ariel Manzur and contributors", "MIT"],

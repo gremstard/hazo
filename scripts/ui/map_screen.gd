@@ -96,7 +96,7 @@ func _bake() -> void:
 	_status.text = "Drawing map..."
 	await get_tree().process_frame
 
-	var ext: Vector2 = biomes.map_extent()
+	var ext: Vector2 = _playable(biomes)
 	var h_res := MAP_RESOLUTION
 	var v_res := int(round(float(MAP_RESOLUTION) * (ext.y / ext.x)))
 	var img := Image.create_empty(h_res, v_res, false, Image.FORMAT_RGB8)
@@ -141,7 +141,7 @@ func _draw_marker() -> void:
 	var drawn: Vector2 = tex_size * scale
 	var origin: Vector2 = (frame_size - drawn) * 0.5
 
-	var ext: Vector2 = biomes.map_extent()
+	var ext: Vector2 = _playable(biomes)
 	var pos: Vector3 = p.global_position
 	var u: float = clampf(pos.x / (ext.x * 2.0) + 0.5, 0.0, 1.0)
 	var v: float = clampf(pos.z / (ext.y * 2.0) + 0.5, 0.0, 1.0)
@@ -167,12 +167,17 @@ func _teleport_to(screen_pos: Vector2) -> void:
 	var local: Vector2 = screen_pos - frame.global_position - origin
 	if local.x < 0.0 or local.y < 0.0 or local.x > drawn.x or local.y > drawn.y:
 		return
-	var ext: Vector2 = biomes.map_extent()
+	var ext: Vector2 = _playable(biomes)
 	var wx: float = (local.x / drawn.x - 0.5) * ext.x * 2.0
 	var wz: float = (local.y / drawn.y - 0.5) * ext.y * 2.0
+	wx = clampf(wx, -ext.x + 4.0, ext.x - 4.0)
+	wz = clampf(wz, -ext.y + 4.0, ext.y - 4.0)
 	var wy: float = biomes.height(wx, wz) + 3.0
 	Net.dev_teleport(Vector3(wx, wy, wz))
 	_toggle()
+
+func _playable(biomes: Resource) -> Vector2:
+	return biomes.map_size * 0.5
 
 func _biomes() -> Resource:
 	return world.get("biomes") as Resource if world != null else null

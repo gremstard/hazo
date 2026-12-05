@@ -77,7 +77,7 @@ const WEIGHT_EPSILON := 0.002
 
 @export_group("Climate")
 @export var equator_temp: float = 34.0
-@export var pole_temp: float = -22.0
+@export var pole_temp: float = -45.0
 @export var latitude_curve: float = 1.6
 @export var lapse_rate: float = 0.09
 @export var desert_heat: float = 7.0

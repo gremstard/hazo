@@ -47,21 +47,27 @@ func _load_gate() -> void:
 	_module = _gate_box.size.x * GATE_SCALE
 	_panel_height = _gate_box.size.y * GATE_SCALE
 
+const WADE_DEPTH := 2.5
+
 func _side(a: Vector2, b: Vector2) -> void:
 	var length := a.distance_to(b)
 	var steps := int(ceil(length / _module))
 	var run := PackedVector3Array()
+	var has_land := false
 	for i in steps + 1:
 		var p := a.lerp(b, float(i) / float(steps))
 		var g: float = biomes.height(p.x, p.y)
-		if g > biomes.sea_level - 0.3:
+		if g > biomes.sea_level - WADE_DEPTH:
 			run.append(Vector3(p.x, g, p.y))
-		elif run.size() >= 2:
-			runs.append(run)
-			run = PackedVector3Array()
+			has_land = has_land or g > biomes.sea_level + 0.3
 		else:
+			_close_run(run, has_land)
 			run = PackedVector3Array()
-	if run.size() >= 2:
+			has_land = false
+	_close_run(run, has_land)
+
+func _close_run(run: PackedVector3Array, has_land: bool) -> void:
+	if has_land and run.size() >= 2:
 		runs.append(run)
 
 func _panel_transform(q: Vector3, p: Vector3) -> Transform3D:

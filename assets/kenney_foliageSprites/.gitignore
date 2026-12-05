@@ -1,0 +1,14 @@
+# Only what the game needs is tracked: the licence and the three sprites
+# tools/make_kenney_masks.gd turns into card masks. The rest of the pack stays
+# local (and .gdignore keeps Godot from importing any of it).
+/*
+!/.gitignore
+!/.gdignore
+!/License.txt
+!/PNG/
+/PNG/*
+!/PNG/Flat/
+/PNG/Flat/*
+!/PNG/Flat/sprite_0021.png
+!/PNG/Flat/sprite_0022.png
+!/PNG/Flat/sprite_0047.png
