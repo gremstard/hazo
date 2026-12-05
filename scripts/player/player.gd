@@ -33,6 +33,7 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_water: float = 100.0
 @export var net_stamina: float = 100.0
 @export var net_status: int = 0
+@export var net_death_cause: String = ""
 
 @export var survival: SurvivalConfig
 var vitals: HazoVitals
@@ -842,6 +843,7 @@ func is_dead() -> bool:
 func die(cause: String) -> void:
 	if not is_server() or is_dead():
 		return
+	net_death_cause = cause
 	net_health = 0.0
 	net_status = 0
 	velocity = Vector3.ZERO

@@ -6,6 +6,8 @@ const FOOD := Color(0.93, 0.56, 0.16)
 const WATER := Color(0.24, 0.60, 0.96)
 const SHADOW := Color(0, 0, 0, 0.35)
 const FADE_AFTER := 1.6
+const DEATH_GREY_TIME := 1.4
+const DEATH_UI_DELAY := 1.6
 const FADE_RATE := 2.2
 const SHOW_RATE := 8.0
 
@@ -13,7 +15,11 @@ var player: HazoPlayer
 
 var _canvas: Control
 var _death: Control
+var _grey: ShaderMaterial
+var _death_ui: Control
+var _cause: Label
 var _respawn: Button
+var _dead_for := 0.0
 var _was_dead := false
 var _t := 0.0
 
@@ -44,17 +50,29 @@ func _build_death() -> void:
 	var grey := ColorRect.new()
 	grey.set_anchors_preset(Control.PRESET_FULL_RECT)
 	grey.mouse_filter = Control.MOUSE_FILTER_STOP
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/greyscale.gdshader")
-	grey.material = mat
+	_grey = ShaderMaterial.new()
+	_grey.shader = preload("res://shaders/greyscale.gdshader")
+	grey.material = _grey
 	_death.add_child(grey)
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_death.add_child(centre)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	centre.add_child(box)
+	_death_ui = box
+	_cause = UiKit.title("", 28)
+	_cause.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cause.modulate = Color(1, 1, 1, 0.85)
+	box.add_child(_cause)
+	box.add_child(UiKit.spacer(6))
 	_respawn = UiKit.button("Respawn", func():
 		_respawn.disabled = true
 		Net.respawn())
-	centre.add_child(_respawn)
+	box.add_child(_respawn)
+	box.add_child(UiKit.button("Quit", func():
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")))
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -68,6 +86,12 @@ func _process(delta: float) -> void:
 	_death.visible = dead
 	_canvas.visible = not dead
 	if dead:
+		_dead_for += delta
+		_grey.set_shader_parameter(&"amount", smoothstep(0.0, DEATH_GREY_TIME, _dead_for))
+		var ui_a := clampf((_dead_for - DEATH_UI_DELAY) / 0.6, 0.0, 1.0)
+		_death_ui.modulate.a = ui_a
+		_death_ui.visible = ui_a > 0.0
+		_cause.text = death_text(player.net_death_cause)
 		return
 
 	var ease_k := 1.0 - exp(-10.0 * delta)
@@ -108,10 +132,27 @@ func _on_dead_changed(dead: bool) -> void:
 	if dead:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_respawn.disabled = false
+		_dead_for = 0.0
+		_grey.set_shader_parameter(&"amount", 0.0)
+		_death_ui.visible = false
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_hp = 1.0
 		_stamina = 1.0
+
+static func death_text(cause: String) -> String:
+	match cause:
+		"fell": return "You fell"
+		"crashed": return "You hit something too fast"
+		"thirst": return "You died of thirst"
+		"starved": return "You starved"
+		"poison": return "Poisoned"
+		"radiation": return "Radiation"
+		"broken leg": return "A broken leg was too much"
+		"bled out": return "You bled out"
+		"crossed the border": return "You crossed the border"
+		"": return ""
+	return cause.capitalize()
 
 func _draw_hud() -> void:
 	var vs := _canvas.size
