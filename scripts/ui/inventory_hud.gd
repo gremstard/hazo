@@ -153,8 +153,16 @@ func _draw_overlay() -> void:
 		return
 	var u := vs.y / 1080.0
 	var font := _overlay.get_theme_default_font()
+	_draw_dot(vs, u)
 	_draw_prompt(vs, u, font)
 	_draw_toasts(vs, u, font)
+
+func _draw_dot(vs: Vector2, u: float) -> void:
+	if open or player == null or not is_instance_valid(player) or player.is_dead():
+		return
+	var c := (vs * 0.5).round()
+	_overlay.draw_circle(c, maxf(2.0, 3.2 * u), Color(0, 0, 0, 0.45))
+	_overlay.draw_circle(c, maxf(1.2, 2.0 * u), Color(1, 1, 1, 0.9))
 
 func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 	if open or Net.items == null:

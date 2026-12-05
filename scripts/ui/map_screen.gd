@@ -149,7 +149,8 @@ func _draw_marker() -> void:
 
 	_marker.draw_circle(at, 6.0, Color(0, 0, 0, 0.8))
 	_marker.draw_circle(at, 4.0, Color(1.0, 0.95, 0.4))
-	var facing := Vector2(sin(p.rotation.y), -cos(p.rotation.y)) * -12.0
+	var fwd := -p.global_basis.z
+	var facing := Vector2(fwd.x, fwd.z).normalized() * 12.0
 	_marker.draw_line(at, at + facing, Color(1.0, 0.95, 0.4), 2.0)
 
 func _teleport_to(screen_pos: Vector2) -> void:
@@ -172,7 +173,7 @@ func _teleport_to(screen_pos: Vector2) -> void:
 	var wz: float = (local.y / drawn.y - 0.5) * ext.y * 2.0
 	wx = clampf(wx, -ext.x + 4.0, ext.x - 4.0)
 	wz = clampf(wz, -ext.y + 4.0, ext.y - 4.0)
-	var wy: float = biomes.height(wx, wz) + 3.0
+	var wy: float = maxf(biomes.height(wx, wz) + 3.0, biomes.sea_level + 0.5)
 	Net.dev_teleport(Vector3(wx, wy, wz))
 	_toggle()
 

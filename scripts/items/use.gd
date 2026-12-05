@@ -47,6 +47,12 @@ func _classify_library() -> void:
 		if it == null:
 			continue
 		_kinds[int(id)] = classify_name(str(it.get("name")))
+		var shapes = it.get("collision_shapes")
+		_kinds[int(id)]["shapes"] = (shapes as Array).size() / 2 if shapes is Array else 0
+
+static func is_leaves(k: Dictionary, shape: int) -> bool:
+	var n := int(k.get("shapes", 2))
+	return k.get("trunk", false) and n >= 2 and shape == n - 1
 
 static func classify_name(n: String) -> Dictionary:
 	var trunk := n.contains("Oak") or n.contains("Tree") or n.contains("Palm") \
@@ -191,14 +197,14 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 		if we.is_empty():
 			return false
 		var wk: Dictionary = _kinds.get(int(we["item"]), {})
-		if wk.get("trunk", false) and int(hit.get("shape", 0)) != 0 and float(we["felled_at"]) < 0.0:
+		if is_leaves(wk, int(hit.get("shape", 0))) and float(we["felled_at"]) < 0.0:
 			return false
 		_gather(p, act, wk, wkey, int(we["item"]), we["xf"], Vector3.ONE, point, normal, dir)
 		return true
 	var k := kind_of(body)
 	if k.is_empty() or str(k["kind"]).is_empty():
 		return false
-	if k["kind"] == "wood" and k.get("trunk", false) and int(hit.get("shape", 0)) != 0:
+	if k["kind"] == "wood" and is_leaves(k, int(hit.get("shape", 0))):
 		return false
 	var b3 := body as Node3D
 	var size := _body_size(b3)
@@ -216,7 +222,7 @@ func _resolve_claim(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector
 	var k: Dictionary = _kinds.get(int(claim.get("item", -1)), {})
 	if k.is_empty() or str(k["kind"]).is_empty():
 		return
-	if k["kind"] == "wood" and k.get("trunk", false) and int(claim.get("shape", 0)) != 0 \
+	if k["kind"] == "wood" and is_leaves(k, int(claim.get("shape", 0))) \
 			and not claim.get("felled", false):
 		return
 	var xf: Transform3D = claim.get("xf", Transform3D(Basis(), claim.get("origin", point)))

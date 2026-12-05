@@ -4,7 +4,7 @@ extends CharacterBody3D
 const UAL1 := "res://assets/UniversalAnimationLibrary/1/UAL1_Standard.glb"
 const UAL2 := "res://assets/UniversalAnimationLibrary/2/UAL2_Standard.glb"
 
-enum State { GROUNDED, AIRBORNE, SLIDING, ROLLING, MANTLING }
+enum State { GROUNDED, AIRBORNE, SLIDING, ROLLING, MANTLING, SWIMMING }
 enum Gear { CROUCH, WALK, JOG, RUN, SPRINT }
 
 @export var config: MovementConfig
@@ -35,6 +35,7 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_status: int = 0
 @export var net_death_cause: String = ""
 @export var net_held: String = ""
+@export var net_air: float = 100.0
 
 @export var survival: SurvivalConfig
 var vitals: HazoVitals
@@ -442,12 +443,14 @@ func _simulate(delta: float) -> void:
 	_tick_timers(delta)
 	rotation.y = _yaw
 
+	_check_water()
 	match state:
 		State.GROUNDED: _process_grounded(delta)
 		State.AIRBORNE: _process_airborne(delta)
 		State.SLIDING: _process_sliding(delta)
 		State.ROLLING: _process_rolling(delta)
 		State.MANTLING: _process_mantling(delta)
+		State.SWIMMING: _process_swimming(delta)
 
 	if state != State.MANTLING:
 		var was_floor := is_on_floor()
@@ -537,7 +540,7 @@ func _process_grounded(delta: float) -> void:
 	_accelerate_ground(_wish_dir(), _speed_for_gear(gear), delta)
 	_target_height = config.crouch_height if _crouching else config.stand_height
 
-	if _consume_jump():
+	if _consume_jump() or _hop():
 		_do_jump()
 		return
 	velocity.y = minf(velocity.y, 0.0)
@@ -588,6 +591,12 @@ func _consume_jump() -> bool:
 	_jump_buffer = 0.0
 	return true
 
+const HOP_COST := 0.25
+
+func _hop() -> bool:
+	return _gear_engaged and _jump_held and _has_move and is_on_floor() \
+			and HazoVitals.can_exert(self) and not (net_status & HazoVitals.Status.BROKEN_LEG)
+
 func _do_jump() -> void:
 	var height: float
 	if not _has_move:
@@ -601,7 +610,7 @@ func _do_jump() -> void:
 		height = config.jump_height_normal
 		_gear_arming = true
 	velocity.y = sqrt(2.0 * config.gravity * height)
-	_spend(survival.cost_jump)
+	_spend(survival.cost_jump * (HOP_COST if _gear_engaged else 1.0))
 	_coyote = 0.0
 	_set_state(State.AIRBORNE)
 
@@ -632,6 +641,59 @@ func _detect_landing(was_on_floor: bool) -> void:
 			_gear_engaged = true
 	elif was_on_floor and not is_on_floor() and state == State.GROUNDED and _coyote <= 0.0:
 		_set_state(State.AIRBORNE)
+
+const SWIM_ENTER := 1.25
+const SWIM_EXIT := 0.95
+const SWIM_SPEED := 2.4
+const SWIM_FAST := 3.6
+const SWIM_VERTICAL := 2.2
+const SWIM_RISE := 1.6
+const SWIM_DRAG := 3.0
+const WATER_LINE := 0.15
+const SURFACE_EYE := 0.42
+
+func sea_level() -> float:
+	var w := HazoWorld.current
+	if w != null and w.biomes != null:
+		return w.biomes.sea_level
+	return 0.0
+
+func eyes_under_water() -> bool:
+	return eye_position().y < sea_level() + WATER_LINE
+
+func _check_water() -> void:
+	if state == State.MANTLING:
+		return
+	var depth := sea_level() - global_position.y
+	if state != State.SWIMMING and depth > SWIM_ENTER:
+		_gear_engaged = false
+		_gear_arming = false
+		_set_state(State.SWIMMING)
+	elif state == State.SWIMMING and depth < SWIM_EXIT:
+		_set_state(State.GROUNDED if is_on_floor() else State.AIRBORNE)
+
+func _process_swimming(delta: float) -> void:
+	_target_height = config.stand_height
+	_set_gear(Gear.JOG if _gear_mod and _has_move else Gear.WALK)
+	var look := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, deg_to_rad(_pitch))
+	var wish := Vector3.ZERO
+	if _has_move:
+		wish = (look * Vector3(_move_input.x, 0.0, _move_input.y)).normalized()
+	var speed := SWIM_FAST if gear == Gear.JOG else SWIM_SPEED
+	var goal := wish * speed
+	if _jump_held:
+		goal.y += SWIM_VERTICAL
+	if _crouch_was_held:
+		goal.y -= SWIM_VERTICAL
+	var float_feet := sea_level() - (_eye_height - SURFACE_EYE)
+	var below := float_feet - global_position.y
+	if not _crouch_was_held and goal.y < SWIM_RISE and below > 0.0:
+		goal.y = maxf(goal.y, minf(SWIM_RISE, below * 4.0))
+	if below <= 0.02 and goal.y > 0.0:
+		goal.y = minf(goal.y, below * 6.0)
+	velocity = velocity.lerp(goal, 1.0 - exp(-SWIM_DRAG * delta))
+	if below < -0.05:
+		velocity.y -= config.gravity * delta
 
 func _try_slide() -> bool:
 	if _crouch_buffer <= 0.0 or _slide_cooldown > 0.0:
@@ -831,6 +893,9 @@ func _update_animation(_delta: float) -> void:
 
 	match state:
 		State.MANTLING: _travel(&"Mantle")
+		State.SWIMMING:
+			_travel(&"Move")
+			animation_tree.set("parameters/Move/blend_position", minf(speed, config.walk_speed * 0.6))
 		State.ROLLING: _travel(&"Roll")
 		State.SLIDING: _travel(&"SlideStart" if _slide_time < 0.25 else &"Slide")
 		State.AIRBORNE: _travel(&"JumpStart" if _airtime < 0.2 and velocity.y > 0.0 else &"Air")

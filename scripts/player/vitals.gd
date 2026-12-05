@@ -22,9 +22,10 @@ func tick(delta: float) -> void:
 	_tick_stamina(delta)
 	_tick_needs(delta)
 	_tick_statuses(delta)
+	_tick_air(delta)
 
 func _moving_gear() -> int:
-	if p.state != HazoPlayer.State.GROUNDED or p._prev_speed < 0.5:
+	if p.state not in [HazoPlayer.State.GROUNDED, HazoPlayer.State.SWIMMING] or p._prev_speed < 0.5:
 		return -1
 	return p.gear
 
@@ -81,6 +82,14 @@ func _tick_needs(delta: float) -> void:
 	elif p.net_food >= cfg.regen_min and p.net_water >= cfg.regen_min:
 		p.net_health = minf(cfg.max_health, p.net_health + cfg.regen_per_second * delta)
 
+func _tick_air(delta: float) -> void:
+	if p.eyes_under_water():
+		p.net_air = maxf(0.0, p.net_air - cfg.max_air / maxf(cfg.air_seconds, 0.1) * delta)
+		if p.net_air <= 0.0:
+			damage(cfg.drown_damage * delta, "drowned")
+	elif p.net_air < cfg.max_air:
+		p.net_air = minf(cfg.max_air, p.net_air + cfg.max_air / maxf(cfg.air_refill_seconds, 0.1) * delta)
+
 func _tick_statuses(delta: float) -> void:
 	for bit in _timers.keys():
 		_timers[bit] = float(_timers[bit]) - delta
@@ -99,9 +108,10 @@ func spend(amount: float) -> void:
 func damage(amount: float, cause: String) -> void:
 	if amount <= 0.0 or p.is_dead() or p.is_protected():
 		return
-	p.net_health = maxf(0.0, p.net_health - amount)
-	if p.net_health <= 0.0:
+	if p.net_health - amount <= 0.0:
 		p.die(cause)
+	else:
+		p.net_health -= amount
 
 func impact(before: Vector3, after: Vector3) -> void:
 	if not impact_damage:
@@ -147,5 +157,6 @@ func reset(respawn: bool) -> void:
 	p.net_status = 0
 	p.net_health = cfg.max_health
 	p.net_stamina = cfg.max_stamina
+	p.net_air = cfg.max_air
 	p.net_food = cfg.respawn_food if respawn else 100.0
 	p.net_water = cfg.respawn_water if respawn else 100.0

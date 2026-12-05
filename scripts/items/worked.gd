@@ -310,10 +310,27 @@ func _trunk(item: int, y: float) -> Dictionary:
 		box = AABB((shapes[1] as Transform3D).origin - bs * 0.5, bs).grow(0.15)
 		out["c"] = Vector2((shapes[1] as Transform3D).origin.x, (shapes[1] as Transform3D).origin.z)
 		out["r"] = minf(bs.x, bs.z) * 0.5
+	else:
+		var best := INF
+		for i in range(0, shapes.size() - 2, 2):
+			var hull := shapes[i] as ConvexPolygonShape3D
+			if hull == null or hull.points.is_empty():
+				continue
+			var ab := AABB(hull.points[0], Vector3.ZERO)
+			for p in hull.points:
+				ab = ab.expand(p)
+			if y < ab.position.y or y > ab.end.y:
+				continue
+			var c := ab.get_center()
+			if Vector2(c.x, c.z).length() < best:
+				best = Vector2(c.x, c.z).length()
+				box = ab.grow(0.02)
+				out["c"] = Vector2(c.x, c.z)
+				out["r"] = minf(ab.size.x, ab.size.z) * 0.5
 	var mesh: Mesh = it.call(&"get_mesh", 0)
 	var pts := PackedVector2Array()
 	if mesh != null:
-		for s in mesh.get_surface_count():
+		for s in mini(1, mesh.get_surface_count()):
 			var arr := mesh.surface_get_arrays(s)
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()

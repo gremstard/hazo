@@ -49,3 +49,9 @@ extends Resource
 @export var bleed_from: float = 12.0
 @export var bleed_damage: float = 0.6
 @export var bleed_seconds: float = 20.0
+
+@export_group("Air")
+@export var max_air: float = 100.0
+@export var air_seconds: float = 30.0
+@export var air_refill_seconds: float = 4.0
+@export var drown_damage: float = 8.0

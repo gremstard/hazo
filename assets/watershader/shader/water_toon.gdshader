@@ -7,10 +7,11 @@
 #define GL_COMPATIBILITY 0
 
 shader_type spatial;
+
 #if USE_UNSHADED
-render_mode unshaded, depth_draw_never;
+render_mode unshaded, depth_draw_never, cull_disabled;
 #else
-render_mode depth_draw_never;
+render_mode depth_draw_never, cull_disabled;
 #endif
 
 uniform sampler2D DEPTH_TEXTURE: hint_depth_texture, filter_nearest;
@@ -129,6 +130,13 @@ void vertex(){
 void fragment() {
 	float wave = sample_wave(wave_texture, world_pos.xz, wave_velocity, wave_softness).r;
 	wave = smoothstep(0.0,1.0,wave);
+	if (!FRONT_FACING) {
+
+		vec3 under = mix(vec3(0.22, 0.55, 0.62), vec3(0.75, 0.92, 0.95), wave);
+		ALBEDO = under * 0.4;
+		EMISSION = under * 0.55;
+		ROUGHNESS = 1.0;
+	} else {
 
 	vec2 screen_uv = SCREEN_UV;
 
@@ -207,6 +215,7 @@ void fragment() {
 
 	ALBEDO = color;
 
+	}
 }
 
 #if USE_STYLIZED_LIGHTING && !USE_UNSHADED

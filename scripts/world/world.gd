@@ -184,6 +184,11 @@ func _setup_climate() -> void:
 		_ambience.name = "Ambience"
 		add_child(_ambience)
 	_ambience.biomes = biomes
+	if get_node_or_null("Underwater") == null:
+		var uw := HazoUnderwater.new()
+		uw.name = "Underwater"
+		uw.world = self
+		add_child(uw)
 
 func _apply_settings() -> void:
 	view_distance = GameSettings.view_distance

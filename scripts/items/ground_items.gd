@@ -354,12 +354,13 @@ func _aim(cam: Camera3D) -> void:
 				pool.append_array(_cells[cell].values())
 	pool.append_array(_drop_nodes.values())
 	for n in pool:
-		var to: Vector3 = (n as Node3D).global_position - from
+		var size := float(HazoItems.def(n.get_meta("id")).get("size", 0.3))
+		var to: Vector3 = (n as Node3D).global_position + Vector3.UP * size * 0.35 - from
 		var along := to.dot(fwd)
 		if along < 0.2 or along > PICK_REACH:
 			continue
 		var off := (to - fwd * along).length()
-		var allow := 0.28 + 0.25 * float(HazoItems.def(n.get_meta("id")).get("size", 0.3))
+		var allow := maxf(0.30 + 0.25 * size, along * 0.12)
 		if off < allow and off < best_off:
 			best_off = off
 			best = n.get_meta("key")

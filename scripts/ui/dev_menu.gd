@@ -135,6 +135,19 @@ func _apply() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
+static func biome_line(b: HazoBiomes, pos: Vector3) -> String:
+	var names := HazoBiomes.Biome.keys()
+	var w := b.weights(pos.x, pos.z)
+	var first := int(w[HazoBiomes.W_FIRST])
+	var line := str(names[first])
+	if w[HazoBiomes.W_HYBRID] > 0.05 and int(w[HazoBiomes.W_PARTNER]) >= 0:
+		line += " + %s hybrid %d%%" % [names[int(w[HazoBiomes.W_PARTNER])],
+				roundi(float(w[HazoBiomes.W_HYBRID]) * 100.0)]
+	var depth := b.sea_level - b.height(pos.x, pos.z)
+	if depth > 0.0:
+		line = "OCEAN %.0f m deep (floor: %s)" % [depth, line]
+	return line
+
 func _process(_delta: float) -> void:
 	if _stats == null:
 		return
@@ -149,7 +162,7 @@ func _process(_delta: float) -> void:
 			lines.append("pos %.0f %.0f %.0f" % [pos.x, pos.y, pos.z])
 			var b = world.get("biomes")
 			if b != null:
-				lines.append("biome %s" % HazoBiomes.Biome.keys()[b.biome_at(pos.x, pos.z)])
+				lines.append("biome %s" % biome_line(b, pos))
 	lines.append("view %d m" % GameSettings.view_distance)
 	lines.append("[F1] dev menu")
 	_stats.text = "\n".join(lines)

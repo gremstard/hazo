@@ -4,6 +4,7 @@ extends CanvasLayer
 const RED := Color(0.86, 0.09, 0.08)
 const FOOD := Color(0.93, 0.56, 0.16)
 const WATER := Color(0.24, 0.60, 0.96)
+const AIR := Color(0.78, 0.90, 1.0)
 const SHADOW := Color(0, 0, 0, 0.35)
 const FADE_AFTER := 1.6
 const DEATH_GREY_TIME := 1.4
@@ -28,8 +29,9 @@ var _food := 1.0
 var _water := 1.0
 var _stamina := 1.0
 var _last := {}
-var _still := {"hp": 99.0, "stamina": 99.0}
-var _alpha := {"hp": 0.0, "stamina": 0.0}
+var _still := {"hp": 99.0, "stamina": 99.0, "air": 99.0}
+var _alpha := {"hp": 0.0, "stamina": 0.0, "air": 0.0}
+var _air := 1.0
 var _since_gain := 99.0
 var _status_age := {}
 
@@ -93,7 +95,7 @@ func _process(delta: float) -> void:
 		var ui_a := clampf((_dead_for - DEATH_UI_DELAY) / 0.6, 0.0, 1.0)
 		_death_ui.modulate.a = ui_a
 		_death_ui.visible = ui_a > 0.0
-		_cause.text = death_text(player.net_death_cause)
+		_cause.text = death_text(player.net_death_cause, _pick)
 		return
 
 	var ease_k := 1.0 - exp(-10.0 * delta)
@@ -101,6 +103,9 @@ func _process(delta: float) -> void:
 	var st := player.net_stamina / cfg.max_stamina
 	_track("hp", hp, delta)
 	_track("stamina", st, delta)
+	var air := player.net_air / maxf(cfg.max_air, 0.01)
+	_track("air", air, delta)
+	_air = lerpf(_air, air, 1.0 - exp(-10.0 * delta))
 	if st > float(_last.get("stamina_prev", st)) + 0.00001:
 		_since_gain = 0.0
 	else:
@@ -137,12 +142,17 @@ func _on_dead_changed(dead: bool) -> void:
 		_dead_for = 0.0
 		_grey.set_shader_parameter(&"amount", 0.0)
 		_death_ui.visible = false
+		_pick = randi()
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_hp = 1.0
 		_stamina = 1.0
 
-static func death_text(cause: String) -> String:
+const BORDER_LINES := ["You died of fartherness", "You went where you couldn't",
+		"You went where you weren't allowed"]
+var _pick := 0
+
+static func death_text(cause: String, pick: int = 0) -> String:
 	match cause:
 		"fell": return "You fell"
 		"crashed": return "You hit something too fast"
@@ -152,7 +162,8 @@ static func death_text(cause: String) -> String:
 		"radiation": return "Radiation"
 		"broken leg": return "A broken leg was too much"
 		"bled out": return "You bled out"
-		"crossed the border": return "You crossed the border"
+		"crossed the border": return BORDER_LINES[posmod(pick, BORDER_LINES.size())]
+		"drowned": return "You drowned"
 		"": return ""
 	return cause.capitalize()
 
@@ -163,6 +174,7 @@ func _draw_hud() -> void:
 	_draw_needs(vs, u, thick)
 	_draw_stamina(vs, u, thick)
 	_draw_health(vs, u, thick)
+	_draw_air(vs, u, thick)
 	_draw_statuses(vs, u, thick)
 
 func _draw_needs(vs: Vector2, _u: float, thick: float) -> void:
@@ -219,11 +231,27 @@ func _draw_health(vs: Vector2, _u: float, thick: float) -> void:
 	else:
 		_canvas.draw_rect(r, color)
 
+func _draw_air(vs: Vector2, u: float, thick: float) -> void:
+	var a := float(_alpha["air"])
+	var f := clampf(_air, 0.0, 1.0)
+	if a <= 0.001:
+		return
+	var y := vs.y - thick - roundf(4.0 * u) - thick
+	if f < 0.005:
+		var flash := 0.5 + 0.5 * sin(_t * TAU * 2.2)
+		var lw := maxf(2.0, roundf(3.0 * u))
+		_canvas.draw_rect(Rect2(vs.x * 0.5 - lw * 0.5, y - thick, lw, thick * 3.0),
+				Color(AIR.lerp(Color.BLACK, flash), a))
+		return
+	var w := vs.x * f
+	_canvas.draw_rect(Rect2((vs.x - w) * 0.5, y, w, thick), Color(AIR, a))
+
 func _draw_statuses(vs: Vector2, u: float, thick: float) -> void:
 	var s := roundf(46.0 * u)
 	var gap := roundf(8.0 * u)
 	var x := roundf(12.0 * u)
 	var y := vs.y - thick - roundf(10.0 * u) - s
+	y -= (thick + roundf(4.0 * u)) * float(_alpha["air"])
 	for bit in HazoVitals.SHOWN:
 		if not _status_age.has(bit):
 			continue

@@ -76,6 +76,7 @@ func _init() -> void:
 	_reset_to_defaults()
 
 func _ready() -> void:
+	DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name", "HAZO")))
 	load_settings()
 	apply_all()
 
