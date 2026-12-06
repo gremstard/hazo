@@ -57,6 +57,8 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	roster = {} if dedicated else {1: GameSettings.player_name.strip_edges().substr(0, NAME_MAX)}
 	roster_changed.emit()
 	status.emit("Hosting %s on port %d" % [HazoGameType.display_name(game_type), port])
+	status.emit("On this network, join %s:%d" % [local_address(), port])
+	_open_router(port)
 	session_started.emit()
 	return OK
 
@@ -97,6 +99,65 @@ func leave() -> void:
 		_peer.close()
 		_peer = null
 	multiplayer.multiplayer_peer = null
+	_close_router()
+
+const ROUTER_LEASE := 86400
+var public_address := ""
+var _router: UPNP
+var _router_port := 0
+var _router_thread: Thread
+var _router_gen := 0
+
+func _open_router(port: int) -> void:
+	_close_router()
+	_router_thread = Thread.new()
+	_router_thread.start(_router_work.bind(port, _router_gen))
+
+func _router_work(port: int, gen: int) -> void:
+	var upnp := UPNP.new()
+	var err := upnp.discover(2000, 2, "InternetGatewayDevice")
+	var gw := upnp.get_gateway() if err == UPNP.UPNP_RESULT_SUCCESS else null
+	if gw == null or not gw.is_valid_gateway():
+		_router_done.call_deferred(null, port, "", "no router answered UPnP (error %d)" % err, gen)
+		return
+	var r := upnp.add_port_mapping(port, port, "HAZO", "UDP", ROUTER_LEASE)
+	if r == UPNP.UPNP_RESULT_ONLY_PERMANENT_LEASE_SUPPORTED:
+		r = upnp.add_port_mapping(port, port, "HAZO", "UDP", 0)
+	if r != UPNP.UPNP_RESULT_SUCCESS:
+		_router_done.call_deferred(null, port, "", "the router refused (UPnP error %d)" % r, gen)
+		return
+	_router_done.call_deferred(upnp, port, upnp.query_external_address(), "", gen)
+
+func _router_done(upnp: UPNP, port: int, outside: String, why: String, gen: int) -> void:
+	if gen != _router_gen:
+		if upnp != null:
+			upnp.delete_port_mapping(port, "UDP")
+		return
+	if _router_thread != null:
+		_router_thread.wait_to_finish()
+		_router_thread = null
+	if upnp == null or outside.is_empty():
+		public_address = ""
+		status.emit("From the internet: not reachable - %s. Forward UDP %d to %s on the router to open it."
+				% [why if not why.is_empty() else "the router gave no outside address", port, local_address()])
+		return
+	_router = upnp
+	_router_port = port
+	public_address = "%s:%d" % [outside, port]
+	status.emit("From the internet, join %s (router port opened by UPnP)" % public_address)
+
+func _close_router() -> void:
+	_router_gen += 1
+	if _router_thread != null:
+		_router_thread.wait_to_finish()
+		_router_thread = null
+	if _router != null:
+		_router.delete_port_mapping(_router_port, "UDP")
+		_router = null
+	public_address = ""
+
+func _exit_tree() -> void:
+	_close_router()
 
 func local_address() -> String:
 	for a in IP.get_local_addresses():

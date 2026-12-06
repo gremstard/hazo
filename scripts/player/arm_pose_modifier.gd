@@ -60,6 +60,17 @@ const CLIPS := {
 	"draw": {"clip": &"ki/bow_load", "both": true, "left_item": true, "then": "draw_hold"},
 	"draw_hold": {"clip": &"ki/bow_hold", "both": true, "left_item": true, "loop": true},
 	"loose": {"clip": &"ki/bow_release", "both": true, "left_item": true},
+	"swing": {"clip": &"ual2/Sword_Regular_A", "strike": 0.27, "then": "swing_rec",
+			"turn": Vector3(-18.6, 17.2, 77.4)},
+	"swing_rec": {"clip": &"ual2/Sword_Regular_A_Rec", "turn": Vector3(-18.6, 17.2, 77.4)},
+	"swing_r": {"clip": &"ual2/Sword_Regular_B", "strike": 0.25, "then": "swing_r_rec",
+			"turn": Vector3(14.8, -24.2, 31.6)},
+	"swing_r_rec": {"clip": &"ual2/Sword_Regular_B_Rec", "turn": Vector3(14.8, -24.2, 31.6)},
+	"throw": {"clip": &"ual2/OverhandThrow", "from": 0.25, "turn": Vector3(17.1, -83.6, -8.3)},
+	"chop": {"clip": &"ual2/TreeChopping", "strike": 0.18, "turn": Vector3(-2.3, 3.9, 75.4)},
+	"eat": {"clip": &"ual2/Consume", "from": 0.0},
+	"overhead": {"clip": &"ki/attack_2h", "from": 0.38, "both": true,
+			"turn": Vector3(-3.5, 7.0, 43.0)},
 }
 const HIT_DOWN := -35.0
 const CLIP_FADE_IN := 0.08
@@ -79,6 +90,7 @@ var _clip_held := 0.0
 var _clip_tracks: Array = []
 var _grip := Transform3D.IDENTITY
 var _grip_ok := false
+var _last_hand := Transform3D.IDENTITY
 
 func _ready() -> void:
 	active = true
@@ -106,12 +118,46 @@ func _clip_for(kind: String) -> String:
 		"jab":
 			return "jab_long" if long else ""
 		"hit":
-			return "hit_down" if player._pitch < HIT_DOWN else "hit"
+			if player._pitch < HIT_DOWN:
+				return "hit_down"
+			return "chop" if _chops() else "hit"
+		"swing", "swipe":
+			return "swing"
+		"swing_r", "swipe_r":
+			return "swing_r"
+		"throw", "eat", "overhead":
+			return kind
 		"draw":
 			return "draw"
 		"loose":
 			return "loose" if _clip_name.begins_with("draw") else ""
 	return ""
+
+func _chops() -> bool:
+	var g: Dictionary = HazoItems.action(player.held_id(), true).get("gather", {})
+	return int(g.get("wood", 0)) > int(g.get("stone", 0))
+
+func _turned_grip() -> Transform3D:
+	if not _clip.has("turn"):
+		return _grip
+	var r := Quaternion(Basis.from_euler((_clip["turn"] as Vector3) * (PI / 180.0)))
+	var q := Basis(Quaternion.IDENTITY.slerp(r, smoothstep(0.0, 1.0, _clip_w)))
+	var p := _grip.origin
+	return Transform3D(q, p - q * p) * _grip
+
+func dev_turn_for(body_dir: Vector3) -> Vector3:
+	var sk := get_skeleton()
+	var to_skel := sk.global_transform.affine_inverse() * player.global_transform
+	var want := (to_skel.basis * body_dir).normalized()
+	var now := (_last_hand.basis * _grip.basis).y.normalized()
+	var r_skel := Basis(Quaternion(now, want))
+	var r_hand := _last_hand.basis.orthonormalized().inverse() * r_skel * _last_hand.basis.orthonormalized()
+	return r_hand.get_euler() * (180.0 / PI)
+
+static func _clip_start(spec: Dictionary) -> float:
+	if spec.has("from"):
+		return float(spec["from"])
+	return maxf(0.0, float(spec.get("strike", HazoHeld.STRIKE_AT)) - HazoHeld.STRIKE_AT)
 
 func _start_clip(clip_name: String) -> void:
 	var spec: Dictionary = CLIPS[clip_name]
@@ -121,7 +167,7 @@ func _start_clip(clip_name: String) -> void:
 	_clip = spec
 	_clip_name = clip_name
 	_clip_anim = ap.get_animation(spec["clip"])
-	_clip_t = maxf(0.0, float(spec.get("strike", HazoHeld.STRIKE_AT)) - HazoHeld.STRIKE_AT)
+	_clip_t = _clip_start(spec)
 	_clip_out = false
 	_clip_held = 0.0
 	_anim = ""
@@ -153,7 +199,7 @@ func _tick_clip(sk: Skeleton3D, delta: float) -> void:
 	if _clip.is_empty():
 		return
 	if hold_t >= 0.0:
-		_clip_t = maxf(0.0, float(_clip.get("strike", HazoHeld.STRIKE_AT)) - HazoHeld.STRIKE_AT) + hold_t
+		_clip_t = _clip_start(_clip) + hold_t
 		_clip_w = 1.0
 	else:
 		_clip_t += delta
@@ -200,7 +246,8 @@ func _place_item_in_clip(sk: Skeleton3D) -> void:
 		var grip_l := left_rest.affine_inverse() * mirror * right_rest * _grip * mirror
 		hand_xf = sk.get_bone_global_pose(left) * grip_l
 	else:
-		hand_xf = sk.get_bone_global_pose(_hand) * _grip
+		_last_hand = sk.get_bone_global_pose(_hand)
+		hand_xf = _last_hand * _turned_grip()
 	var world := sk.global_transform * hand_xf
 	var lift := float(_clip.get("lift", 0.0)) * smoothstep(0.0, 1.0, _clip_w)
 	if lift != 0.0:
