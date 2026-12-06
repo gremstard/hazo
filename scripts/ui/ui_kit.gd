@@ -14,19 +14,39 @@ const NEON_ORANGE := Color(1.0, 0.62, 0.0)
 const NEON_GREEN := Color(0.22, 1.0, 0.08)
 const NEON_BLUE := Color(0.16, 0.32, 1.0)
 
+const BODY_FONT := "res://assets/NotJamFontPack/NotJamMonoClean13/Not Jam Mono Clean 13.ttf"
+const TITLE_FONT := "res://assets/NotJamFontPack/NotJamGiantUI22/Not Jam Giant UI 22.ttf"
 const MONO := ["Menlo", "SF Mono", "Consolas", "Cascadia Mono", "DejaVu Sans Mono",
 		"Liberation Mono", "Noto Sans Mono", "Ubuntu Mono", "monospace"]
 
 static var _font: Font
+static var _title_font: Font
 static var _theme: Theme
 
 static func font() -> Font:
 	if _font == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(MONO)
-		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_font = f
+		_font = _pixel(BODY_FONT)
 	return _font
+
+static func title_font() -> Font:
+	if _title_font == null:
+		_title_font = _pixel(TITLE_FONT)
+	return _title_font
+
+static func _pixel(path: String) -> Font:
+	var fallback := SystemFont.new()
+	fallback.font_names = PackedStringArray(MONO)
+	fallback.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	var f := load(path) as FontFile
+	if f == null:
+		return fallback
+	f = f.duplicate() as FontFile
+	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	f.hinting = TextServer.HINTING_NONE
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	f.generate_mipmaps = false
+	f.fallbacks = [fallback]
+	return f
 
 static func box(bg: Color, border: Color = Color.TRANSPARENT, width: int = 0,
 		margin_x: int = 14, margin_y: int = 8) -> StyleBoxFlat:
@@ -45,7 +65,7 @@ static func theme() -> Theme:
 		return _theme
 	var t := Theme.new()
 	t.default_font = font()
-	t.default_font_size = 16
+	t.default_font_size = 26
 
 	t.set_color("font_color", "Label", TEXT)
 
@@ -135,7 +155,7 @@ static func _button_colors(c: Color) -> Dictionary:
 static func color_button(text: String, c: Color, on_press: Callable, font_size: int = 26) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_font_size_override("font_size", px(font_size))
 	var styles := _button_styles(c, 10)
 	for st in styles:
 		b.add_theme_stylebox_override(st, styles[st])
@@ -150,10 +170,13 @@ static func panel_style(color: Color = PANEL, _radius: int = 0) -> StyleBoxFlat:
 	var s := box(color, Color(TEXT, 0.35), 1, 18, 14)
 	return s
 
+static func px(size: int) -> int:
+	return maxi(13, roundi(size / 13.0) * 13)
+
 static func title(text: String, size: int = 40) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", px(size))
 	l.add_theme_color_override("font_color", TEXT)
 	return l
 
@@ -169,7 +192,7 @@ static func button(text: String, on_press: Callable, min_width: int = 240) -> Bu
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(min_width, 42)
-	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_font_size_override("font_size", 26)
 	if on_press.is_valid():
 		b.pressed.connect(on_press)
 	return b

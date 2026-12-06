@@ -28,6 +28,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	HazoCodex.recording = true
+	Music.play(HazoMusic.MENU, true)
 	_build_frame()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
@@ -70,14 +71,16 @@ func _build_frame() -> void:
 
 	var header := HBoxContainer.new()
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_theme_constant_override("separation", 30)
-	var t := UiKit.title("HAZO", 96)
-	header.add_child(_logo(112))
+	header.add_theme_constant_override("separation", 220)
+	var t := UiKit.title("HAZO", 150)
+	t.add_theme_font_override("font", UiKit.title_font())
+	t.add_theme_font_size_override("font_size", 154)
+	header.add_child(_logo(150))
 	header.add_child(t)
-	header.add_child(_logo(112))
+	header.add_child(_logo(150))
 	frame.add_child(header)
 
-	_path = UiKit.title("", 18)
+	_path = UiKit.title("", 26)
 	_path.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_path.add_theme_color_override("font_color", UiKit.DIM)
 	frame.add_child(_path)
@@ -86,7 +89,7 @@ func _build_frame() -> void:
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	frame.add_child(_stage)
 
-	var ver := UiKit.title(HazoVersion.pretty(), 18)
+	var ver := UiKit.title(HazoVersion.pretty(), 26)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	frame.add_child(ver)
 

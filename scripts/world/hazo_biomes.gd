@@ -230,6 +230,21 @@ func _base_and_river(x: float, z: float) -> Vector2:
 	var carve: float = shape.z * (1.0 - smoothstep(18.0, 40.0, base - sea_level))
 	return Vector2(lerpf(base, minf(base, sea_level - 3.0), carve), carve)
 
+func fresh_water(x: float, z: float) -> bool:
+	_setup()
+	if _base_and_river(x, z).y >= 0.35:
+		return true
+	return _inland_water(map_type, x, z) >= 0.5
+
+func _inland_water(type: int, x: float, z: float) -> float:
+	match type:
+		HazoWorldFile.MapType.FULL_WORLD:
+			return 1.0
+		HazoWorldFile.MapType.RANDOM:
+			var t: float = smoothstep(-0.15, 0.15, _selector.get_noise_2d(x, z))
+			return lerpf(_inland_water(_random_a, x, z), _inland_water(_random_b, x, z), t)
+	return 0.0
+
 const RIVER_HALF_WIDTH := 7.0
 const RIVER_VALLEY := 45.0
 const RIVER_DEPTH := 2.5

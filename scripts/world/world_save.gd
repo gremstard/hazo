@@ -25,6 +25,7 @@ static func collect(world: Node) -> Dictionary:
 	var w: HazoWorked = world.get("worked_node")
 	if w != null:
 		out["worked"] = w.to_save()
+	out["terrain"] = Net.terrain_edits
 	return JSON.from_native(out, false)
 
 static func apply(world: Node, encoded: Variant) -> void:
@@ -44,6 +45,8 @@ static func apply(world: Node, encoded: Variant) -> void:
 		Net.building._next_id = maxi(Net.building._next_id, int(s["building"].get("next_id", 1)))
 	if Net.worked != null and s.has("worked"):
 		Net.worked.from_save(s["worked"])
+	if s.get("terrain") is Array:
+		Net.terrain_edits = s["terrain"]
 
 static func players_of(encoded: Variant) -> Dictionary:
 	var s = JSON.to_native(encoded, false)
@@ -65,7 +68,12 @@ static func restore_player(p: HazoPlayer, r: Dictionary) -> void:
 		for place in inv:
 			for i in (place as Array).size():
 				var slot: Array = place[i]
-				if not slot.is_empty() and not HazoItems.exists(StringName(slot[0])):
+				if slot.is_empty():
+					continue
+				var id := StringName(slot[0])
+				if HazoItems.RENAMED.has(id):
+					slot[0] = str(HazoItems.RENAMED[id])
+				elif not HazoItems.exists(id):
 					place[i] = []
 		p.inventory.from_wire(inv)
 	p._yaw = float(r.get("yaw", p._yaw))

@@ -8,6 +8,7 @@ var only: StringName = &""
 const SECTION_TITLES := {
 	"video": "Video",
 	"controls": "Controls",
+	"audio": "Audio",
 	"multiplayer": "Profile",
 }
 

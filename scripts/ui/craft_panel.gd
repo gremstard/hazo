@@ -341,7 +341,7 @@ func _fill_preview() -> void:
 	var fs := int(roundf(16.0 * _u))
 	for need in r["in"]:
 		var want := int(r["in"][need]) * times
-		var have := inv.count_of(need) if inv != null else 0
+		var have := HazoCrafting.have(inv, need) if inv != null else 0
 		_needs.add_child(_need_row(need, "%s   %d / %d" % [HazoItems.display_name(need), have, want],
 				have >= want, fs))
 	for t in r.get("tools", []):
@@ -470,6 +470,9 @@ class HazoRecipeRow extends Control:
 			title += "  ×%d" % int(recipe["n"])
 		var x := s + 12.0 * u
 		var fs := int(17.0 * u)
+		var room := size.x - x - 6.0 * u
+		while fs > int(11.0 * u) and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			fs -= 1
 		var from := _from_text()
 		var y := size.y * 0.5 + fs * 0.36 - (7.0 * u if from != "" else 0.0)
 		draw_string(font, Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - x, fs, Color(1, 1, 1, a))

@@ -50,6 +50,7 @@ static var current: HazoWorld
 func _ready() -> void:
 	current = self
 	players = Session.players
+	Music.stop()
 	if terrain == null or players == null or biomes == null:
 		push_error("HazoWorld: biomes / terrain / players not wired.")
 		set_physics_process(false)
@@ -109,6 +110,7 @@ func _ready() -> void:
 	worked.use = use
 	add_child(worked)
 	worked_node = worked
+	Net.terrain_edits = []
 	if multiplayer.is_server() and wf != null and wf.state is Dictionary and not wf.state.is_empty():
 		HazoWorldSave.apply(self, wf.state)
 
@@ -140,15 +142,23 @@ func _kill(n: Node3D, cause: String) -> void:
 	if n.has_method("die"):
 		n.call("die", cause)
 
-func respawn(peer_id: int) -> void:
+func respawn(peer_id: int, at_bag: bool = false) -> void:
 	var p := Session.get_player(peer_id)
 	if p == null or not p.call("is_dead") or _held.has(peer_id):
 		return
 	var xz := _random_coast_spawn()
-	p.global_position = Vector3(xz.x, _stand_height(biomes.height(xz.x, xz.y), p), xz.y)
+	var ground := biomes.height(xz.x, xz.y)
+	var up := 30.0
+	if at_bag and building_node != null:
+		var bags := building_node.bags_of(HazoWorldSave.player_name(peer_id))
+		if not bags.is_empty():
+			var at: Vector3 = bags[0]["pos"]
+			xz = Vector2(at.x, at.z)
+			ground = at.y + 0.14
+			up = 1.5
+	p.global_position = Vector3(xz.x, _stand_height(ground, p), xz.y)
 	p.call("teleported")
-	_held[peer_id] = {"xz": xz, "ground": biomes.height(xz.x, xz.y), "t": 0.0,
-			"revive": true}
+	_held[peer_id] = {"xz": xz, "ground": ground, "t": 0.0, "revive": true, "up": up}
 
 func _setup_climate() -> void:
 	if terrain_material == null:
@@ -404,6 +414,7 @@ func _spawn_player(peer_id: int) -> void:
 		Net.send_ground_state(peer_id)
 		Net.send_building_state(peer_id)
 		Net.send_worked_state(peer_id)
+		Net.send_terrain_state(peer_id)
 		_held[peer_id] = {"xz": xz, "ground": ground, "t": 0.0,
 				"up": 1.5 if restored else 30.0}
 
@@ -579,6 +590,7 @@ func _follow_water() -> void:
 
 func _process(delta: float) -> void:
 	_follow_water()
+	_keep_edits(delta)
 	_autosave_t += delta
 	if _autosave_t >= AUTOSAVE:
 		_autosave_t = 0.0
@@ -605,9 +617,70 @@ func _apply_terrain_edit(position: Vector3, radius: float, add: bool) -> void:
 	var tool_ = terrain.call("get_voxel_tool")
 	if tool_ == null:
 		return
+	if not add:
+		_paint_dug(tool_, position, radius)
 	tool_.set("channel", VoxelBuffer.CHANNEL_SDF)
 	tool_.set("mode", VoxelTool.MODE_ADD if add else VoxelTool.MODE_REMOVE)
 	tool_.call("do_sphere", position, radius)
+
+func _paint_dug(tool_: Object, at: Vector3, radius: float) -> void:
+	if biomes == null or HazoSoil.family(int(biomes.height_and_zone(at.x, at.z).y)) \
+			!= HazoBiomes.Biome.GRASSLAND:
+		return
+	var r := int(ceil(radius + 1.0))
+	var c := Vector3i(at.round())
+	if not bool(tool_.call("is_area_editable", AABB(Vector3(c - Vector3i.ONE * r), Vector3.ONE * (2 * r + 1)))):
+		return
+	tool_.set("channel", VoxelBuffer.CHANNEL_INDICES)
+	var reach2 := (radius + 1.0) * (radius + 1.0)
+	for x in range(-r, r + 1):
+		for y in range(-r, r + 1):
+			for z in range(-r, r + 1):
+				var v := c + Vector3i(x, y, z)
+				if Vector3(v).distance_squared_to(at) > reach2:
+					continue
+				var idx := int(tool_.call("get_voxel", v))
+				if idx >= 1 and idx <= HazoBiomes.Zone.ICELANDS + HazoBiomeGenerator.TEXTURE_INDEX_OFFSET:
+					tool_.call("set_voxel", v, HazoBiomeGenerator.SUBSOIL_INDEX)
+
+const EDIT_KEEP_RADIUS := 110.0
+var _keep_t := 0.0
+var _keep_cursor := 0
+
+func _keep_edits(delta: float) -> void:
+	_keep_t += delta
+	if _keep_t < 0.25:
+		return
+	_keep_t = 0.0
+	var list: Array = Net.terrain_edits
+	if list.is_empty():
+		return
+	var centres: Array[Vector3] = []
+	if multiplayer.is_server() and Session.players != null:
+		for n in Session.players.get_children():
+			if n is Node3D:
+				centres.append((n as Node3D).global_position)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		centres.append(cam.global_position)
+	if centres.is_empty():
+		return
+	var r2 := EDIT_KEEP_RADIUS * EDIT_KEEP_RADIUS
+	for _k in mini(96, list.size()):
+		_keep_cursor = (_keep_cursor + 1) % list.size()
+		var e: Array = list[_keep_cursor]
+		var at: Vector3 = e[0]
+		var near := false
+		for c in centres:
+			if c.distance_squared_to(at) < r2:
+				near = true
+				break
+		if not near:
+			continue
+		var v := terrain_sdf(at)
+		var lost := v < 0.0 if not bool(e[2]) else (v > 0.0 and v < 1.0)
+		if lost:
+			_apply_terrain_edit(at, float(e[1]), bool(e[2]))
 
 var _sdf_tool: Object
 

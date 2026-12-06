@@ -1,9 +1,11 @@
 class_name HazoVitals
 extends RefCounted
 
-enum Status { BROKEN_LEG = 1, POISON = 2, RADIATION = 4, BLEEDING = 8 }
+enum Status { BROKEN_LEG = 1, POISON = 2, RADIATION = 4, BLEEDING = 8, SEASICK = 16,
+		DEHYDRATED = 32 }
 const EXHAUSTED := 1 << 8
-const SHOWN := [Status.BLEEDING, Status.BROKEN_LEG, Status.POISON, Status.RADIATION]
+const SHOWN := [Status.BLEEDING, Status.BROKEN_LEG, Status.POISON, Status.RADIATION,
+		Status.SEASICK, Status.DEHYDRATED]
 
 var p: HazoPlayer
 var cfg: SurvivalConfig
@@ -55,6 +57,10 @@ func _tick_needs(delta: float) -> void:
 		HazoPlayer.Gear.SPRINT: activity = cfg.drain_sprint
 	p.net_food = maxf(0.0, p.net_food - cfg.food_per_second * activity * delta)
 	p.net_water = maxf(0.0, p.net_water - cfg.water_per_second * activity * delta)
+	if has(Status.SEASICK):
+		p.net_food = maxf(0.0, p.net_food - cfg.seasick_food_drain * delta)
+	if has(Status.DEHYDRATED):
+		p.net_water = maxf(0.0, p.net_water - cfg.dehydrated_water_drain * delta)
 
 	var hurt := 0.0
 	var cause := ""

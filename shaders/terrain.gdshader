@@ -2,6 +2,8 @@ shader_type spatial;
 
 #include "res://shaders/toon_light.gdshaderinc"
 #include "res://shaders/snow_layer.gdshaderinc"
+#include "res://shaders/ore_veins.gdshaderinc"
+#include "res://shaders/soil.gdshaderinc"
 
 group_uniforms Biomes;
 
@@ -49,6 +51,8 @@ varying float v_packed;
 
 varying float v_under;
 
+varying float v_sub;
+
 const float UNDERGROUND_INDEX = 14.0;
 
 vec4 decode_8bit_vec4(float v) {
@@ -65,8 +69,11 @@ void vertex() {
 	vec4 wts = decode_8bit_vec4(CUSTOM1.y);
 	vec4 is_under = vec4(equal(idx, vec4(UNDERGROUND_INDEX)));
 	v_under = dot(is_under, wts) / max(dot(wts, vec4(1.0)), 0.0001);
+	vec4 is_sub = vec4(equal(idx, vec4(SUBSOIL_INDEX)));
+	v_sub = dot(is_sub, wts) / max(dot(wts, vec4(1.0)), 0.0001);
 
-	float cover = snow_cover(wp, wn, climate_map, map_extent) * (1.0 - v_under);
+	float cover = snow_cover(wp, wn, climate_map, map_extent)
+			* clamp(1.0 - v_under - v_sub, 0.0, 1.0);
 	vec3 tr = snow_trample(wp.xz);
 	float lift = snow_lift(wp, cover, tr.x);
 	VERTEX.y += lift / max(length(MODEL_MATRIX[1].xyz), 0.0001);
@@ -90,10 +97,18 @@ void fragment() {
 	float total = max(w.r + w.g + w.b + w.a, 0.0001);
 	w /= total;
 
-	vec3 col = grass_tint.rgb * w.r
-			+ sand_tint.rgb * w.g
+	float n_soil = soil_patch(world_pos.xz);
+	float speckle = texture(ground_texture, world_pos.xz * 0.35).r;
+	vec3 gravel = SOIL_GRAVEL * (0.82 + speckle * 0.36);
+	vec3 coast = mix(SOIL_DIRT, gravel, soil_step(SOIL_COAST_DIRT_BELOW, n_soil));
+	coast = mix(coast, sand_tint.rgb, soil_step(SOIL_COAST_SAND_ABOVE, n_soil));
+	vec3 grassy = mix(grass_tint.rgb, SOIL_DIRT, soil_step(SOIL_GRASS_DIRT_ABOVE, n_soil));
+	vec3 mount = mix(rock_tint.rgb, SOIL_DIRT, soil_step(SOIL_MOUNT_SOIL_ABOVE, n_soil));
+	mount = mix(mount, grass_tint.rgb, soil_step(SOIL_MOUNT_GRASS_ABOVE, n_soil));
+	vec3 col = grassy * w.r
+			+ coast * w.g
 			+ desert_tint.rgb * w.b
-			+ rock_tint.rgb * w.a;
+			+ mount * w.a;
 
 	float coastal_grass = w.g * smoothstep(shore_height, shore_height + 6.0, world_pos.y - sea_level);
 	col = mix(col, dry_grass_tint.rgb, coastal_grass * 0.55);
@@ -104,7 +119,9 @@ void fragment() {
 	float slope = degrees(acos(clamp(n.y, 0.0, 1.0)));
 	col = mix(col, rock_tint.rgb, smoothstep(rock_slope_start, rock_slope_end, slope));
 
-	col = mix(col, rock_tint.rgb * 0.8, v_under);
+	vec3 sub_col = SOIL_DIRT * (w.r + w.g) + desert_tint.rgb * 0.92 * w.b + rock_tint.rgb * w.a;
+	col = mix(col, sub_col, v_sub);
+	col = mix(col, mix(rock_tint.rgb * 0.8, SOIL_TERRACOTTA, w.b), v_under);
 
 	float ice = texture(climate_map, clamp(uv, vec2(0.0), vec2(1.0))).g * (1.0 - v_under);
 	vec3 ice_col = mix(ice_deep_tint.rgb, ice_tint.rgb,

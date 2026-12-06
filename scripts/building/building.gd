@@ -9,10 +9,22 @@ const DOOR_T := 0.08
 const SLAB_T := 0.10
 const DOOR_REACH := 2.8
 
-const HP := {
-	&"wood_foundation": 500.0, &"wood_wall": 300.0, &"wooden_door": 200.0,
-	&"wood_ceiling": 80.0, &"crude_workstation": 250.0,
+const PIECES := {
+	&"fiber_foundation": {"shape": "foundation", "hp": 500.0},
+	&"fiber_wall": {"shape": "wall", "hp": 300.0},
+	&"fiber_door": {"shape": "door", "hp": 200.0},
+	&"fiber_ceiling": {"shape": "ceiling", "hp": 80.0},
+	&"wooden_foundation": {"shape": "foundation", "hp": 1000.0},
+	&"wooden_wall": {"shape": "wall", "hp": 600.0},
+	&"wooden_door": {"shape": "door", "hp": 400.0},
+	&"wooden_ceiling": {"shape": "ceiling", "hp": 160.0},
+	&"adobe": {"shape": "block", "hp": 700.0},
+	&"crude_workstation": {"shape": "station", "hp": 250.0},
+	&"fiber_sleeping_bag": {"shape": "bag", "hp": 60.0},
 }
+
+static func shape_of(type: StringName) -> String:
+	return str(PIECES.get(type, {}).get("shape", ""))
 
 static var current: HazoBuilding
 
@@ -47,14 +59,14 @@ static func slot_key(kind: String, s: Vector3i, axis: int = 0) -> String:
 
 static func keys_for(p: Dictionary) -> Array:
 	var s: Vector3i = p.get("slot", Vector3i.ZERO)
-	match p["type"]:
-		&"wood_foundation":
+	match shape_of(p["type"]):
+		"foundation", "block":
 			return [slot_key("f", s)]
-		&"wood_ceiling":
+		"ceiling":
 			return [slot_key("h", s)]
-		&"wood_wall":
+		"wall":
 			return [slot_key("w", s, int(p["axis"]))]
-		&"wooden_door":
+		"door":
 			return [slot_key("w", s, int(p["axis"])), slot_key("w", s + Vector3i.UP, int(p["axis"]))]
 	return []
 
@@ -64,42 +76,48 @@ func _has(kind: String, s: Vector3i, axis: int = 0) -> bool:
 static func box_for(p: Dictionary) -> Dictionary:
 	var s: Vector3i = p.get("slot", Vector3i.ZERO)
 	var b := Vector3(s)
-	match p["type"]:
-		&"wood_foundation":
+	var shape := shape_of(p["type"])
+	match shape:
+		"foundation", "block":
 			return {"xform": Transform3D(Basis(), b + Vector3(0.5, 0.5, 0.5)), "size": Vector3.ONE}
-		&"wood_ceiling":
+		"ceiling":
 			return {"xform": Transform3D(Basis(), b + Vector3(0.5, -SLAB_T * 0.5, 0.5)),
 					"size": Vector3(1, SLAB_T, 1)}
-		&"wood_wall", &"wooden_door":
-			var tall := 2.0 if p["type"] == &"wooden_door" else 1.0
-			var t := DOOR_T if p["type"] == &"wooden_door" else WALL_T
-			var w := 0.96 if p["type"] == &"wooden_door" else 1.0
+		"wall", "door":
+			var tall := 2.0 if shape == "door" else 1.0
+			var t := DOOR_T if shape == "door" else WALL_T
+			var w := 0.96 if shape == "door" else 1.0
 			if int(p["axis"]) == 0:
 				return {"xform": Transform3D(Basis(), b + Vector3(0.5, tall * 0.5, 0.0)),
 						"size": Vector3(w, tall, t)}
 			return {"xform": Transform3D(Basis(), b + Vector3(0.0, tall * 0.5, 0.5)),
 					"size": Vector3(t, tall, w)}
-		&"crude_workstation":
+		"station":
 			return {"xform": Transform3D(Basis(Vector3.UP, float(p.get("yaw", 0.0))),
 					(p["pos"] as Vector3) + Vector3.UP * 0.39), "size": Vector3(0.9, 0.78, 0.6)}
+		"bag":
+			return {"xform": Transform3D(Basis(Vector3.UP, float(p.get("yaw", 0.0))),
+					(p["pos"] as Vector3) + Vector3.UP * 0.07), "size": Vector3(0.8, 0.14, 1.9)}
 	return {}
 
 func check(p: Dictionary) -> String:
-	if not HP.has(p.get("type", &"")):
+	if not PIECES.has(p.get("type", &"")):
 		return "not buildable"
 	for k in keys_for(p):
 		if _slots.has(k):
 			return "taken"
 	var s: Vector3i = p.get("slot", Vector3i.ZERO)
 	var why := ""
-	match p["type"]:
-		&"wood_foundation":
+	match shape_of(p["type"]):
+		"foundation":
 			why = _check_ground(s)
-		&"wood_wall", &"wooden_door":
+		"block":
+			why = _block_supported(s)
+		"wall", "door":
 			why = "" if _wall_supported(s, int(p["axis"])) else "nothing under it"
-		&"wood_ceiling":
+		"ceiling":
 			why = "" if _ceiling_supported(s) else "nothing holding it"
-		&"crude_workstation":
+		"station", "bag":
 			why = ""
 	if not why.is_empty():
 		return why
@@ -118,6 +136,15 @@ func _check_ground(s: Vector3i) -> String:
 		if g < bottom - 0.3:
 			return "floating"
 	return ""
+
+func _block_supported(s: Vector3i) -> String:
+	if _has("f", s + Vector3i.DOWN):
+		return ""
+	for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		if _has("f", s + d):
+			return ""
+	var g := _check_ground(s)
+	return "" if g in ["", "buried"] else g
 
 func ground_at(xz: Vector2, from_y: float) -> float:
 	var space := get_world_3d().direct_space_state
@@ -181,12 +208,14 @@ func server_place(peer: int, spec: Dictionary) -> void:
 	if pl == null or pl.is_dead():
 		return
 	var type := StringName(str(spec.get("type", "")))
-	if pl.held_id() != type or not HP.has(type):
+	if pl.held_id() != type or not PIECES.has(type):
 		return
 	var p := {"type": type, "slot": spec.get("slot", Vector3i.ZERO),
 			"axis": clampi(int(spec.get("axis", 0)), 0, 1), "pos": spec.get("pos", Vector3.ZERO),
 			"yaw": float(spec.get("yaw", 0.0)), "hinge": int(spec.get("hinge", 0)) & 3,
-			"open": false, "hp": float(HP[type])}
+			"open": false, "hp": float(PIECES[type]["hp"])}
+	if shape_of(type) == "bag":
+		p["owner"] = HazoWorldSave.player_name(peer)
 	var centre: Vector3 = (box_for(p)["xform"] as Transform3D).origin
 	if pl.eye_position().distance_to(centre) > SERVER_REACH:
 		return
@@ -214,7 +243,7 @@ func server_toggle_door(peer: int, id: int) -> void:
 	if pl == null or pl.is_dead() or not pieces.has(id):
 		return
 	var p: Dictionary = pieces[id]
-	if p["type"] != &"wooden_door":
+	if shape_of(p["type"]) != "door":
 		return
 	if pl.global_position.distance_to((box_for(p)["xform"] as Transform3D).origin) > DOOR_REACH + 1.5:
 		return
@@ -243,7 +272,20 @@ func station_in_reach(id: int, at: Vector3) -> bool:
 func state() -> Array:
 	return pieces.values()
 
+func bags_of(owner_name: String) -> Array:
+	var out := []
+	if owner_name.is_empty():
+		return out
+	for p in pieces.values():
+		if shape_of(p["type"]) == "bag" and str(p.get("owner", "")) == owner_name:
+			out.append(p)
+	out.sort_custom(func(a, b): return int(a["id"]) > int(b["id"]))
+	return out
+
 func on_piece(p: Dictionary) -> void:
+	p["type"] = HazoItems.RENAMED.get(p["type"], p["type"])
+	if not PIECES.has(p["type"]):
+		return
 	if pieces.has(int(p["id"])):
 		pieces[int(p["id"])] = p
 		_show(p)
@@ -303,7 +345,7 @@ func _show(p: Dictionary) -> void:
 		body.add_child(mi)
 		root.add_child(body)
 	var body := root.get_node("Body") as StaticBody3D
-	if p["type"] == &"wooden_door":
+	if shape_of(p["type"]) == "door":
 		var along := Vector3.RIGHT if int(p["axis"]) == 0 else Vector3.BACK
 		var half := 0.48
 		var side := -1.0 if (int(p["hinge"]) & 1) == 0 else 1.0
@@ -325,17 +367,20 @@ static func _piece_mesh(type: StringName, size: Vector3) -> Mesh:
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var col := HazoItems.C_WOOD
-	match type:
-		&"wood_wall": col = HazoItems.C_WOOD_LIGHT
-		&"wood_ceiling": col = HazoItems.C_WOOD_LIGHT * 0.92
-		&"wooden_door": col = HazoItems.C_WOOD_DARK
-		&"crude_workstation": col = HazoItems.C_STONE_DARK
+	var item_parts: Array = HazoItems.def(type).get("parts", [])
+	if not item_parts.is_empty():
+		col = item_parts[0].get("color", col)
 	var parts := [{"shape": "box", "size": size, "color": col}]
-	if type == &"crude_workstation":
-		parts = [{"shape": "box", "size": Vector3(1.0, 0.12, 0.62), "at": Vector3(0, 0.33, 0),
-				"color": HazoItems.C_WOOD},
-			{"shape": "box", "size": Vector3(0.9, 0.66, 0.5), "at": Vector3(0, -0.06, 0),
-				"color": HazoItems.C_STONE_DARK}]
+	match shape_of(type):
+		"station":
+			parts = [{"shape": "box", "size": Vector3(1.0, 0.12, 0.62), "at": Vector3(0, 0.33, 0),
+					"color": HazoItems.C_WOOD},
+				{"shape": "box", "size": Vector3(0.9, 0.66, 0.5), "at": Vector3(0, -0.06, 0),
+					"color": HazoItems.C_STONE_DARK}]
+		"bag":
+			parts = [{"shape": "box", "size": size, "color": col},
+				{"shape": "box", "size": Vector3(0.7, 0.18, 0.4), "at": Vector3(0, 0.02, -0.7),
+					"color": HazoItems.C_STRING}]
 	var m := HazoItemModels.build(parts)
 	_mesh_cache[key] = m
 	return m
@@ -351,22 +396,23 @@ func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
 	var pt: Vector3 = hit["position"]
 	var n: Vector3 = hit["normal"]
 	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
-	match type:
-		&"wood_foundation":
+	match shape_of(type):
+		"foundation", "block":
 			var c := Vector3i((pt + n * 0.02).floor())
 			var hc: Object = hit["collider"]
-			if not (hc is Node and (hc as Node).has_meta(&"structure")):
+			if not (hc is Node and (hc as Node).has_meta(&"structure")) and (n.y > 0.5 \
+					or shape_of(type) == "foundation"):
 				var g := pt.y
 				c.y = floori(g + 0.05)
 			return {"type": type, "slot": c}
-		&"wood_wall", &"wooden_door":
+		"wall", "door":
 			var c := Vector3i((pt + n * 0.02).floor())
 			var f := pt - Vector3(c)
 			var edges := [[f.z, Vector3i(c.x, c.y, c.z), 0], [1.0 - f.z, Vector3i(c.x, c.y, c.z + 1), 0],
 					[f.x, Vector3i(c.x, c.y, c.z), 1], [1.0 - f.x, Vector3i(c.x + 1, c.y, c.z), 1]]
 			edges.sort_custom(func(a, b): return a[0] < b[0])
 			return {"type": type, "slot": edges[0][1], "axis": edges[0][2], "hinge": rotate_steps & 3}
-		&"wood_ceiling":
+		"ceiling":
 			var col: Vector3
 			var y: int
 			if n.y > 0.7:
@@ -376,7 +422,7 @@ func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
 				col = pt + n * 0.5
 				y = floori(pt.y) + 1
 			return {"type": type, "slot": Vector3i(floori(col.x), y, floori(col.z))}
-		&"crude_workstation":
+		"station", "bag":
 			if n.y < 0.7:
 				return {}
 			var yaw := atan2(-flat.x, -flat.z) + PI + rotate_steps * PI * 0.5
@@ -433,7 +479,7 @@ func _process(_delta: float) -> void:
 		if not hit.is_empty() and hit["collider"] is Node \
 				and (hit["collider"] as Node).has_meta(&"structure"):
 			var id := int((hit["collider"] as Node).get_meta(&"structure"))
-			if pieces.has(id) and pieces[id]["type"] == &"wooden_door":
+			if pieces.has(id) and shape_of(pieces[id]["type"]) == "door":
 				found = id
 			elif pieces.has(id) and not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty():
 				station = id

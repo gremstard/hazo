@@ -426,6 +426,9 @@ func _gather_input() -> void:
 		_crouch_buffer = config.jump_buffer
 
 	_crouching = hold_now or _crouch_toggled
+	if not _crouching and _current_height < config.stand_height - 0.05 \
+			and _blocked_above(config.stand_height):
+		_crouching = true
 
 func _wish_dir() -> Vector3:
 	if not _has_move:
@@ -888,12 +891,23 @@ func _apply_height(delta: float) -> void:
 			1.0 - exp(-config.crouch_transition_speed * delta))
 
 func _blocked_above(height: float) -> bool:
+	if height <= _current_height + 0.01:
+		return false
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(
-			global_position + Vector3.UP * (_current_height * 0.5),
-			global_position + Vector3.UP * (height + 0.05))
+	var shape := CylinderShape3D.new()
+	shape.radius = _radius() * 0.92
+	var from := maxf(_current_height - 0.1, _radius() * 2.0)
+	shape.height = maxf(height + 0.05 - from, 0.05)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis(), global_position + Vector3.UP * (from + shape.height * 0.5))
 	q.exclude = [get_rid()]
-	return not space.intersect_ray(q).is_empty()
+	for r in space.intersect_shape(q, 4):
+		var c: Object = r["collider"]
+		if c is Area3D:
+			continue
+		return true
+	return false
 
 func _push_camera_state() -> void:
 	if third_person_arm != null:
@@ -901,8 +915,12 @@ func _push_camera_state() -> void:
 	if head_camera == null:
 		return
 	head_camera.stable_eye_height = _eye_height
-	head_camera.pitch = _pitch
-	head_camera.yaw = rad_to_deg(_yaw)
+	var sway := Vector2.ZERO
+	if net_status & HazoVitals.Status.SEASICK:
+		var t := Time.get_ticks_msec() / 1000.0
+		sway = Vector2(sin(t * 1.1) * 2.5, sin(t * 0.7) * 3.0)
+	head_camera.pitch = _pitch + sway.x
+	head_camera.yaw = rad_to_deg(_yaw) + sway.y
 
 func _travel(to: StringName) -> void:
 	if _playback == null or _anim_state == to:

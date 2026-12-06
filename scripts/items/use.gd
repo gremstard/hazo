@@ -143,8 +143,12 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 		origin = eye
 	dir = dir.normalized() if dir.length_squared() > 0.01 else p.aim_direction()
 	match str(act["act"]):
-		"eat":
-			_eat(p, id, act)
+		"eat", "drink":
+			_consume(p, id, act)
+		"fill":
+			_fill(p, id, origin, dir)
+		"spark":
+			_spark(act, origin, dir)
 		"throw":
 			_throw(p, id, act, origin, dir)
 		"hit", "jab":
@@ -154,12 +158,78 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	if _pools.size() > 4000:
 		_forget_old()
 
-func _eat(p: HazoPlayer, id: StringName, act: Dictionary) -> void:
-	if HazoCrafting.remove(p.inventory, id, 1) <= 0:
-		return
+func _consume(p: HazoPlayer, id: StringName, act: Dictionary) -> void:
+	var ret := StringName(str(act.get("returns", "")))
+	if int(HazoItems.pitcher_fill(id)[0]) > 0:
+		if not _set_held(p, id, ret):
+			return
+	else:
+		if HazoCrafting.remove(p.inventory, id, 1) <= 0:
+			return
+		if ret != &"":
+			var left := p.inventory.add(ret, 1)
+			if left > 0:
+				Net.items.drop_at(ret, left, p.global_position + p.global_transform.basis.z * -0.6)
 	p.net_food = minf(100.0, p.net_food + float(act.get("food", 0.0)))
 	p.net_water = minf(100.0, p.net_water + float(act.get("water", 0.0)))
+	if float(act.get("hp", 0.0)) > 0.0 and not p.is_dead():
+		p.net_health = minf(p.survival.max_health, p.net_health + float(act["hp"]))
+	if act.get("sea", false) and p.vitals != null:
+		p.vitals.add_status(HazoVitals.Status.SEASICK, p.survival.seasick_seconds)
+		p.vitals.add_status(HazoVitals.Status.DEHYDRATED, p.survival.dehydrated_seconds)
 	Net.items._push_inventory(p)
+
+func _set_held(p: HazoPlayer, id: StringName, to: StringName) -> bool:
+	var i := p.held_slot
+	if i < 0 or i >= p.inventory.hotbar.size():
+		return false
+	var slot: Dictionary = p.inventory.hotbar[i]
+	if slot.is_empty() or slot["id"] != id:
+		return false
+	slot["id"] = to
+	p.inventory.changed.emit()
+	return true
+
+const FILL_REACH := 3.2
+
+func _fill(p: HazoPlayer, id: StringName, origin: Vector3, dir: Vector3) -> void:
+	var f := HazoItems.pitcher_fill(id)
+	if int(f[0]) < 0:
+		return
+	var at := water_in_reach(p, origin, dir)
+	if at == Vector3.INF:
+		return
+	var sea := not biomes.fresh_water(at.x, at.z) if biomes != null else true
+	var n := int(f[0])
+	if n >= HazoItems.PITCHER_UNITS and bool(f[1]) == sea:
+		return
+	if _set_held(p, id, HazoItems.pitcher_id(mini(n + 1, HazoItems.PITCHER_UNITS), sea or bool(f[1]) and n > 0)):
+		Net.items._push_inventory(p)
+		Net.hit_fx(at, Vector3.UP, "water")
+
+func water_in_reach(p: HazoPlayer, origin: Vector3, dir: Vector3) -> Vector3:
+	if biomes == null:
+		return Vector3.INF
+	var sea := biomes.sea_level
+	if p.global_position.y < sea - 0.25 and biomes.height(p.global_position.x, p.global_position.z) < sea:
+		return Vector3(p.global_position.x, sea, p.global_position.z)
+	if dir.y > -0.05:
+		return Vector3.INF
+	var t := (sea - origin.y) / dir.y
+	if t < 0.0 or t > FILL_REACH:
+		return Vector3.INF
+	var at := origin + dir * t
+	if biomes.height(at.x, at.z) >= sea - 0.05:
+		return Vector3.INF
+	var q := PhysicsRayQueryParameters3D.create(origin, at)
+	q.exclude = [p.get_rid()]
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return Vector3.INF
+	return at
+
+func _spark(act: Dictionary, origin: Vector3, dir: Vector3) -> void:
+	var at := origin + dir * 0.55 + Vector3.DOWN * 0.15
+	Net.hit_fx(at, -dir, "spark" if randf() < float(act.get("chance", 0.3)) else "spark_dull")
 
 func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
 		fan: Array, claim: Dictionary) -> void:
@@ -201,6 +271,8 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 			return false
 		_gather(p, act, wk, wkey, int(we["item"]), we["xf"], Vector3.ONE, point, normal, dir)
 		return true
+	if _is_terrain(body):
+		return _dig(p, act, point, normal)
 	var k := kind_of(body)
 	if k.is_empty() or str(k["kind"]).is_empty():
 		return false
@@ -236,6 +308,47 @@ func _resolve_claim(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector
 		xf = we["xf"]
 	_gather(p, act, k, key, int(claim["item"]), xf, claim.get("size", Vector3.ONE), point,
 			claim.get("normal", -dir), dir)
+
+func _is_terrain(body: Object) -> bool:
+	var w := HazoWorld.current
+	return w != null and body != null and body == w.terrain
+
+const DIG_SPOT := 0.8
+const DIG_FORGET := 40.0
+var _digs := {}
+var _dig_rng := RandomNumberGenerator.new()
+
+func _dig(p: HazoPlayer, act: Dictionary, point: Vector3, normal: Vector3) -> bool:
+	var tool := str(act.get("dig", ""))
+	if tool.is_empty() or biomes == null:
+		return false
+	var inside := point - normal * 0.3
+	var mat := HazoSoil.material_at(biomes, inside)
+	var need := int(HazoSoil.HITS.get(tool, {}).get(mat, 0))
+	if need <= 0:
+		Net.hit_fx(point, normal, HazoSoil.fx(mat) + "_dull")
+		return true
+	var now := _now()
+	var key := str(Vector3i((inside / DIG_SPOT).floor()))
+	var d: Dictionary = _digs.get(key, {})
+	if d.is_empty() or now - float(d["t"]) > DIG_FORGET:
+		d = {"hits": 0, "t": now}
+	d["hits"] = int(d["hits"]) + 1
+	d["t"] = now
+	if int(d["hits"]) < need:
+		_digs[key] = d
+		Net.hit_fx(point, normal, HazoSoil.fx(mat))
+		return true
+	_digs.erase(key)
+	Net.server_edit(point - normal * 0.25, HazoSoil.BITE, false)
+	for drop in HazoSoil.drops(mat, _dig_rng):
+		give_item(p, drop[0], int(drop[1]))
+	Net.hit_fx(point, normal, HazoSoil.fx(mat))
+	if _digs.size() > 2000:
+		for k in _digs.keys():
+			if now - float(_digs[k]["t"]) > DIG_FORGET:
+				_digs.erase(k)
+	return true
 
 static func _body_size(b: Node3D) -> Vector3:
 	var co := b as CollisionObject3D
@@ -433,6 +546,11 @@ const FX_COLORS := {
 	"bush": Color(0.32, 0.48, 0.20), "quartz": Color(1.0, 0.88, 0.95),
 	"pyrite": Color(0.95, 0.78, 0.30), "flesh": Color(0.55, 0.06, 0.06),
 	"dry": Color(0.55, 0.52, 0.48),
+	"soil_grass": Color(0.36, 0.48, 0.20), "soil_dirt": Color(0.42, 0.30, 0.19),
+	"soil_sand": Color(0.80, 0.73, 0.52), "soil_gravel": Color(0.53, 0.51, 0.47),
+	"soil_terracotta": Color(0.72, 0.40, 0.26), "soil_stone": Color(0.58, 0.58, 0.60),
+	"soil_ice": Color(0.80, 0.92, 1.0), "water": Color(0.55, 0.75, 0.95),
+	"spark": Color(1.0, 0.75, 0.25),
 }
 
 func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
@@ -458,7 +576,7 @@ func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	m.size = Vector3.ONE * (0.03 if base != "flesh" else 0.02)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite"] \
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite", "spark"] \
 			else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	m.material = mat
 	p.mesh = m

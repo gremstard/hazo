@@ -305,6 +305,7 @@ func notify_world_ready() -> void:
 	peer_world_ready.emit(multiplayer.get_remote_sender_id())
 
 var _terrain_edit: Callable = Callable()
+var terrain_edits: Array = []
 
 const EDIT_REACH := 12.0
 const EDIT_RADIUS_MAX := 6.0
@@ -334,8 +335,22 @@ func _server_edit(from: int, position: Vector3, radius: float, add: bool) -> voi
 
 @rpc("authority", "call_local", "reliable")
 func apply_edit(position: Vector3, radius: float, add: bool) -> void:
+	terrain_edits.append([position, radius, add])
 	if _terrain_edit.is_valid():
 		_terrain_edit.call(position, radius, add)
+
+func server_edit(position: Vector3, radius: float, add: bool) -> void:
+	apply_edit.rpc(position, clampf(radius, 0.1, EDIT_RADIUS_MAX), add)
+
+func send_terrain_state(peer: int) -> void:
+	_terrain_state.rpc_id(peer, terrain_edits)
+
+@rpc("authority", "call_remote", "reliable")
+func _terrain_state(list: Array) -> void:
+	terrain_edits = list
+	if _terrain_edit.is_valid():
+		for e in list:
+			_terrain_edit.call(e[0], float(e[1]), bool(e[2]))
 
 func dev_teleport(to: Vector3) -> void:
 	if multiplayer.is_server():
@@ -367,17 +382,17 @@ var _respawner: Callable = Callable()
 func register_respawner(cb: Callable) -> void:
 	_respawner = cb
 
-func respawn() -> void:
+func respawn(at_bag: bool = false) -> void:
 	if multiplayer.is_server():
 		if _respawner.is_valid():
-			_respawner.call(multiplayer.get_unique_id())
+			_respawner.call(multiplayer.get_unique_id(), at_bag)
 	else:
-		request_respawn.rpc_id(1)
+		request_respawn.rpc_id(1, at_bag)
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_respawn() -> void:
+func request_respawn(at_bag: bool) -> void:
 	if multiplayer.is_server() and _respawner.is_valid():
-		_respawner.call(multiplayer.get_remote_sender_id())
+		_respawner.call(multiplayer.get_remote_sender_id(), at_bag)
 
 var items: HazoGroundItems
 signal picked_up(id: StringName, n: int)

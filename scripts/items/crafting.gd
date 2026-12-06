@@ -49,13 +49,42 @@ const RECIPES := [
 			"tools": [&"hammer", &"rock"], "station": true, "t": 4.0},
 	{"id": "flattened_cobble", "out": &"flattened_cobble", "n": 1, "in": {&"cobble": 1},
 			"tools": [&"hammer", &"sharpener"], "station": true, "t": 3.0},
-	{"id": "wood_wall", "out": &"wood_wall", "n": 1, "in": {&"pole": 4, &"large_weave": 2}, "t": 6.0},
-	{"id": "wood_foundation", "out": &"wood_foundation", "n": 1,
+	{"id": "fiber_wall", "out": &"fiber_wall", "n": 1, "in": {&"pole": 4, &"large_weave": 2}, "t": 6.0},
+	{"id": "fiber_foundation", "out": &"fiber_foundation", "n": 1,
 			"in": {&"pole": 8, &"shaft": 8, &"string": 10, &"large_weave": 1}, "t": 10.0},
-	{"id": "wood_ceiling", "out": &"wood_ceiling", "n": 1,
+	{"id": "fiber_ceiling", "out": &"fiber_ceiling", "n": 1,
 			"in": {&"pole": 4, &"shaft": 6, &"string": 5, &"large_weave": 2}, "t": 8.0},
-	{"id": "wooden_door", "out": &"wooden_door", "n": 1,
+	{"id": "fiber_door", "out": &"fiber_door", "n": 1,
 			"in": {&"pole": 1, &"shaft": 4, &"string": 6, &"large_weave": 2}, "t": 8.0},
+	{"id": "wooden_wall", "out": &"wooden_wall", "n": 1,
+			"in": {&"pole": 8, &"string": 4, &"wood": 16}, "t": 8.0},
+	{"id": "wooden_foundation", "out": &"wooden_foundation", "n": 1,
+			"in": {&"pole": 12, &"string": 6, &"wood": 22}, "t": 12.0},
+	{"id": "wooden_ceiling", "out": &"wooden_ceiling", "n": 1,
+			"in": {&"pole": 4, &"wood": 12, &"large_weave": 2}, "t": 9.0},
+	{"id": "wooden_door", "out": &"wooden_door", "n": 1,
+			"in": {&"wood": 18, &"pole": 2, &"string": 4}, "t": 9.0},
+	{"id": "fiber_sleeping_bag", "out": &"fiber_sleeping_bag", "n": 1,
+			"in": {&"string": 5, &"large_weave": 1}, "t": 6.0},
+	{"id": "pitcher", "out": &"pitcher", "n": 1, "in": {&"large_weave": 1, &"string": 2}, "t": 4.0},
+	{"id": "crude_hoe", "out": &"crude_hoe", "n": 1,
+			"in": {&"sharpened_pebble": 3, &"string": 6, &"shaft": 1}, "t": 5.0},
+	{"id": "flint_and_pyrite", "out": &"flint_and_pyrite", "n": 1,
+			"in": {&"pyrite_nugget": 1, &"flint": 1}, "t": 2.0},
+	{"id": "adobe", "out": &"adobe", "n": 1, "in": {&"dirt": 8, &"water": 1},
+			"station": true, "t": 5.0},
+	{"id": "clay", "out": &"clay", "n": 1, "in": {&"dirt": 5, &"water": 1},
+			"station": true, "t": 4.0},
+	{"id": "bowl", "out": &"bowl", "n": 1, "in": {&"clay": 6}, "station": true, "t": 5.0},
+	{"id": "cup", "out": &"cup", "n": 1, "in": {&"clay": 4}, "station": true, "t": 4.0},
+	{"id": "bowl_of_berries", "out": &"bowl_of_berries", "n": 1,
+			"in": {&"bowl": 1, &"berries": 8}, "t": 2.0},
+	{"id": "cup_of_water", "out": &"cup_of_water", "n": 1,
+			"in": {&"cup": 1, &"fresh_water": 1}, "t": 1.5},
+	{"id": "berry_juice_cup", "out": &"berry_juice", "n": 1,
+			"in": {&"cup": 1, &"berries": 6, &"fresh_water": 1}, "t": 2.5},
+	{"id": "berry_juice_water", "out": &"berry_juice", "n": 1,
+			"in": {&"cup_of_water": 1, &"berries": 6}, "t": 2.0},
 ]
 
 static func all_tools() -> Array[StringName]:
@@ -73,7 +102,7 @@ static func listed(inv: HazoInventory, r: Dictionary, at_station: bool) -> bool:
 	if r.get("station", false) and not at_station:
 		return false
 	for id in r["in"]:
-		if inv.count_of(id) > 0:
+		if have(inv, id) > 0:
 			return true
 	return false
 
@@ -88,9 +117,9 @@ static func missing(inv: HazoInventory, r: Dictionary, at_station: bool, times: 
 	var short := {}
 	for id in r["in"]:
 		var need := int(r["in"][id]) * times
-		var have := inv.count_of(id)
-		if have < need:
-			short[id] = need - have
+		var got := have(inv, id)
+		if got < need:
+			short[id] = need - got
 	if not short.is_empty():
 		out["items"] = short
 	var tools := []
@@ -106,7 +135,7 @@ static func missing(inv: HazoInventory, r: Dictionary, at_station: bool, times: 
 static func how_many(inv: HazoInventory, r: Dictionary, cap: int = 99) -> int:
 	var n := cap
 	for id in r["in"]:
-		n = mini(n, inv.count_of(id) / maxi(1, int(r["in"][id])))
+		n = mini(n, have(inv, id) / maxi(1, int(r["in"][id])))
 	return n
 
 static func craft(inv: HazoInventory, r: Dictionary, at_station: bool, times: int = 1) -> int:
@@ -129,7 +158,70 @@ static func _fits_after(inv: HazoInventory, r: Dictionary) -> bool:
 		remove(probe, id, int(r["in"][id]))
 	return probe.fits(r["out"], int(r["n"]))
 
+static func have(inv: HazoInventory, id: StringName) -> int:
+	if id == &"water" or id == &"fresh_water":
+		return water_units(inv, id == &"fresh_water")
+	return inv.count_of(id)
+
+static func water_units(inv: HazoInventory, fresh_only: bool) -> int:
+	var total := 0
+	for a in [inv.hotbar, inv.bag]:
+		for s in a:
+			if s.is_empty():
+				continue
+			if s["id"] == &"cup_of_water":
+				total += int(s["n"])
+				continue
+			var f := HazoItems.pitcher_fill(s["id"])
+			if int(f[0]) > 0 and not (fresh_only and bool(f[1])):
+				total += int(f[0])
+	return total
+
+static func take_water(inv: HazoInventory, n: int, fresh_only: bool) -> int:
+	var left := n
+	for pass_ in ["sea", "fresh", "cup"]:
+		if pass_ == "sea" and fresh_only:
+			continue
+		while left > 0:
+			var best: Dictionary = {}
+			var best_fill := 99
+			for a in [inv.bag, inv.hotbar]:
+				for s in a:
+					if s.is_empty():
+						continue
+					if pass_ == "cup":
+						if s["id"] == &"cup_of_water":
+							best = s
+							best_fill = 0
+						continue
+					var f := HazoItems.pitcher_fill(s["id"])
+					if int(f[0]) > 0 and bool(f[1]) == (pass_ == "sea") and int(f[0]) < best_fill:
+						best = s
+						best_fill = int(f[0])
+			if best.is_empty():
+				break
+			if pass_ == "cup":
+				best["n"] = int(best["n"]) - 1
+				var was_last := int(best["n"]) <= 0
+				if was_last:
+					best["id"] = &"cup"
+					best["n"] = 1
+				else:
+					var spill := inv.add(&"cup", 1)
+					if spill > 0:
+						best["n"] = int(best["n"]) + 1
+						break
+			else:
+				var f := HazoItems.pitcher_fill(best["id"])
+				best["id"] = HazoItems.pitcher_id(int(f[0]) - 1, bool(f[1]))
+			left -= 1
+	if left != n:
+		inv.changed.emit()
+	return n - left
+
 static func remove(inv: HazoInventory, id: StringName, n: int) -> int:
+	if id == &"water" or id == &"fresh_water":
+		return take_water(inv, n, id == &"fresh_water")
 	var left := n
 	for c in [HazoInventory.Place.BAG, HazoInventory.Place.HOTBAR]:
 		var a := inv.slots(c)

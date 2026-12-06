@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="HAZO"
 config/description="The survival game"
-config/version="delta.7.3"
+config/version="delta.8.3"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="uid://odrnh7e2iytt"
@@ -30,6 +30,7 @@ boot_splash/use_filter=true
 [autoload]
 
 GameSettings="*res://scripts/settings/game_settings.gd"
+Music="*res://scripts/audio/music.gd"
 Net="*res://scripts/net/network.gd"
 Session="*res://scripts/net/session.gd"
 Chat="*res://scripts/ui/chat_box.gd"

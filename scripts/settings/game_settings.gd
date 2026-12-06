@@ -53,6 +53,17 @@ const SCHEMA := {
 			"hint": "How much the camera follows the head bone's rotation. Lower this first for motion sickness.",
 		},
 	},
+	"audio": {
+		"master_volume": {
+			"label": "Master volume", "type": "float", "default": 0.8,
+			"min": 0.0, "max": 1.0, "step": 0.05,
+		},
+		"music_volume": {
+			"label": "Music volume", "type": "float", "default": 0.6,
+			"min": 0.0, "max": 1.0, "step": 0.05,
+			"hint": "The menu theme, and the odd quiet track out in the world.",
+		},
+	},
 	"multiplayer": {
 		"player_name": {
 			"label": "Player name", "type": "string", "default": "Player",
@@ -78,6 +89,8 @@ func _init() -> void:
 func _ready() -> void:
 	DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name", "HAZO")))
 	get_tree().root.theme = UiKit.theme()
+	ThemeDB.get_default_theme().default_font = UiKit.font()
+	ThemeDB.fallback_font = UiKit.font()
 	load_settings()
 	apply_all()
 
@@ -192,6 +205,12 @@ func apply_all() -> void:
 	applied.emit()
 
 func _apply_one(section: StringName, key: StringName, value: Variant) -> void:
+	if section == &"audio":
+		var bus := AudioServer.get_bus_index(&"Master" if key == &"master_volume" else HazoMusic.BUS)
+		if bus >= 0:
+			AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(float(value), 0.0001)))
+			AudioServer.set_bus_mute(bus, float(value) <= 0.001)
+		return
 	if section != &"video":
 		return
 	match key:

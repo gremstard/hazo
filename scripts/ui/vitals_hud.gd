@@ -20,6 +20,7 @@ var _grey: ShaderMaterial
 var _death_ui: Control
 var _cause: Label
 var _respawn: Button
+var _bag_button: Button
 var _dead_for := 0.0
 var _was_dead := false
 var _t := 0.0
@@ -71,8 +72,14 @@ func _build_death() -> void:
 	box.add_child(UiKit.spacer(6))
 	_respawn = UiKit.button("Respawn", func():
 		_respawn.disabled = true
+		_bag_button.disabled = true
 		Net.respawn())
 	box.add_child(_respawn)
+	_bag_button = UiKit.button("Sleeping Bag", func():
+		_respawn.disabled = true
+		_bag_button.disabled = true
+		Net.respawn(true))
+	box.add_child(_bag_button)
 	box.add_child(UiKit.button("Quit", func():
 		if HazoWorld.current != null:
 			HazoWorld.current.save_now()
@@ -96,6 +103,8 @@ func _process(delta: float) -> void:
 		_death_ui.modulate.a = ui_a
 		_death_ui.visible = ui_a > 0.0
 		_cause.text = death_text(player.net_death_cause, _pick)
+		_bag_button.visible = HazoBuilding.current != null and not HazoBuilding.current.bags_of(
+				HazoWorldSave.player_name(multiplayer.get_unique_id())).is_empty()
 		return
 
 	var ease_k := 1.0 - exp(-10.0 * delta)
@@ -137,8 +146,10 @@ func _track(key: String, value: float, delta: float) -> void:
 func _on_dead_changed(dead: bool) -> void:
 	_was_dead = dead
 	if dead:
+		Music.play(HazoMusic.DIED, false)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_respawn.disabled = false
+		_bag_button.disabled = false
 		_dead_for = 0.0
 		_grey.set_shader_parameter(&"amount", 0.0)
 		_death_ui.visible = false
@@ -296,6 +307,30 @@ func _draw_icon(bit: int, r: Rect2) -> void:
 			_canvas.draw_circle(bottom, rad, g)
 			_canvas.draw_colored_polygon(PackedVector2Array([
 				c + Vector2(0, -e * 0.46), bottom + Vector2(-rad, 0), bottom + Vector2(rad, 0)]), g)
+		HazoVitals.Status.SEASICK:
+			var g := Color(0.62, 0.86, 0.36)
+			var w := maxf(2.0, e * 0.11)
+			for row in 3:
+				var pts := PackedVector2Array()
+				var yy := c.y + (float(row) - 1.0) * e * 0.3
+				for j in 13:
+					var t := float(j) / 12.0
+					pts.append(Vector2(c.x + (t - 0.5) * e * 0.9, yy + sin(t * TAU * 1.5) * e * 0.08))
+				_canvas.draw_polyline(pts, g, w, true)
+		HazoVitals.Status.DEHYDRATED:
+			var b := Color(0.45, 0.70, 0.98)
+			var rad := e * 0.25
+			var bottom := c + Vector2(0, e * 0.14)
+			var w := maxf(2.0, e * 0.09)
+			var pts := PackedVector2Array([c + Vector2(0, -e * 0.46)])
+			for j in 13:
+				var a := -PI * 0.15 + (PI * 1.3) * float(j) / 12.0
+				pts.append(bottom + Vector2(cos(a), sin(a)) * rad)
+			pts.append(c + Vector2(0, -e * 0.46))
+			_canvas.draw_polyline(pts, b, w, true)
+			_canvas.draw_polyline(PackedVector2Array([c + Vector2(-e * 0.05, -e * 0.12),
+					c + Vector2(e * 0.06, e * 0.02), c + Vector2(-e * 0.04, e * 0.16)]),
+					Color(0.85, 0.55, 0.30), maxf(1.0, w * 0.7), true)
 		HazoVitals.Status.RADIATION:
 			var y := Color(0.98, 0.84, 0.18)
 			var outer := e * 0.5

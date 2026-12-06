@@ -7,6 +7,7 @@ const WEIGHT_CHANNEL := VoxelBuffer.CHANNEL_WEIGHTS
 const FULL_WEIGHT_SLOT0 := 15
 const TEXTURE_INDEX_OFFSET := 1
 const VEGETATION_LOD := 2
+const SUBSOIL_INDEX := 15
 
 @export var biomes: HazoBiomes:
 	set(v):
@@ -146,24 +147,28 @@ static func clear_cache() -> void:
 
 func _fill_biome_indices(out_buffer: VoxelBuffer, size: Vector3i,
 		biome_ids: PackedByteArray, heights: PackedFloat32Array, origin: Vector3i,
-		step: int, pad: int, underground: bool) -> void:
+		step: int, pad: int, _caves: bool) -> void:
 	var stepf := float(step)
 	var under_index: int = HazoBiomes.Zone.UNDERGROUND + TEXTURE_INDEX_OFFSET
 	for cz in size.z:
 		for cx in size.x:
-			var split := 0
-			if underground:
-				var idx: int = (cz + 1) * pad + (cx + 1)
-				var dx: float = (heights[idx + 1] - heights[idx - 1]) / (2.0 * stepf)
-				var dz: float = (heights[idx + pad] - heights[idx - pad]) / (2.0 * stepf)
-				var depth: float = (2.0 + 1.5 * stepf) * sqrt(1.0 + dx * dx + dz * dz)
-				split = clampi(ceili((heights[idx] - depth - float(origin.y)) / stepf),
-						0, size.y)
-			if split > 0:
+			var idx: int = (cz + 1) * pad + (cx + 1)
+			var dx: float = (heights[idx + 1] - heights[idx - 1]) / (2.0 * stepf)
+			var dz: float = (heights[idx + pad] - heights[idx - pad]) / (2.0 * stepf)
+			var slope: float = sqrt(1.0 + dx * dx + dz * dz)
+			var top_depth: float = maxf(HazoSoil.TOP_DEPTH, 1.5 * stepf) * slope
+			var rock_depth: float = maxf(HazoSoil.SUB_DEPTH * slope, top_depth + stepf)
+			var h: float = heights[idx]
+			var top := clampi(ceili((h - top_depth - float(origin.y)) / stepf), 0, size.y)
+			var rock := clampi(ceili((h - rock_depth - float(origin.y)) / stepf), 0, size.y)
+			if rock > 0:
 				out_buffer.fill_area(under_index, Vector3i(cx, 0, cz),
-						Vector3i(cx + 1, split, cz + 1), INDEX_CHANNEL)
-			if split < size.y:
+						Vector3i(cx + 1, rock, cz + 1), INDEX_CHANNEL)
+			if top > rock:
+				out_buffer.fill_area(SUBSOIL_INDEX, Vector3i(cx, rock, cz),
+						Vector3i(cx + 1, top, cz + 1), INDEX_CHANNEL)
+			if top < size.y:
 				out_buffer.fill_area(int(biome_ids[cz * size.x + cx]) + TEXTURE_INDEX_OFFSET,
-						Vector3i(cx, split, cz), Vector3i(cx + 1, size.y, cz + 1), INDEX_CHANNEL)
+						Vector3i(cx, top, cz), Vector3i(cx + 1, size.y, cz + 1), INDEX_CHANNEL)
 			out_buffer.fill_area(FULL_WEIGHT_SLOT0, Vector3i(cx, 0, cz),
 					Vector3i(cx + 1, size.y, cz + 1), WEIGHT_CHANNEL)

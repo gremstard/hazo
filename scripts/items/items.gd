@@ -16,6 +16,27 @@ const C_FIBER := Color(0.86, 0.76, 0.36)
 const C_QUARTZ := Color(1.0, 0.70, 0.86)
 const C_PYRITE := Color(0.70, 0.46, 0.03)
 
+const C_DIRT := Color(0.42, 0.30, 0.19)
+const C_SAND := Color(0.80, 0.73, 0.52)
+const C_TERRACOTTA := Color(0.72, 0.40, 0.26)
+const C_FLINT := Color(0.20, 0.20, 0.23)
+const C_CLAY := Color(0.66, 0.46, 0.34)
+const C_ADOBE := Color(0.70, 0.55, 0.38)
+const C_WATER := Color(0.30, 0.55, 0.85)
+const C_SEAWATER := Color(0.22, 0.55, 0.55)
+
+const _PLACE := {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}
+const _BOWL_PARTS := [{"shape": "cyl", "r": 0.09, "h": 0.05, "color": C_CLAY},
+	{"shape": "cyl", "r": 0.075, "h": 0.01, "at": Vector3(0, 0.022, 0), "color": C_CLAY * 0.8}]
+const _CUP_PARTS := [{"shape": "cyl", "r": 0.045, "h": 0.1, "color": C_CLAY},
+	{"shape": "cyl", "r": 0.036, "h": 0.01, "at": Vector3(0, 0.046, 0), "color": C_CLAY * 0.75}]
+const PITCHER_UNITS := 3
+
+const RENAMED := {
+	&"wood_foundation": &"fiber_foundation", &"wood_wall": &"fiber_wall",
+	&"wood_ceiling": &"fiber_ceiling",
+}
+
 const _ROCK_HIT := {"act": "hit", "cd": 0.9, "reach": 2.3,
 		"gather": {"wood": 2, "stone": 2, "bush": 1}, "dmg": 8.0, "build": 3.0}
 static func _head_tool(wood: int, stone: int, dmg: float, cd: float) -> Dictionary:
@@ -27,6 +48,10 @@ static func _head_tool(wood: int, stone: int, dmg: float, cd: float) -> Dictiona
 				"gather": {"wood": maxi(1, wood / 3), "stone": maxi(1, stone / 3), "bush": 2},
 				"dmg": dmg, "build": dmg * 0.3},
 	}
+
+static func _with_dig(use: Dictionary, dig: String) -> Dictionary:
+	use["primary"]["dig"] = dig
+	return use
 
 static var DEFS := {
 	&"rock": {"name": "Rock", "kind": Kind.TOOL, "stack": 1,
@@ -57,7 +82,7 @@ static var DEFS := {
 				{"shape": "ball", "r": 0.024, "at": Vector3(0.04, 0, 0.01), "color": Color(0.45, 0.08, 0.30)},
 				{"shape": "ball", "r": 0.023, "at": Vector3(0.02, 0.035, -0.01), "color": Color(0.62, 0.14, 0.26)},
 				{"shape": "ball", "r": 0.022, "at": Vector3(-0.03, 0.01, 0.03), "color": Color(0.50, 0.09, 0.33)}],
-			"use": {"primary": {"act": "eat", "cd": 0.8, "food": 5.0, "water": 2.0}}},
+			"use": {"primary": {"act": "eat", "cd": 0.8, "food": 6.0, "water": 2.0, "hp": 3.0}}},
 	&"bramble": {"name": "Bramble", "kind": Kind.RESOURCE, "stack": 64,
 			"model": LOAF + "Hilly_Prop_Branch_2.obj", "size": 0.45, "tint": Color(0.75, 0.95, 0.55)},
 	&"quartz_shard": {"name": "Quartz Shard", "kind": Kind.RESOURCE, "stack": 64, "size": 0.16,
@@ -97,6 +122,40 @@ static var DEFS := {
 	&"flattened_cobble": {"name": "Flattened Cobble", "kind": Kind.RESOURCE, "stack": 32, "size": 0.17,
 			"parts": [{"shape": "box", "size": Vector3(0.17, 0.035, 0.12), "color": C_STONE_DARK}]},
 
+	&"dirt": {"name": "Dirt", "kind": Kind.RESOURCE, "stack": 100, "size": 0.2,
+			"parts": [{"shape": "ball", "r": 0.09, "color": C_DIRT},
+				{"shape": "ball", "r": 0.06, "at": Vector3(0.07, -0.02, 0.02), "color": C_DIRT * 0.9}]},
+	&"sand": {"name": "Sand", "kind": Kind.RESOURCE, "stack": 100, "size": 0.2,
+			"parts": [{"shape": "ball", "r": 0.09, "color": C_SAND},
+				{"shape": "ball", "r": 0.06, "at": Vector3(-0.06, -0.02, 0.03), "color": C_SAND * 0.94}]},
+	&"terracotta": {"name": "Terracotta", "kind": Kind.RESOURCE, "stack": 100, "size": 0.18,
+			"parts": [{"shape": "box", "size": Vector3(0.16, 0.08, 0.12), "rot": Vector3(0, 20, 0), "color": C_TERRACOTTA}]},
+	&"flint": {"name": "Flint", "kind": Kind.RESOURCE, "stack": 64, "size": 0.12,
+			"parts": [{"shape": "blade", "r": 0.04, "h": 0.11, "rot": Vector3(0, 0, 70), "color": C_FLINT}]},
+	&"clay": {"name": "Clay", "kind": Kind.RESOURCE, "stack": 64, "size": 0.16,
+			"parts": [{"shape": "ball", "r": 0.075, "color": C_CLAY},
+				{"shape": "box", "size": Vector3(0.12, 0.05, 0.1), "at": Vector3(0, -0.04, 0), "color": C_CLAY * 0.95}]},
+	&"water": {"name": "Water", "kind": Kind.RESOURCE, "stack": 1, "size": 0.14,
+			"parts": [{"shape": "ball", "r": 0.06, "color": C_WATER, "emit": 0.2}]},
+	&"fresh_water": {"name": "Fresh Water", "kind": Kind.RESOURCE, "stack": 1, "size": 0.14,
+			"parts": [{"shape": "ball", "r": 0.06, "color": C_WATER * 1.1, "emit": 0.3}]},
+
+	&"bowl": {"name": "Bowl", "kind": Kind.RESOURCE, "stack": 8, "size": 0.2,
+			"parts": _BOWL_PARTS},
+	&"bowl_of_berries": {"name": "Bowl of Berries", "kind": Kind.USABLE, "stack": 4, "size": 0.2,
+			"parts": _BOWL_PARTS + [{"shape": "ball", "r": 0.06, "at": Vector3(0, 0.03, 0), "color": Color(0.55, 0.10, 0.28)}],
+			"use": {"primary": {"act": "eat", "cd": 1.2, "food": 45.0, "water": 12.0, "hp": 20.0,
+					"returns": &"bowl"}}},
+	&"cup": {"name": "Cup", "kind": Kind.RESOURCE, "stack": 8, "size": 0.12,
+			"parts": _CUP_PARTS},
+	&"cup_of_water": {"name": "Cup of Water", "kind": Kind.USABLE, "stack": 4, "size": 0.12,
+			"parts": _CUP_PARTS + [{"shape": "cyl", "r": 0.036, "h": 0.01, "at": Vector3(0, 0.035, 0), "color": C_WATER}],
+			"use": {"primary": {"act": "drink", "cd": 1.0, "water": 20.0, "returns": &"cup"}}},
+	&"berry_juice": {"name": "Berry Juice", "kind": Kind.USABLE, "stack": 4, "size": 0.12,
+			"parts": _CUP_PARTS + [{"shape": "cyl", "r": 0.036, "h": 0.01, "at": Vector3(0, 0.035, 0), "color": Color(0.5, 0.08, 0.25)}],
+			"use": {"primary": {"act": "drink", "cd": 1.0, "water": 28.0, "food": 8.0, "hp": 5.0,
+					"returns": &"cup"}}},
+
 	&"hammer": {"name": "Hammer", "kind": Kind.TOOL, "stack": 1, "size": 0.62, "grip": 0.25,
 			"parts": [{"shape": "cyl", "r": 0.022, "h": 0.55, "color": C_WOOD_LIGHT},
 				{"shape": "cyl", "r": 0.06, "h": 0.2, "at": Vector3(0, 0.29, 0), "rot": Vector3(0, 0, 90), "color": C_WOOD_DARK}],
@@ -115,7 +174,7 @@ static var DEFS := {
 			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
 				{"shape": "blade", "r": 0.05, "h": 0.2, "at": Vector3(0.1, 0.4, 0), "rot": Vector3(0, 0, -90), "color": C_STONE},
 				{"shape": "ring", "r": 0.03, "t": 0.012, "at": Vector3(0, 0.36, 0), "color": C_STRING}],
-			"use": _head_tool(2, 8, 20.0, 1.0)},
+			"use": _with_dig(_head_tool(2, 8, 20.0, 1.0), "pick")},
 	&"doublehammer": {"name": "Doublehammer", "kind": Kind.TOOL, "stack": 1, "size": 0.85, "grip": 0.32,
 			"parts": [{"shape": "cyl", "r": 0.024, "h": 0.8, "color": C_WOOD_LIGHT},
 				{"shape": "box", "size": Vector3(0.3, 0.1, 0.12), "at": Vector3(0, 0.4, 0), "color": C_STONE_DARK},
@@ -137,8 +196,19 @@ static var DEFS := {
 			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.4, "color": C_WOOD},
 				{"shape": "blade", "r": 0.028, "h": 0.1, "at": Vector3(0.05, 0.2, 0), "rot": Vector3(0, 0, -90), "color": C_STONE},
 				{"shape": "ring", "r": 0.02, "t": 0.008, "at": Vector3(0, 0.18, 0), "color": C_STRING}],
-			"use": {"primary": {"act": "hit", "cd": 0.45, "reach": 2.2,
+			"use": {"primary": {"act": "hit", "cd": 0.45, "reach": 2.2, "dig": "mini_pick",
 					"gather": {"wood": 1, "stone": 3, "bush": 1}, "dmg": 9.0, "build": 3.0}}},
+
+	&"crude_hoe": {"name": "Crude Hoe", "kind": Kind.TOOL, "stack": 1, "size": 0.9, "grip": 0.34,
+			"parts": [{"shape": "cyl", "r": 0.022, "h": 0.85, "color": C_WOOD_LIGHT},
+				{"shape": "box", "size": Vector3(0.2, 0.025, 0.11), "at": Vector3(0.09, 0.42, 0), "rot": Vector3(0, 0, -12), "color": C_STONE},
+				{"shape": "ring", "r": 0.03, "t": 0.012, "at": Vector3(0, 0.38, 0), "color": C_STRING}],
+			"use": {"primary": {"act": "hit", "cd": 0.85, "reach": 2.5, "dig": "hoe",
+					"gather": {"bush": 1}, "dmg": 7.0, "build": 2.0}}},
+	&"flint_and_pyrite": {"name": "Flint and Pyrite", "kind": Kind.TOOL, "stack": 1, "size": 0.14,
+			"parts": [{"shape": "blade", "r": 0.035, "h": 0.1, "at": Vector3(-0.04, 0, 0), "rot": Vector3(0, 0, 70), "color": C_FLINT},
+				{"shape": "box", "size": Vector3(0.06, 0.06, 0.06), "at": Vector3(0.04, 0, 0), "rot": Vector3(10, 20, 0), "color": C_PYRITE, "emit": 0.15}],
+			"use": {"primary": {"act": "spark", "cd": 0.6, "chance": 0.35}}},
 
 	&"knife": {"name": "Knife", "kind": Kind.WEAPON, "stack": 1, "size": 0.3, "grip": 0.05,
 			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.14, "color": C_WOOD},
@@ -163,22 +233,82 @@ static var DEFS := {
 			"station": {"speed": 1.5},
 			"parts": [{"shape": "box", "size": Vector3(1.0, 0.12, 0.6), "at": Vector3(0, 0.36, 0), "color": C_WOOD},
 				{"shape": "box", "size": Vector3(0.9, 0.72, 0.5), "color": C_STONE_DARK}],
-			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
-	&"wood_foundation": {"name": "Wood Foundation", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"use": _PLACE},
+	&"fiber_foundation": {"name": "Fiber Foundation", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 1, 1), "color": C_FIBER * 0.78}],
+			"use": _PLACE},
+	&"fiber_wall": {"name": "Fiber Wall", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 1, 0.12), "color": C_FIBER * 0.9}],
+			"use": _PLACE},
+	&"fiber_ceiling": {"name": "Fiber Ceiling / Floor", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 0.1, 1), "color": C_FIBER * 0.84}],
+			"use": _PLACE},
+	&"fiber_door": {"name": "Fiber Door", "kind": Kind.PLACEABLE, "stack": 4, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(1, 2, 0.08), "color": C_FIBER * 0.66}],
+			"use": _PLACE},
+	&"wooden_foundation": {"name": "Wooden Foundation", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
 			"parts": [{"shape": "box", "size": Vector3(1, 1, 1), "color": C_WOOD}],
-			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
-	&"wood_wall": {"name": "Wood Wall", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"use": _PLACE},
+	&"wooden_wall": {"name": "Wooden Wall", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
 			"parts": [{"shape": "box", "size": Vector3(1, 1, 0.12), "color": C_WOOD_LIGHT}],
-			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
-	&"wood_ceiling": {"name": "Wood Ceiling / Floor", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
+			"use": _PLACE},
+	&"wooden_ceiling": {"name": "Wooden Ceiling / Floor", "kind": Kind.PLACEABLE, "stack": 8, "size": 0.45,
 			"parts": [{"shape": "box", "size": Vector3(1, 0.1, 1), "color": C_WOOD_LIGHT * 0.92}],
-			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
+			"use": _PLACE},
 	&"wooden_door": {"name": "Wooden Door", "kind": Kind.PLACEABLE, "stack": 4, "size": 0.45,
 			"parts": [{"shape": "box", "size": Vector3(1, 2, 0.08), "color": C_WOOD_DARK}],
-			"use": {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}},
+			"use": _PLACE},
+	&"adobe": {"name": "Adobe Block", "kind": Kind.PLACEABLE, "stack": 16, "size": 0.4,
+			"parts": [{"shape": "box", "size": Vector3(1, 1, 1), "color": C_ADOBE}],
+			"use": _PLACE},
+	&"fiber_sleeping_bag": {"name": "Fiber Sleeping Bag", "kind": Kind.PLACEABLE, "stack": 1, "size": 0.6,
+			"parts": [{"shape": "box", "size": Vector3(0.8, 0.12, 1.9), "color": C_FIBER * 0.7},
+				{"shape": "box", "size": Vector3(0.7, 0.16, 0.4), "at": Vector3(0, 0.03, -0.7), "color": C_STRING}],
+			"use": _PLACE},
 }
 
-const DESC := {
+static func _static_init() -> void:
+	var fill := {"act": "fill", "cd": 0.9}
+	DEFS[&"pitcher"] = {"name": "Pitcher", "kind": Kind.USABLE, "stack": 1, "size": 0.3,
+			"parts": _pitcher_parts(0, C_WATER), "use": {"secondary": fill}}
+	for sea in [false, true]:
+		for n in range(1, PITCHER_UNITS + 1):
+			var id := pitcher_id(n, sea)
+			var drink := {"act": "drink", "cd": 1.0, "water": 4.0 if sea else 20.0,
+					"returns": pitcher_id(n - 1, sea), "sea": sea}
+			DEFS[id] = {"name": "%s Pitcher %d/%d" % ["Seawater" if sea else "Water", n, PITCHER_UNITS],
+					"kind": Kind.USABLE, "stack": 1, "size": 0.3,
+					"parts": _pitcher_parts(n, C_SEAWATER if sea else C_WATER),
+					"use": {"primary": drink, "secondary": fill}}
+			DESC[id] = ("Sea water. Drinking it makes you sick and thirstier. Still fine for clay."
+					if sea else "Fresh water, %d drinks left. Left click drinks." % n)
+
+static func pitcher_id(n: int, sea: bool) -> StringName:
+	if n <= 0:
+		return &"pitcher"
+	return StringName("pitcher_%s%d" % ["sea_" if sea else "", n])
+
+static func pitcher_fill(id: StringName) -> Array:
+	var s := str(id)
+	if s == "pitcher":
+		return [0, false]
+	if s.begins_with("pitcher_sea_"):
+		return [int(s.trim_prefix("pitcher_sea_")), true]
+	if s.begins_with("pitcher_"):
+		return [int(s.trim_prefix("pitcher_")), false]
+	return [-1, false]
+
+static func _pitcher_parts(n: int, water: Color) -> Array:
+	var parts := [{"shape": "cyl", "r": 0.1, "h": 0.26, "color": C_FIBER * 0.8},
+		{"shape": "ring", "r": 0.1, "t": 0.014, "at": Vector3(0, 0.08, 0), "color": C_STRING},
+		{"shape": "ring", "r": 0.1, "t": 0.014, "at": Vector3(0, -0.06, 0), "color": C_STRING},
+		{"shape": "ring", "r": 0.045, "t": 0.012, "at": Vector3(0.11, 0.02, 0), "rot": Vector3(90, 0, 0), "color": C_STRING}]
+	if n > 0:
+		parts.append({"shape": "cyl", "r": 0.09, "h": 0.012,
+				"at": Vector3(0, -0.12 + 0.24 * float(n) / PITCHER_UNITS, 0), "color": water})
+	return parts
+
+static var DESC := {
 	&"rock": "A hand-filling rock. Your first tool: knocks wood off trunks and stone off rocks.",
 	&"pebble": "A small stone from near the water.",
 	&"twig": "A thin twig. Four make a stick.",
@@ -213,10 +343,31 @@ const DESC := {
 	&"crude_pike": "A long jab that keeps them at a distance.",
 	&"crude_dart": "Thrown. Pick it up again where it lands.",
 	&"crude_workstation": "A rough bench. Crafts more, and crafts faster.",
-	&"wood_foundation": "The base of a building: 1 x 1 x 1 m.",
-	&"wood_wall": "A wall on the edge of a foundation.",
-	&"wood_ceiling": "A ceiling, or a floor for the storey above. The weakest piece.",
-	&"wooden_door": "Two blocks tall, on a hinge.",
+	&"fiber_foundation": "Poles and woven mats: the base of a building, 1 x 1 x 1 m.",
+	&"fiber_wall": "A woven wall on the edge of a foundation.",
+	&"fiber_ceiling": "A woven ceiling, or a floor for the storey above. The weakest piece.",
+	&"fiber_door": "A woven door, two blocks tall, on a hinge.",
+	&"wooden_foundation": "A solid wooden base, 1 x 1 x 1 m. Twice as tough as fiber.",
+	&"wooden_wall": "A wooden wall on the edge of a foundation.",
+	&"wooden_ceiling": "A wooden ceiling, or a floor for the storey above.",
+	&"wooden_door": "A wooden door, two blocks tall, on a hinge.",
+	&"adobe": "A block of sun-dried mud. Stacks on the ground and on itself.",
+	&"fiber_sleeping_bag": "Lay it down: when you die you can wake up here.",
+	&"dirt": "Earth, dug up.",
+	&"sand": "Dug-up sand.",
+	&"terracotta": "Hard red earth from deep under the desert.",
+	&"flint": "A sharp, dark stone found in gravel. Sparks against pyrite.",
+	&"clay": "Wet dirt, worked smooth. Shapes into bowls and cups.",
+	&"water": "Any filled pitcher or cup of water.",
+	&"fresh_water": "Fresh water: a pitcher filled from a river or lake, or a cup of water.",
+	&"bowl": "A clay bowl.",
+	&"bowl_of_berries": "A proper meal. Fills you up and heals a little.",
+	&"cup": "A clay cup.",
+	&"cup_of_water": "One drink of water.",
+	&"berry_juice": "Sweet, and it quenches thirst.",
+	&"pitcher": "Hold right click at the water's edge to fill it. Not from the sea.",
+	&"crude_hoe": "Digs: sand fastest, then dirt and grass. Not stone.",
+	&"flint_and_pyrite": "Strike it for sparks. Not every strike catches.",
 }
 
 static func description(id: StringName) -> String:

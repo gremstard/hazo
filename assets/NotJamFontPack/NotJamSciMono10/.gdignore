@@ -1,0 +1,2 @@
+# NotJamSciMono10.10.fontdata is another tool's file; Godot reads .fontdata as
+# its own FontFile and errors on import. HAZO does not use Sci Mono.
