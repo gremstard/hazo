@@ -65,7 +65,8 @@ static func player_name(peer: int) -> String:
 static func player_record(p: HazoPlayer) -> Dictionary:
 	return {"pos": p.global_position, "yaw": p._yaw, "inv": p.inventory.to_wire(),
 			"slot": p.held_slot, "health": p.net_health, "food": p.net_food,
-			"water": p.net_water, "stamina": p.net_stamina, "status": p.net_status}
+			"water": p.net_water, "stamina": p.net_stamina, "status": p.net_status,
+			"death_cause": p.net_death_cause, "death_spot": p.net_death_spot}
 
 static func restore_player(p: HazoPlayer, r: Dictionary) -> void:
 	var inv: Array = r.get("inv", [])
@@ -88,5 +89,9 @@ static func restore_player(p: HazoPlayer, r: Dictionary) -> void:
 	p.net_water = float(r.get("water", p.net_water))
 	p.net_stamina = float(r.get("stamina", p.net_stamina))
 	p.net_status = int(r.get("status", 0))
+	p.net_death_cause = str(r.get("death_cause", p.net_death_cause))
+	var spot = r.get("death_spot")
+	if spot is Vector3:
+		p.net_death_spot = spot
 	if p.owner_peer != p.multiplayer.get_unique_id():
 		Net.send_inventory(p.owner_peer, p.inventory.to_wire())

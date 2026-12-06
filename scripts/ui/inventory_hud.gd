@@ -43,6 +43,8 @@ var _sack_at: Array = []
 var _sack_from_hand := false
 var _hover: HazoSlot
 var _open_c := -1
+var _menu: PopupMenu
+var _menu_acts: Array[Callable] = []
 var body_id := -1
 var _take_all: Button
 
@@ -649,6 +651,8 @@ func _set_open(v: bool) -> void:
 	if open == v:
 		return
 	open = v
+	if not v and _menu != null:
+		_menu.hide()
 	if not v:
 		_craft.station_id = -1
 		_hover = null
@@ -695,6 +699,91 @@ func quick_move(c: int, i: int) -> void:
 		if j >= 0:
 			Net.inventory_move(c, i, to_c, j, 0)
 			return
+
+func slot_menu(c: int, i: int) -> void:
+	var inv := inventory()
+	if inv == null or i >= inv.slots(c).size() or inv.slots(c)[i].is_empty():
+		return
+	var s: Dictionary = inv.slots(c)[i]
+	var id: StringName = s["id"]
+	var n := int(s["n"])
+	if _menu == null:
+		_menu = PopupMenu.new()
+		_menu.id_pressed.connect(func(k: int): if k < _menu_acts.size(): _menu_acts[k].call())
+		add_child(_menu)
+	_menu.clear()
+	_menu_acts.clear()
+	_menu.add_separator(HazoItems.display_name(id) + ("  ×%s" % HazoItems.count_text(n) if n > 1 else ""))
+	var add := func(label: String, act: Callable):
+		_menu.add_item(label, _menu_acts.size())
+		_menu_acts.append(act)
+	var use := use_label(c, s)
+	if use != "":
+		add.call(use, use_slot.bind(c, i))
+	if HazoItems.holds(id) > 0:
+		add.call("Close" if is_open_sack(c, i) else "Open", toggle_sack.bind(c, i))
+	if n > 1 and inv.slots(c).has({}):
+		add.call("Split", func():
+			var to := inventory().slots(c).find({})
+			if to >= 0:
+				Net.inventory_move(c, i, c, to, n / 2))
+	var move := move_label(c)
+	if move != "":
+		add.call(move, quick_move.bind(c, i))
+	if n > 1:
+		add.call("Drop one", Net.inventory_drop.bind(c, i, 1))
+	add.call("Drop all" if n > 1 else "Drop", Net.inventory_drop.bind(c, i, 0))
+	_menu.reset_size()
+	_menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+func use_label(c: int, s: Dictionary) -> String:
+	var id: StringName = s["id"]
+	var act := str(HazoItems.action(id, true).get("act", ""))
+	if act in ["eat", "drink"] and c in [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG]:
+		return act.capitalize()
+	if HazoItems.wear(id) != "" and c != HazoInventory.Place.GEAR:
+		return "Wear"
+	if act != "" and c != HazoInventory.Place.GEAR:
+		return "Use"
+	return ""
+
+func move_label(c: int) -> String:
+	if c == HazoInventory.EXTERNAL:
+		return "Take"
+	if body_id >= 0 and c <= HazoInventory.Place.GEAR:
+		return "Move to body"
+	if c == HazoInventory.Place.GEAR:
+		return "Take off"
+	return "Move to bag" if c != HazoInventory.Place.BAG else "Move to hotbar"
+
+func use_slot(c: int, i: int) -> void:
+	var inv := inventory()
+	if inv == null or i >= inv.slots(c).size() or inv.slots(c)[i].is_empty():
+		return
+	var s: Dictionary = inv.slots(c)[i]
+	var act := str(HazoItems.action(s["id"], true).get("act", ""))
+	if act in ["eat", "drink"] and c in [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG]:
+		Net.use_slot(c, i)
+		return
+	if HazoItems.wear(s["id"]) != "" and c != HazoInventory.Place.GEAR:
+		var gear := inv.slots(HazoInventory.Place.GEAR)
+		var to := -1
+		for j in gear.size():
+			if inv.accepts(HazoInventory.Place.GEAR, j, s):
+				to = j
+				if gear[j].is_empty():
+					break
+		if to >= 0:
+			Net.inventory_move(c, i, HazoInventory.Place.GEAR, to, 0)
+		return
+	if inv.hotbar.is_empty():
+		return
+	if c == HazoInventory.Place.HOTBAR:
+		selected = i
+	else:
+		Net.inventory_move(c, i, HazoInventory.Place.HOTBAR, selected, 0)
+	Net.select_slot(selected)
+	_set_open(false)
 
 static func _stack_with_room(to: Array, s: Dictionary) -> int:
 	if s.has("c"):

@@ -438,6 +438,18 @@ func request_inventory_drop(c: int, i: int, count: int) -> void:
 	if multiplayer.is_server() and items != null:
 		items.server_drop(multiplayer.get_remote_sender_id(), c, i, count)
 
+func use_slot(c: int, i: int) -> void:
+	if multiplayer.is_server():
+		if use != null:
+			use.server_use_slot(multiplayer.get_unique_id(), c, i)
+	else:
+		request_use_slot.rpc_id(1, c, i)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_use_slot(c: int, i: int) -> void:
+	if multiplayer.is_server() and use != null:
+		use.server_use_slot(multiplayer.get_remote_sender_id(), c, i)
+
 func send_inventory(peer: int, wire: Array) -> void:
 	receive_inventory.rpc_id(peer, wire)
 

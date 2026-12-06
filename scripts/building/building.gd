@@ -8,6 +8,7 @@ const WALL_T := 0.12
 const DOOR_T := 0.08
 const SLAB_T := 0.10
 const DOOR_REACH := 2.8
+const OPEN_DOOR_INSET := (WALL_T + DOOR_T) * 0.5 + 0.01 - 0.02
 
 const PIECES := {
 	&"fiber_foundation": {"shape": "foundation", "hp": 500.0},
@@ -354,6 +355,7 @@ func _show(p: Dictionary) -> void:
 		var swing := 0.0
 		if bool(p["open"]):
 			swing = deg_to_rad(90.0) * (1.0 if (int(p["hinge"]) & 2) == 0 else -1.0) * -side
+			root.position -= along * side * OPEN_DOOR_INSET
 		root.basis = Basis(Vector3.UP, swing)
 		body.position = xf.origin - hinge
 	else:
@@ -406,6 +408,9 @@ func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
 				c.y = floori(g + 0.05)
 			return {"type": type, "slot": c}
 		"wall", "door":
+			var on_wall := _wall_on_wall(type, hit)
+			if not on_wall.is_empty():
+				return on_wall
 			var c := Vector3i((pt + n * 0.02).floor())
 			var f := pt - Vector3(c)
 			var edges := [[f.z, Vector3i(c.x, c.y, c.z), 0], [1.0 - f.z, Vector3i(c.x, c.y, c.z + 1), 0],
@@ -428,6 +433,30 @@ func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
 			var yaw := atan2(-flat.x, -flat.z) + PI + rotate_steps * PI * 0.5
 			return {"type": type, "pos": pt, "yaw": snappedf(yaw, PI * 0.5)}
 	return {}
+
+func _wall_on_wall(type: StringName, hit: Dictionary) -> Dictionary:
+	var hc: Object = hit["collider"]
+	if not (hc is Node and (hc as Node).has_meta(&"structure")):
+		return {}
+	var wp: Dictionary = pieces.get(int((hc as Node).get_meta(&"structure")), {})
+	if wp.is_empty() or shape_of(wp["type"]) not in ["wall", "door"]:
+		return {}
+	var axis := int(wp["axis"])
+	var s: Vector3i = wp["slot"]
+	var along := Vector3(1, 0, 0) if axis == 0 else Vector3(0, 0, 1)
+	var n: Vector3 = hit["normal"]
+	var spec := {"type": type, "axis": axis, "hinge": rotate_steps & 3}
+	if absf(n.dot(along)) > 0.7:
+		var step := 1 if n.dot(along) > 0.0 else -1
+		spec["slot"] = s + (Vector3i(step, 0, 0) if axis == 0 else Vector3i(0, 0, step))
+		return spec
+	var up := s
+	for i in 6:
+		if not _has("w", up, axis):
+			break
+		up += Vector3i.UP
+	spec["slot"] = up
+	return spec
 
 func show_ghost(spec: Dictionary) -> void:
 	ghost_spec = spec

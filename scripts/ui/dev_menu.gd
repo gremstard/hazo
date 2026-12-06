@@ -11,6 +11,8 @@ var _box: VBoxContainer
 var _open := false
 var _dirty := false
 var _edited: HazoBiomes
+var _refill: Callable
+var _give_list: ItemList
 
 func _ready() -> void:
 	if not HazoDev.is_dev():
@@ -36,16 +38,16 @@ func _ready() -> void:
 	left.add_child(stats_panel)
 	root.add_child(left)
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(spacer)
-
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", UiKit.panel_style())
 	_panel.custom_minimum_size = Vector2(430, 0)
 	_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_panel)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(spacer)
 
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 10)
@@ -61,10 +63,27 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _set_open(open: bool) -> void:
+	var was := _open
 	_open = open
 	_panel.visible = open
 	if open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var hud := HazoInventoryHud.current
+		if hud != null and not hud.icons.ready_icon.is_connected(_on_icon):
+			hud.icons.ready_icon.connect(_on_icon)
+		if _refill.is_valid():
+			_refill.call()
+	elif was:
+		var hud := HazoInventoryHud.current
+		if hud == null or not hud.open:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_icon(id: StringName) -> void:
+	if _give_list == null or HazoInventoryHud.current == null:
+		return
+	for i in _give_list.item_count:
+		if StringName(_give_list.get_item_metadata(i)) == id:
+			_give_list.set_item_icon(i, HazoInventoryHud.current.icons.icon(id))
 
 func _build() -> void:
 	for c in _box.get_children():
@@ -118,7 +137,9 @@ func _powers_tab() -> Control:
 	search.placeholder_text = "search items"
 	box.add_child(search)
 	var list := ItemList.new()
-	list.custom_minimum_size = Vector2(0, 260)
+	_give_list = list
+	list.fixed_icon_size = Vector2i(36, 36)
+	list.custom_minimum_size = Vector2(0, 520)
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(list)
 	var count := SpinBox.new()
@@ -148,6 +169,7 @@ func _powers_tab() -> Control:
 			list.set_item_metadata(i, str(id))
 	fill.call("")
 	search.text_changed.connect(fill)
+	_refill = func(): fill.call(search.text)
 	list.item_activated.connect(func(_i): give.call())
 	var give_row := HBoxContainer.new()
 	give_row.add_child(count)

@@ -158,13 +158,39 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	if _pools.size() > 4000:
 		_forget_old()
 
-func _consume(p: HazoPlayer, id: StringName, act: Dictionary) -> void:
+func server_use_slot(peer: int, c: int, i: int) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null or p.is_dead() \
+			or c not in [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG]:
+		return
+	var a := p.inventory.slots(c)
+	if i < 0 or i >= a.size() or a[i].is_empty():
+		return
+	var id: StringName = a[i]["id"]
+	var act := HazoItems.action(id, true)
+	if str(act.get("act", "")) not in ["eat", "drink"]:
+		return
+	var now := _now()
+	if now < float(_ready_at.get(peer, 0.0)):
+		return
+	_ready_at[peer] = now + float(act.get("cd", 0.5)) * COOLDOWN_SLACK
+	_consume(p, id, act, c, i)
+
+func _consume(p: HazoPlayer, id: StringName, act: Dictionary, c := -1, i := -1) -> void:
 	var ret := StringName(str(act.get("returns", "")))
 	if int(HazoItems.pitcher_fill(id)[0]) > 0:
-		if not _set_held(p, id, ret):
+		if c >= 0:
+			var slot: Dictionary = p.inventory.slots(c)[i]
+			if slot.is_empty() or slot["id"] != id:
+				return
+			slot["id"] = ret
+			p.inventory.changed.emit()
+		elif not _set_held(p, id, ret):
 			return
 	else:
-		if HazoCrafting.remove(p.inventory, id, 1) <= 0:
+		var took := int(p.inventory.take(c, i, 1).get("n", 0)) if c >= 0 \
+				else HazoCrafting.remove(p.inventory, id, 1)
+		if took <= 0:
 			return
 		if ret != &"":
 			var left := p.inventory.add(ret, 1)

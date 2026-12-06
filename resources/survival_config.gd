@@ -4,10 +4,11 @@ extends Resource
 @export_group("Health")
 @export var max_health: float = 100.0
 @export var regen_per_second: float = 0.08
-@export var regen_min: float = 85.0
+@export var regen_water_low: float = 40.0
+@export var regen_water_full: float = 90.0
 @export var heal_delay: float = 45.0
-@export var starving_damage: float = 0.10
-@export var thirst_damage: float = 0.20
+@export var starving_damage: float = 0.04
+@export var thirst_damage: float = 0.40
 
 @export_group("Food and water")
 @export var food_per_second: float = 100.0 / 5400.0
@@ -29,8 +30,8 @@ extends Resource
 @export var cost_mantle: float = 5.0
 @export var regen_stamina: float = 14.0
 @export var regen_delay: float = 0.9
-@export var tired_regen_factor: float = 0.5
-@export var tired_below: float = 20.0
+@export var tired_regen_factor: float = 0.2
+@export var stamina_food_full: float = 70.0
 @export var exhausted_until: float = 20.0
 
 @export_group("Impact damage")

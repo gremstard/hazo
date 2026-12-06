@@ -34,6 +34,7 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_stamina: float = 100.0
 @export var net_status: int = 0
 @export var net_death_cause: String = ""
+@export var net_death_spot: Vector3 = Vector3.ZERO
 @export var net_held: String = ""
 @export var net_air: float = 100.0
 
@@ -864,8 +865,9 @@ func probe_ledge(dir: Vector3) -> Dictionary:
 			probe_xz + Vector3.UP * (config.mantle_max_height + 0.35),
 			probe_xz + Vector3.UP * (config.mantle_min_height * 0.5))
 	top_q.exclude = [get_rid()]
+	top_q.hit_from_inside = true
 	var top := space.intersect_ray(top_q)
-	if top.is_empty():
+	if top.is_empty() or (top["normal"] as Vector3) == Vector3.ZERO:
 		return {"found": false}
 	if (top["normal"] as Vector3).angle_to(Vector3.UP) > floor_max_angle:
 		return {"found": false}
@@ -879,10 +881,26 @@ func probe_ledge(dir: Vector3) -> Dictionary:
 			top_pos + Vector3.UP * 0.05,
 			top_pos + Vector3.UP * (0.05 + config.mantle_clearance))
 	clear_q.exclude = [get_rid()]
+	clear_q.hit_from_inside = true
 	if not space.intersect_ray(clear_q).is_empty():
 		return {"found": false}
 
+	var to := top_pos + dir * (r + 0.05)
+	if not body_fits(to + Vector3.UP * 0.04):
+		return {"found": false}
+
 	return {"found": true, "top": top_pos, "height": height}
+
+func body_fits(feet: Vector3) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = _radius()
+	shape.height = maxf(config.stand_height, shape.radius * 2.0 + 0.01)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis(), feet + Vector3.UP * shape.height * 0.5)
+	q.exclude = [get_rid()]
+	q.collision_mask = collision_mask
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 func _process_mantling(delta: float) -> void:
 	_mantle_t += delta / maxf(_mantle_duration, 0.01)
@@ -1007,6 +1025,7 @@ func die(cause: String) -> void:
 	if not is_server() or is_dead():
 		return
 	net_death_cause = cause
+	net_death_spot = global_position
 	net_health = 0.0
 	net_status = 0
 	velocity = Vector3.ZERO

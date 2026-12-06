@@ -54,9 +54,7 @@ func _tick_stamina(delta: float) -> void:
 	else:
 		_since_spend += delta
 		if _since_spend >= cfg.regen_delay and p.net_stamina < cfg.max_stamina:
-			var rate := cfg.regen_stamina
-			if minf(p.net_food, p.net_water) < cfg.tired_below:
-				rate *= cfg.tired_regen_factor
+			var rate := cfg.regen_stamina * stamina_regen_factor(p.net_food, cfg)
 			p.net_stamina = minf(cfg.max_stamina, p.net_stamina + rate * delta)
 	if p.net_status & EXHAUSTED and p.net_stamina >= cfg.exhausted_until:
 		p.net_status &= ~EXHAUSTED
@@ -97,9 +95,15 @@ func _tick_needs(delta: float) -> void:
 		cause = "bled out"
 	if hurt > 0.0:
 		damage(hurt * delta, cause)
-	elif since_hurt >= cfg.heal_delay and p.net_food >= cfg.regen_min \
-			and p.net_water >= cfg.regen_min:
-		p.net_health = minf(cfg.max_health, p.net_health + cfg.regen_per_second * delta)
+	elif since_hurt >= cfg.heal_delay:
+		p.net_health = minf(cfg.max_health,
+				p.net_health + cfg.regen_per_second * heal_factor(p.net_water, cfg) * delta)
+
+static func heal_factor(water: float, c: SurvivalConfig) -> float:
+	return clampf(inverse_lerp(c.regen_water_low, c.regen_water_full, water), 0.0, 1.0)
+
+static func stamina_regen_factor(food: float, c: SurvivalConfig) -> float:
+	return lerpf(c.tired_regen_factor, 1.0, clampf(food / maxf(c.stamina_food_full, 0.001), 0.0, 1.0))
 
 func _tick_air(delta: float) -> void:
 	if p.eyes_under_water():

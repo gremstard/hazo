@@ -98,13 +98,8 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.shift_pressed:
 			hud.show_info(container, index)
 		return
-	if mb.button_index == MOUSE_BUTTON_RIGHT and HazoItems.holds(s["id"]) > 0:
-		hud.toggle_sack(container, index)
-		accept_event()
-	elif mb.button_index == MOUSE_BUTTON_RIGHT and int(s["n"]) > 1:
-		var to := hud.inventory().slots(container).find({})
-		if to >= 0:
-			Net.inventory_move(container, index, container, to, int(s["n"]) / 2)
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		hud.slot_menu(container, index)
 		accept_event()
 	elif mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed:
 		hud.quick_move(container, index)

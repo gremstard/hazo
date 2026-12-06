@@ -140,16 +140,34 @@ func _draw_marker() -> void:
 	var origin: Vector2 = (frame_size - drawn) * 0.5
 
 	var ext: Vector2 = _playable(biomes)
-	var pos: Vector3 = p.global_position
-	var u: float = clampf(pos.x / (ext.x * 2.0) + 0.5, 0.0, 1.0)
-	var v: float = clampf(pos.z / (ext.y * 2.0) + 0.5, 0.0, 1.0)
-	var at: Vector2 = origin + Vector2(u, v) * drawn
+	var to_map := func(pos: Vector3) -> Vector2:
+		var u: float = clampf(pos.x / (ext.x * 2.0) + 0.5, 0.0, 1.0)
+		var v: float = clampf(pos.z / (ext.y * 2.0) + 0.5, 0.0, 1.0)
+		return origin + Vector2(u, v) * drawn
 
+	var hp := p as HazoPlayer
+	if hp != null and not hp.net_death_cause.is_empty():
+		_draw_skull(to_map.call(hp.net_death_spot))
+
+	var at: Vector2 = to_map.call(p.global_position)
 	_marker.draw_circle(at, 6.0, Color(0, 0, 0, 0.8))
 	_marker.draw_circle(at, 4.0, Color(1.0, 0.95, 0.4))
 	var fwd := -p.global_basis.z
 	var facing := Vector2(fwd.x, fwd.z).normalized() * 12.0
 	_marker.draw_line(at, at + facing, Color(1.0, 0.95, 0.4), 2.0)
+
+func _draw_skull(at: Vector2) -> void:
+	var red := Color(0.78, 0.12, 0.10)
+	var bone := Color(0.96, 0.94, 0.90)
+	_marker.draw_circle(at, 10.0, Color(0, 0, 0, 0.8))
+	_marker.draw_circle(at, 8.5, red)
+	_marker.draw_circle(at + Vector2(0, -1.2), 5.0, bone)
+	_marker.draw_rect(Rect2(at + Vector2(-3.0, 1.5), Vector2(6.0, 3.6)), bone)
+	_marker.draw_circle(at + Vector2(-2.0, -1.0), 1.4, red)
+	_marker.draw_circle(at + Vector2(2.0, -1.0), 1.4, red)
+	_marker.draw_rect(Rect2(at + Vector2(-0.5, 1.2), Vector2(1.0, 1.2)), red)
+	_marker.draw_line(at + Vector2(-1.0, 3.6), at + Vector2(-1.0, 5.1), red, 0.8)
+	_marker.draw_line(at + Vector2(1.0, 3.6), at + Vector2(1.0, 5.1), red, 0.8)
 
 func _teleport_to(screen_pos: Vector2) -> void:
 	var biomes: Resource = _biomes()
