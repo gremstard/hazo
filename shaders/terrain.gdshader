@@ -18,6 +18,9 @@ uniform vec4 desert_tint : source_color = vec4(0.83, 0.68, 0.40, 1.0);
 uniform vec4 rock_tint : source_color = vec4(0.44, 0.43, 0.44, 1.0);
 uniform vec4 seabed_tint : source_color = vec4(0.62, 0.58, 0.45, 1.0);
 
+uniform vec4 road_tint : source_color = vec4(0.47, 0.46, 0.45, 1.0);
+uniform sampler2D road_map : filter_linear, repeat_disable, hint_default_transparent;
+
 uniform sampler2D climate_map : filter_linear, repeat_disable;
 uniform vec4 ice_tint : source_color = vec4(0.70, 0.85, 0.93, 1.0);
 uniform vec4 ice_deep_tint : source_color = vec4(0.42, 0.62, 0.76, 1.0);
@@ -117,12 +120,18 @@ void fragment() {
 	float submerged = 1.0 - smoothstep(sea_level - 0.5, sea_level + shore_height, world_pos.y);
 	col = mix(col, seabed_tint.rgb, submerged);
 
+	vec4 road_px = texture(road_map, clamp(uv, vec2(0.0), vec2(1.0)));
+
 	float slope = degrees(acos(clamp(n.y, 0.0, 1.0)));
-	col = mix(col, rock_tint.rgb, smoothstep(rock_slope_start, rock_slope_end, slope));
+	col = mix(col, rock_tint.rgb, smoothstep(rock_slope_start, rock_slope_end, slope) * (1.0 - road_px.g));
 
 	vec3 sub_col = SOIL_DIRT * (w.r + w.g) + desert_tint.rgb * 0.92 * w.b + rock_tint.rgb * w.a;
-	col = mix(col, sub_col, v_sub);
+
+	col = mix(col, sub_col, v_sub * (1.0 - smoothstep(0.02, 0.2, road_px.r)));
 	col = mix(col, mix(rock_tint.rgb * 0.8, SOIL_TERRACOTTA, w.b), v_under);
+
+	float road = smoothstep(0.433, 0.567, road_px.r);
+	col = mix(col, road_tint.rgb * (0.88 + speckle * 0.24), road);
 
 	float ice = texture(climate_map, clamp(uv, vec2(0.0), vec2(1.0))).g * (1.0 - v_under);
 	vec3 ice_col = mix(ice_deep_tint.rgb, ice_tint.rgb,

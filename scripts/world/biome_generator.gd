@@ -39,6 +39,7 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 	var column := _column_for(origin_in_voxels, size, step, pad, pad_z)
 	var heights: PackedFloat32Array = column["heights"]
 	var biome_ids: PackedByteArray = column["biomes"]
+	var paints: PackedByteArray = column["paint"]
 	var min_h: float = column["min"]
 	var max_h: float = column["max"]
 
@@ -53,11 +54,11 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 			and lod <= biomes.cave_max_lod
 	if block_top < min_h - margin and not caves:
 		out_buffer.fill_f(-1.0, CHANNEL)
-		_fill_biome_indices(out_buffer, size, biome_ids, heights, origin_in_voxels,
+		_fill_biome_indices(out_buffer, size, biome_ids, paints, heights, origin_in_voxels,
 				step, pad, false)
 		return
 
-	_fill_biome_indices(out_buffer, size, biome_ids, heights, origin_in_voxels,
+	_fill_biome_indices(out_buffer, size, biome_ids, paints, heights, origin_in_voxels,
 			step, pad, caves)
 
 	var inv_margin: float = 1.0 / margin
@@ -113,6 +114,9 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 	heights.resize(pad * pad_z)
 	var biome_ids := PackedByteArray()
 	biome_ids.resize(size.x * size.z)
+	var paints := PackedByteArray()
+	paints.resize(size.x * size.z)
+	var grow := float(step) * 0.5 if step > 1 else 0.0
 	var min_h := INF
 	var max_h := -INF
 
@@ -120,10 +124,13 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 		var wz: float = float(origin.z + (pz - 1) * step)
 		for px in pad:
 			var wx: float = float(origin.x + (px - 1) * step)
-			var hb: Vector2 = biomes.height_and_zone(wx, wz)
+			var hb: Vector4 = biomes.column(wx, wz, grow)
 			heights[pz * pad + px] = hb.x
 			var inside: bool = px > 0 and px <= size.x and pz > 0 and pz <= size.z
 			if inside:
+				var amount := clampi(int(round(hb.w * 15.0)), 0, 15)
+				if amount > 0:
+					paints[(pz - 1) * size.x + (px - 1)] = (int(hb.z) << 4) | amount
 				var zone := int(hb.y)
 				if step == 1 << VEGETATION_LOD and not biomes.flat and biomes.cave_mouth(wx, wz, hb.x,
 						biomes.cave_profile(zone)):
@@ -132,7 +139,8 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 				min_h = minf(min_h, hb.x)
 				max_h = maxf(max_h, hb.x)
 
-	var entry := {"heights": heights, "biomes": biome_ids, "min": min_h, "max": max_h}
+	var entry := {"heights": heights, "biomes": biome_ids, "paint": paints,
+			"min": min_h, "max": max_h}
 	_cache_mutex.lock()
 	if _column_cache.size() > CACHE_LIMIT:
 		_column_cache.clear()
@@ -146,8 +154,8 @@ static func clear_cache() -> void:
 	_cache_mutex.unlock()
 
 func _fill_biome_indices(out_buffer: VoxelBuffer, size: Vector3i,
-		biome_ids: PackedByteArray, heights: PackedFloat32Array, origin: Vector3i,
-		step: int, pad: int, _caves: bool) -> void:
+		biome_ids: PackedByteArray, paints: PackedByteArray, heights: PackedFloat32Array,
+		origin: Vector3i, step: int, pad: int, _caves: bool) -> void:
 	var stepf := float(step)
 	var under_index: int = HazoBiomes.Zone.UNDERGROUND + TEXTURE_INDEX_OFFSET
 	for cz in size.z:
@@ -167,8 +175,22 @@ func _fill_biome_indices(out_buffer: VoxelBuffer, size: Vector3i,
 			if top > rock:
 				out_buffer.fill_area(SUBSOIL_INDEX, Vector3i(cx, rock, cz),
 						Vector3i(cx + 1, top, cz + 1), INDEX_CHANNEL)
+			var zone_index: int = int(biome_ids[cz * size.x + cx]) + TEXTURE_INDEX_OFFSET
+			var paint: int = paints[cz * size.x + cx]
+			if paint == 0:
+				if top < size.y:
+					out_buffer.fill_area(zone_index, Vector3i(cx, top, cz),
+							Vector3i(cx + 1, size.y, cz + 1), INDEX_CHANNEL)
+				out_buffer.fill_area(FULL_WEIGHT_SLOT0, Vector3i(cx, 0, cz),
+						Vector3i(cx + 1, size.y, cz + 1), WEIGHT_CHANNEL)
+				continue
+			var amount: int = paint & 15
 			if top < size.y:
-				out_buffer.fill_area(int(biome_ids[cz * size.x + cx]) + TEXTURE_INDEX_OFFSET,
-						Vector3i(cx, top, cz), Vector3i(cx + 1, size.y, cz + 1), INDEX_CHANNEL)
-			out_buffer.fill_area(FULL_WEIGHT_SLOT0, Vector3i(cx, 0, cz),
-					Vector3i(cx + 1, size.y, cz + 1), WEIGHT_CHANNEL)
+				out_buffer.fill_area(SUBSOIL_INDEX | (zone_index << 4), Vector3i(cx, top, cz),
+						Vector3i(cx + 1, size.y, cz + 1), INDEX_CHANNEL)
+			if top > 0:
+				out_buffer.fill_area(FULL_WEIGHT_SLOT0, Vector3i(cx, 0, cz),
+						Vector3i(cx + 1, top, cz + 1), WEIGHT_CHANNEL)
+			if top < size.y:
+				out_buffer.fill_area(amount | ((15 - amount) << 4), Vector3i(cx, top, cz),
+						Vector3i(cx + 1, size.y, cz + 1), WEIGHT_CHANNEL)

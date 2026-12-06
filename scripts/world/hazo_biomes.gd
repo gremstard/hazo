@@ -25,6 +25,10 @@ const WEIGHT_EPSILON := 0.002
 @export var sea_level: float = 0.0
 @export var flat := false
 @export var flat_height := 3.0
+@export var roads_enabled := true:
+	set(v):
+		roads_enabled = v
+		_dirty = true
 @export var seed: int = 1337:
 	set(v):
 		seed = v
@@ -142,6 +146,7 @@ var _phase := 0.0
 var _random_a := 1
 var _random_b := 3
 var _dirty := true
+var roads: HazoRoads
 
 func _init() -> void:
 	if grassland_curve == null:
@@ -202,6 +207,9 @@ func _setup() -> void:
 	_phase = r.randf() * TAU
 	_random_a = r.randi() % 8
 	_random_b = (_random_a + 1 + r.randi() % 7) % 8
+	roads = null
+	if roads_enabled and not flat:
+		roads = HazoRoads.build(self)
 
 func _init_noise(n: FastNoiseLite, s: int, period: float, octaves: int) -> void:
 	n.seed = s
@@ -369,7 +377,7 @@ func _iced(h: float, ice: float, x: float, z: float) -> float:
 	return lerpf(h, plain, ice)
 
 func _ground(base: float, w: PackedFloat32Array, x: float, z: float, carve: float,
-		ice: float) -> Vector2:
+		ice: float, road := Vector4(-1.0, 0.0, 0.0, 0.0)) -> Vector2:
 	var h := _carve_river(_biome_height(base, w, x, z), carve)
 	var frozen := 0.0
 	if carve > 0.0 and h < sea_level + RIVER_ICE_LIFT:
@@ -378,7 +386,12 @@ func _ground(base: float, w: PackedFloat32Array, x: float, z: float, carve: floa
 		if cold > 0.0:
 			frozen = cold * smoothstep(sea_level + RIVER_ICE_LIFT, sea_level - 0.3, h)
 			h = lerpf(h, sea_level + RIVER_ICE_LIFT, cold)
-	return Vector2(_iced(h, ice, x, z), frozen)
+	h = _iced(h, ice, x, z)
+	if road.x < 0.0:
+		road = roads.sample(x, z) if roads != null else Vector4.ZERO
+	if road.x > 0.0:
+		h = lerpf(h, road.y, road.x)
+	return Vector2(h, frozen)
 
 func height(x: float, z: float) -> float:
 	if flat:
@@ -418,16 +431,22 @@ func zone_for(biome: int, base: float, grass_weight: float,
 	return Zone.GRASS_EDGE
 
 func height_and_zone(x: float, z: float) -> Vector2:
+	var c := column(x, z)
+	return Vector2(c.x, c.y)
+
+func column(x: float, z: float, grow := 0.0) -> Vector4:
 	if flat:
-		return Vector2(sea_level + flat_height, float(Zone.GRASS_CORE))
+		return Vector4(sea_level + flat_height, float(Zone.GRASS_CORE), 0.0, 0.0)
+	_setup()
+	var road := roads.sample(x, z, grow) if roads != null else Vector4.ZERO
 	var br := _base_and_river(x, z)
 	var base := br.x
 	var w := weights_from(base, x, z)
 	var ice := _ice_weight_from(base, x, z)
-	var g := _ground(base, w, x, z, br.y, ice)
+	var g := _ground(base, w, x, z, br.y, ice, road)
 	var h := g.x
 	if ice > 0.5 or g.y > 0.5:
-		return Vector2(h, float(Zone.ICELANDS))
+		return Vector4(h, float(Zone.ICELANDS), road.z, road.w)
 
 	var best := int(w[W_FIRST])
 	var fol := best
@@ -442,7 +461,7 @@ func height_and_zone(x: float, z: float) -> Vector2:
 			Biome.GRASSLAND: zone = Zone.SNOW_GRASS
 			Biome.COASTAL: zone = Zone.SNOW_COAST
 			Biome.DESERT: zone = Zone.SNOW_DESERT
-	return Vector2(h, float(zone))
+	return Vector4(h, float(zone), road.z, road.w)
 
 func latitude(z: float) -> float:
 	return clampf(absf(z) / (map_size.y * 0.5), 0.0, 1.2)
@@ -572,7 +591,12 @@ func cave_profile(zone: int) -> Vector3:
 	return Vector3(1.0, 1.0, 1.0)
 
 func has_entrance(x: float, z: float) -> bool:
+	if on_road(x, z, 0.05):
+		return false
 	return _entrance.get_noise_2d(x, z) * 0.5 + 0.5 > entrance_threshold
+
+func on_road(x: float, z: float, at_least := 0.5) -> bool:
+	return roads != null and roads.sample(x, z).x > at_least
 
 func cave_sdf(x: float, y: float, z: float, surface_h: float,
 		profile: Vector3, entrance: bool) -> float:

@@ -231,6 +231,9 @@ func _apply_settings() -> void:
 	var img := biomes.bake_biome_map(world.biome_map_size())
 	if terrain_material != null:
 		terrain_material.set_shader_parameter("biome_map", ImageTexture.create_from_image(img))
+		var roads_img := biomes.roads.bake_map(biomes.map_extent()) if biomes.roads != null else null
+		terrain_material.set_shader_parameter("road_map",
+				ImageTexture.create_from_image(roads_img) if roads_img != null else null)
 	_setup_climate()
 
 	for light in find_children("*", "DirectionalLight3D", true, false):

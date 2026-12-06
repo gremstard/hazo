@@ -79,6 +79,8 @@ func _cell_items(cell: Vector2i) -> Array:
 		var table: Array = ZONE_ITEMS.get(int(hz.y), [])
 		if table.is_empty() or keep > float(table[0]):
 			continue
+		if biomes.on_road(x, z):
+			continue
 		var h: float = hz.x
 		if h < biomes.sea_level + 0.15:
 			continue
@@ -104,6 +106,8 @@ func _cell_items(cell: Vector2i) -> Array:
 			continue
 		var hz := biomes.height_and_zone(x, z)
 		if keep > float(PLANT_ZONES.get(int(hz.y), 0.0)):
+			continue
+		if biomes.on_road(x, z):
 			continue
 		var h: float = hz.x
 		if h < biomes.sea_level + 0.4:
