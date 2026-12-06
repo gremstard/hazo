@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const UAL1 := "res://assets/UniversalAnimationLibrary/1/UAL1_Standard.glb"
 const UAL2 := "res://assets/UniversalAnimationLibrary/2/UAL2_Standard.glb"
+const KI := "res://assets/packs/kevin-iglesias/ki_human.res"
 
 enum State { GROUNDED, AIRBORNE, SLIDING, ROLLING, MANTLING, SWIMMING }
 enum Gear { CROUCH, WALK, JOG, RUN, SPRINT }
@@ -145,6 +146,7 @@ func _ready() -> void:
 	if animation_tree != null:
 		_ensure_animation_libraries()
 		_ensure_swim_state()
+		_ensure_directional_move()
 		animation_tree.active = true
 		_playback = animation_tree.get("parameters/playback")
 
@@ -316,7 +318,7 @@ func _ensure_animation_libraries() -> void:
 	if anim == null:
 		push_error("HazoPlayer: AnimationTree.anim_player does not point at an AnimationPlayer.")
 		return
-	for entry in [["ual1", UAL1], ["ual2", UAL2]]:
+	for entry in [["ual1", UAL1], ["ual2", UAL2], ["ki", KI]]:
 		var lib_name := StringName(entry[0])
 		if anim.has_animation_library(lib_name):
 			continue
@@ -334,7 +336,7 @@ func _ensure_swim_state() -> void:
 	for pt in [[&"ual1/Swim_Idle_Loop", 0.0], [&"ual1/Swim_Fwd_Loop", SWIM_SPEED]]:
 		var a := AnimationNodeAnimation.new()
 		a.animation = pt[0]
-		blend.add_blend_point(a, pt[1])
+		blend.add_blend_point(a, pt[1], -1, StringName(str(pt[0]).get_file()))
 	var others: Array[StringName] = []
 	for n in sm.get_node_list():
 		if n != &"Start" and n != &"End":
@@ -346,6 +348,48 @@ func _ensure_swim_state() -> void:
 			t.xfade_time = 0.3
 			t.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
 			sm.add_transition(pair[0], pair[1], t)
+
+const MOVE_RINGS := [
+	[2.25, &"ual1/Walk", &"ki/walk_"],
+	[4.0, &"ual1/Jog_Fwd", &"ki/run_"],
+	[10.0, &"ual1/Sprint", &"ki/sprint_"],
+]
+
+func _ensure_directional_move() -> void:
+	var sm := animation_tree.tree_root as AnimationNodeStateMachine
+	if sm == null:
+		return
+	if sm.get_node(&"Move") is AnimationNodeBlendSpace2D:
+		_move_2d = true
+		return
+	var anim := animation_tree.get_node_or_null(animation_tree.anim_player) as AnimationPlayer
+	if anim == null or not anim.has_animation_library(&"ki"):
+		return
+	var blend := AnimationNodeBlendSpace2D.new()
+	var reach: float = MOVE_RINGS[-1][0] + 1.0
+	blend.min_space = Vector2(-reach, -reach)
+	blend.max_space = Vector2(reach, reach)
+	blend.sync_mode = AnimationNodeBlendSpace2D.SYNC_MODE_CYCLIC_MUTABLE
+	var point := func(clip: StringName, at: Vector2) -> void:
+		if not anim.has_animation(clip):
+			push_warning("HazoPlayer: no %s for the Move blend." % clip)
+			return
+		var a := AnimationNodeAnimation.new()
+		a.animation = clip
+		blend.add_blend_point(a, at, -1, StringName("%s@%d" % [str(clip).get_file(), roundi(at.length())]))
+	point.call(&"ual1/Idle", Vector2.ZERO)
+	var dirs := {"l": Vector2(-1, 0), "r": Vector2(1, 0), "fl": Vector2(-1, 1),
+			"fr": Vector2(1, 1), "b": Vector2(0, -1), "bl": Vector2(-1, -1), "br": Vector2(1, -1)}
+	for ring in MOVE_RINGS:
+		var r: float = ring[0]
+		point.call(ring[1], Vector2(0, r))
+		for d in dirs:
+			var clip := StringName(str(ring[2]) + d)
+			if not anim.has_animation(clip):
+				clip = StringName("ki/run_" + d)
+			point.call(clip, (dirs[d] as Vector2).normalized() * r)
+	sm.replace_node(&"Move", blend)
+	_move_2d = true
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
@@ -1117,6 +1161,7 @@ func _update_animation(delta: float) -> void:
 		return
 	_anim_air = _anim_air + delta if state == State.AIRBORNE else 0.0
 	var speed: float = Vector3(velocity.x, 0.0, velocity.z).length() if is_local() else net_speed
+	var move := _move_blend(speed, delta)
 
 	match state:
 		State.MANTLING: _travel(&"Mantle")
@@ -1129,7 +1174,7 @@ func _update_animation(delta: float) -> void:
 		State.AIRBORNE:
 			if (gear == Gear.RUN or gear == Gear.SPRINT) and _anim_air < HOP_ANIM_AIR:
 				_travel(&"Move")
-				animation_tree.set("parameters/Move/blend_position", speed)
+				_set_move_blend(move, speed)
 			else:
 				_travel(&"JumpStart" if _anim_air < 0.2 and velocity.y > 0.0 else &"Air")
 		State.GROUNDED:
@@ -1140,7 +1185,29 @@ func _update_animation(delta: float) -> void:
 				animation_tree.set("parameters/Crouch/blend_position", speed)
 			else:
 				_travel(&"Move")
-				animation_tree.set("parameters/Move/blend_position", speed)
+				_set_move_blend(move, speed)
+
+var _anim_prev_pos := Vector3.ZERO
+var _anim_dir := Vector2.ZERO
+var _move_2d := false
+
+func _move_blend(speed: float, delta: float) -> Vector2:
+	var world := Vector3(velocity.x, 0.0, velocity.z)
+	if not is_local() and delta > 0.0:
+		world = global_position - _anim_prev_pos
+		world.y = 0.0
+	_anim_prev_pos = global_position
+	var local := Basis(Vector3.UP, _yaw).inverse() * world
+	var dir := Vector2(local.x, -local.z)
+	if dir.length() > 0.0001:
+		_anim_dir = dir.normalized()
+	return _anim_dir * speed
+
+func _set_move_blend(move: Vector2, speed: float) -> void:
+	if _move_2d:
+		animation_tree.set("parameters/Move/blend_position", move)
+	else:
+		animation_tree.set("parameters/Move/blend_position", speed)
 
 func _spend(amount: float) -> void:
 	if vitals != null:

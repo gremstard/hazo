@@ -7,6 +7,7 @@ const SECTIONS := [
 	]],
 	["Animation", [
 		["Universal Animation Library 1 & 2", "Quaternius", "CC0"],
+		["Human Basic Motions, Melee, Archer, Crafting (FREE)", "Kevin Iglesias", "Royalty free"],
 	]],
 	["Models", [
 		["Ultimate Nature Pack", "Quaternius", "CC0"],
