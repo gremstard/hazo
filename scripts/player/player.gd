@@ -100,6 +100,7 @@ var _roll_cooldown: float = 0.0
 var _mantle_cooldown: float = 0.0
 var _land_anim: float = 0.0
 var _airtime: float = 0.0
+var _anim_air: float = 0.0
 
 var _crouching: bool = false
 var _current_height: float = 1.8
@@ -753,7 +754,7 @@ func _do_jump() -> void:
 		height = config.jump_height_sprint if _gear_mod else config.jump_height_run
 		_gear_arming = true
 	else:
-		height = config.jump_height_normal
+		height = config.jump_height_jog if _gear_mod else config.jump_height_normal
 		_gear_arming = true
 	velocity.y = sqrt(2.0 * config.gravity * height)
 	_spend(survival.cost_jump * (HOP_COST if _gear_engaged else 1.0))
@@ -958,6 +959,9 @@ func _try_mantle() -> bool:
 		return false
 
 	var height: float = ledge["height"]
+	if state == State.GROUNDED and height <= config.step_max_height:
+		_step_up(ledge, dir)
+		return true
 	_mantle_from = global_position
 	_mantle_to = ledge["top"] + dir * (_radius() + 0.05)
 	_mantle_t = 0.0
@@ -967,6 +971,13 @@ func _try_mantle() -> bool:
 	_spend(survival.cost_mantle)
 	_set_state(State.MANTLING)
 	return true
+
+func _step_up(ledge: Dictionary, dir: Vector3) -> void:
+	var lift: float = (ledge["top"] as Vector3).y - global_position.y + 0.02
+	global_position += Vector3.UP * lift + dir * 0.05
+	velocity.y = 0.0
+	_eye_height -= lift
+	_coyote = config.coyote_time
 
 func probe_ledge(dir: Vector3) -> Dictionary:
 	var space := get_world_3d().direct_space_state
@@ -1099,9 +1110,12 @@ func _travel(to: StringName) -> void:
 	_anim_state = to
 	_playback.travel(to)
 
-func _update_animation(_delta: float) -> void:
+const HOP_ANIM_AIR := 0.85
+
+func _update_animation(delta: float) -> void:
 	if animation_tree == null or _playback == null:
 		return
+	_anim_air = _anim_air + delta if state == State.AIRBORNE else 0.0
 	var speed: float = Vector3(velocity.x, 0.0, velocity.z).length() if is_local() else net_speed
 
 	match state:
@@ -1112,7 +1126,12 @@ func _update_animation(_delta: float) -> void:
 			animation_tree.set("parameters/Swim/blend_position", through)
 		State.ROLLING: _travel(&"Roll")
 		State.SLIDING: _travel(&"SlideStart" if _slide_time < 0.25 else &"Slide")
-		State.AIRBORNE: _travel(&"JumpStart" if _airtime < 0.2 and velocity.y > 0.0 else &"Air")
+		State.AIRBORNE:
+			if (gear == Gear.RUN or gear == Gear.SPRINT) and _anim_air < HOP_ANIM_AIR:
+				_travel(&"Move")
+				animation_tree.set("parameters/Move/blend_position", speed)
+			else:
+				_travel(&"JumpStart" if _anim_air < 0.2 and velocity.y > 0.0 else &"Air")
 		State.GROUNDED:
 			if _land_anim > 0.0 and speed < config.walk_speed:
 				_travel(&"Land")

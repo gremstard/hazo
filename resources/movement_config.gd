@@ -16,8 +16,9 @@ extends Resource
 @export_group("Jump heights (m)")
 @export var jump_height_standing: float = 1.5
 @export var jump_height_normal: float = 1.1
-@export var jump_height_run: float = 0.7
-@export var jump_height_sprint: float = 0.45
+@export var jump_height_jog: float = 0.75
+@export var jump_height_run: float = 0.5
+@export var jump_height_sprint: float = 0.2
 
 @export_group("Air")
 @export var gravity: float = 24.0
@@ -56,6 +57,7 @@ extends Resource
 @export_group("Mantle / vault")
 @export var mantle_max_height: float = 1.4
 @export var mantle_min_height: float = 0.35
+@export var step_max_height: float = 0.65
 @export var mantle_reach: float = 0.65
 @export var mantle_clearance: float = 1.0
 @export var mantle_time: float = 0.55
