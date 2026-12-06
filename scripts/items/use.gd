@@ -424,6 +424,7 @@ func _strike_loose(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3
 func _hurt(from: HazoPlayer, to: HazoPlayer, dmg: float, point: Vector3, normal: Vector3) -> void:
 	if dmg <= 0.0 or to.is_dead() or to.vitals == null:
 		return
+	dmg *= 1.0 - to.inventory.armor()
 	to.vitals.damage(dmg, "killed by " + Net.display_name(from.owner_peer))
 	if dmg >= to.survival.bleed_from and not to.is_protected() and not to.is_dead():
 		to.vitals.add_status(HazoVitals.Status.BLEEDING, to.survival.bleed_seconds)

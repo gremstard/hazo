@@ -479,8 +479,11 @@ func _await_local_player() -> void:
 		if n != null and n.is_inside_tree():
 			player = n
 			_add_hud()
-			_spawn_xz = spawn_point_for(multiplayer.get_unique_id())
-			_ground_height = biomes.height(_spawn_xz.x, _spawn_xz.y)
+			var me := multiplayer.get_unique_id()
+			_spawn_xz = _spawn_points.get(me, spawn_point_for(me))
+			_ground_height = _restored_ground.get(me, biomes.height(_spawn_xz.x, _spawn_xz.y))
+			if _restored_ground.has(me):
+				_probe_up = 1.5
 			_attach_viewer()
 			_hold_player()
 			return

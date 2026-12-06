@@ -614,6 +614,24 @@ func _server_craft(peer: int, id: String, times: int, station: int) -> void:
 func _craft_started(id: String, times: int, secs: float) -> void:
 	craft_started.emit(id, times, secs)
 
+func craft_cancel() -> void:
+	if multiplayer.is_server():
+		_server_craft_cancel(multiplayer.get_unique_id())
+	else:
+		request_craft_cancel.rpc_id(1)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_craft_cancel() -> void:
+	if multiplayer.is_server():
+		_server_craft_cancel(multiplayer.get_remote_sender_id())
+
+func _server_craft_cancel(peer: int) -> void:
+	if not _craft_jobs.has(peer):
+		return
+	var job: Dictionary = _craft_jobs[peer]
+	_craft_jobs.erase(peer)
+	_tell_craft_finished(peer, job["id"], 0)
+
 func _tick_crafts() -> void:
 	if _craft_jobs.is_empty():
 		return
@@ -629,7 +647,10 @@ func _tick_crafts() -> void:
 			continue
 		var station := int(job["station"])
 		var at := station >= 0 and building != null and building.station_in_reach(station, p.global_position)
-		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]))
+		var spill := []
+		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]), spill)
+		for d in spill:
+			items.drop_at(d[0], int(d[1]), p.global_position + p.global_transform.basis.z * -0.6)
 		if made > 0:
 			items._push_inventory(p)
 			notify_picked(peer, str(r["out"]), made * int(r["n"]))

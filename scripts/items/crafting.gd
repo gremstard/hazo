@@ -67,6 +67,18 @@ const RECIPES := [
 	{"id": "fiber_sleeping_bag", "out": &"fiber_sleeping_bag", "n": 1,
 			"in": {&"string": 5, &"large_weave": 1}, "t": 6.0},
 	{"id": "pitcher", "out": &"pitcher", "n": 1, "in": {&"large_weave": 1, &"string": 2}, "t": 4.0},
+	{"id": "sack", "out": &"sack", "n": 1, "in": {&"large_weave": 3, &"string": 2}, "t": 5.0},
+	{"id": "fiber_beanie", "out": &"fiber_beanie", "n": 1,
+			"in": {&"large_weave": 1, &"string": 1}, "t": 4.0},
+	{"id": "fiber_pack", "out": &"fiber_pack", "n": 1,
+			"in": {&"string": 12, &"large_weave": 2, &"wood": 2}, "station": true, "t": 8.0},
+	{"id": "fiber_dress", "out": &"fiber_dress", "n": 1,
+			"in": {&"large_weave": 3, &"weave_patch": 4, &"string": 8},
+			"tools": [&"hammer"], "station": true, "t": 8.0},
+	{"id": "fiber_belt", "out": &"fiber_belt", "n": 1,
+			"in": {&"fiber": 4, &"string": 6}, "station": true, "t": 5.0},
+	{"id": "wood_chestplate", "out": &"wood_chestplate", "n": 1,
+			"in": {&"wood": 8, &"string": 4}, "tools": [&"hammer"], "station": true, "t": 7.0},
 	{"id": "crude_hoe", "out": &"crude_hoe", "n": 1,
 			"in": {&"sharpened_pebble": 3, &"string": 6, &"shaft": 1}, "t": 5.0},
 	{"id": "flint_and_pyrite", "out": &"flint_and_pyrite", "n": 1,
@@ -138,16 +150,19 @@ static func how_many(inv: HazoInventory, r: Dictionary, cap: int = 99) -> int:
 		n = mini(n, have(inv, id) / maxi(1, int(r["in"][id])))
 	return n
 
-static func craft(inv: HazoInventory, r: Dictionary, at_station: bool, times: int = 1) -> int:
+static func craft(inv: HazoInventory, r: Dictionary, at_station: bool, times: int = 1,
+		spill: Variant = null) -> int:
 	var made := 0
 	for _i in times:
 		if not missing(inv, r, at_station).is_empty():
 			break
-		if not _fits_after(inv, r):
+		if spill == null and not _fits_after(inv, r):
 			break
 		for id in r["in"]:
 			remove(inv, id, int(r["in"][id]))
-		inv.add(r["out"], int(r["n"]))
+		var left := inv.add(r["out"], int(r["n"]))
+		if left > 0 and spill is Array:
+			(spill as Array).append([r["out"], left])
 		made += 1
 	return made
 

@@ -6,7 +6,6 @@ const NOTCH_HEIGHT := 0.5
 const FALL := 2.6
 const LIE := 25.0
 const SINK := 3.0
-const MAX_DENTS := 24
 const SHRINK_TO := 0.4
 const REMOVE_R := 0.2
 const RECHECK := 1.0
@@ -56,15 +55,6 @@ func server_work(key: String, item: int, xf: Transform3D, k: Dictionary, size: V
 	if got <= 0:
 		return 0
 	e["left"] = int(e["left"]) - got
-	if e["mode"] == "chip":
-		var dents: Array = e["dents"]
-		var s := _scale_of(e)
-		var local := (e["xf"] as Transform3D).affine_inverse() * point
-		local = local / maxf(s, 0.01)
-		var r := (0.13 + 0.035 * got) / maxf(xf.basis.get_scale().x * s, 0.01)
-		dents.append(Vector4(local.x, local.y, local.z, r))
-		while dents.size() > MAX_DENTS:
-			dents.pop_front()
 	if int(e["left"]) <= 0:
 		e["dry_at"] = _now()
 		if e["mode"] == "fell":
@@ -147,8 +137,6 @@ func from_save(list: Array) -> void:
 		var xf := Transform3D(Basis(Vector3(x[0], x[1], x[2]), Vector3(x[3], x[4], x[5]),
 				Vector3(x[6], x[7], x[8])), Vector3(x[9], x[10], x[11]))
 		var dents := []
-		for d in s["dents"]:
-			dents.append(Vector4(d[0], d[1], d[2], d[3]))
 		var felled := float(s.get("felled_age", -1.0))
 		if felled >= 0.0:
 			felled = maxf(felled, FALL + LIE + SINK + 1.0)
@@ -236,17 +224,6 @@ func _apply(key: String) -> void:
 			_fell(key, e, c, t)
 		elif not felled and c.has("pivot"):
 			_unfell(c)
-	else:
-		var dents: Array = e["dents"]
-		var arr := PackedVector4Array()
-		arr.resize(MAX_DENTS)
-		for i in dents.size():
-			arr[i] = dents[i]
-		for m in c["mats"]:
-			var sm := m as ShaderMaterial
-			sm.set_shader_parameter(&"carve_mode", 2 if not dents.is_empty() else 0)
-			sm.set_shader_parameter(&"dents", arr)
-			sm.set_shader_parameter(&"dent_count", dents.size())
 
 func _cut_y(e: Dictionary) -> float:
 	return NOTCH_HEIGHT / maxf((e["xf"] as Transform3D).basis.get_scale().y, 0.01)
@@ -266,7 +243,8 @@ func _build(key: String, e: Dictionary) -> Dictionary:
 		mi.mesh = mesh
 		root.add_child(mi)
 		c["mesh"] = mi
-		c["mats"] = _carve_materials(mi, stone)
+		if e["mode"] == "fell":
+			c["mats"] = _carve_materials(mi, stone)
 	var body := StaticBody3D.new()
 	body.set_meta(&"worked", key)
 	body.collision_layer = int(it.call(&"get_collision_layer"))

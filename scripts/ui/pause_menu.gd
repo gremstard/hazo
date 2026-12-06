@@ -65,11 +65,13 @@ func _show_root() -> void:
 	_box.add_child(UiKit.spacer(10))
 	_box.add_child(UiKit.button("Resume", func(): _set_open(false)))
 	_box.add_child(UiKit.button("Settings", _show_settings))
-	_box.add_child(UiKit.button("Main menu", func():
+	var saves := multiplayer.multiplayer_peer != null and multiplayer.is_server() \
+			and HazoWorldFile.current != null
+	_box.add_child(UiKit.button("Save to Main Menu" if saves else "Leave to Main Menu", func():
 		get_tree().paused = false
 		_save()
 		get_tree().change_scene_to_file(MAIN_MENU)))
-	_box.add_child(UiKit.button("Quit", func():
+	_box.add_child(UiKit.button("Save and Quit" if saves else "Quit", func():
 		_save()
 		get_tree().quit()))
 

@@ -9,6 +9,10 @@ var _busy := false
 
 signal ready_icon(id: StringName)
 
+func prewarm() -> void:
+	for id in HazoItems.DEFS:
+		icon(StringName(id))
+
 func icon(id: StringName) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]

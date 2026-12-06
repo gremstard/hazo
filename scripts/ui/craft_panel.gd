@@ -31,6 +31,7 @@ var _tools: HBoxContainer
 var _busy_panel: Panel
 var _busy_icon: TextureRect
 var _busy_bar: ProgressBar
+var _busy_name: Label
 var _selected := {}
 var _busy := {}
 var _close_after := false
@@ -130,6 +131,11 @@ func _ready() -> void:
 	_busy_bar.add_theme_stylebox_override("background", bg)
 	_busy_bar.add_theme_stylebox_override("fill", fill)
 	_busy_panel.add_child(_busy_bar)
+	_busy_name = Label.new()
+	_busy_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_busy_panel.add_child(_busy_name)
+	_busy_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_busy_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_busy_panel.visible = false
 
 	Net.craft_started.connect(_on_started)
@@ -157,22 +163,20 @@ func _panel() -> Panel:
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	return p
 
-func layout(u: float, bag: Rect2) -> void:
+func layout(u: float, area: Rect2, sheet: Rect2) -> void:
 	_u = u
 	var gap := roundf(10.0 * u)
 	var lw := roundf(LIST_W * u)
 	var pw := roundf(PREVIEW_W * u)
-	var room := bag.position.x - roundf(14.0 * u) - roundf(64.0 * u)
-	if lw + gap + pw > room:
-		var k := room / (lw + gap + pw)
+	if lw + gap + pw > area.size.x:
+		var k := area.size.x / (lw + gap + pw)
 		lw = roundf(lw * k)
 		pw = roundf(pw * k)
-	var h := maxf(bag.size.y, roundf(560.0 * u))
-	var top := maxf(bag.position.y + bag.size.y - h, roundf(110.0 * u))
-	h = bag.position.y + bag.size.y - top
+	var h := area.size.y
+	var top := area.position.y
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
-	var right := bag.position.x - roundf(14.0 * u)
+	var right := area.position.x + lw + gap + pw
 	_preview.position = Vector2(right - pw, top)
 	_preview.size = Vector2(pw, h)
 	_list_panel.position = Vector2(right - pw - gap - lw, top)
@@ -214,14 +218,21 @@ func layout(u: float, bag: Rect2) -> void:
 	_qty.add_theme_font_size_override("font_size", fs)
 	_qty.position = Vector2(pw - pad - qw, h - pad - bh)
 	_qty.size = Vector2(qw, bh)
-	var bw := roundf(240.0 * u)
-	_busy_panel.size = Vector2(bw, roundf(64.0 * u))
-	_busy_panel.position = Vector2(right - bw, bag.position.y + bag.size.y - _busy_panel.size.y)
-	_busy_icon.position = Vector2(pad, pad)
-	_busy_icon.size = Vector2.ONE * roundf(44.0 * u)
-	_busy_bar.position = Vector2(pad * 2.0 + roundf(44.0 * u), roundf(24.0 * u))
-	_busy_bar.size = Vector2(bw - pad * 3.0 - roundf(44.0 * u), roundf(16.0 * u))
+	_busy_panel.position = sheet.position
+	_busy_panel.size = sheet.size
+	var icon_s := roundf(minf(sheet.size.y * 0.32, 200.0 * u))
+	_busy_icon.size = Vector2.ONE * icon_s
+	_busy_icon.position = Vector2((sheet.size.x - icon_s) * 0.5, sheet.size.y * 0.5 - icon_s - roundf(20.0 * u))
+	_busy_name.add_theme_font_size_override("font_size", UiKit.px(int(roundf(26.0 * u))))
+	_busy_name.position = Vector2(0, sheet.size.y * 0.5 - roundf(4.0 * u))
+	_busy_name.size = Vector2(sheet.size.x, roundf(36.0 * u))
+	var bw := roundf(sheet.size.x * 0.42)
+	_busy_bar.position = Vector2((sheet.size.x - bw) * 0.5, sheet.size.y * 0.5 + roundf(44.0 * u))
+	_busy_bar.size = Vector2(bw, roundf(22.0 * u))
 	refresh()
+
+func busy() -> bool:
+	return not _busy.is_empty()
 
 func at_station() -> bool:
 	return station_id >= 0
@@ -387,6 +398,8 @@ func _on_started(id: String, times: int, secs: float) -> void:
 	_busy = {"id": id, "start": Time.get_ticks_msec() / 1000.0, "secs": maxf(secs, 0.05)}
 	var r := HazoCrafting.recipe(id)
 	_busy_icon.texture = hud.icons.icon(r.get("out", &""))
+	_busy_name.text = HazoItems.display_name(r.get("out", &"")) + ("  ×%d" % (times * int(r.get("n", 1)))
+			if times * int(r.get("n", 1)) > 1 else "")
 	_busy_bar.value = 0.0
 	_show_state()
 

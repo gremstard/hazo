@@ -4,6 +4,9 @@ extends SkeletonModifier3D
 const UPPER := 260.0
 const UPPER_LONG := 245.0
 const ELBOW := 85.0
+const FP_SHOULDER := Vector3(-0.05, 0.12, 0.30)
+const FP_UPPER := 215.0
+const FP_ELBOW := 55.0
 const LONG_ITEM := 0.6
 const PALM := 0.075
 
@@ -85,14 +88,28 @@ func _process_modification_with_delta(delta: float) -> void:
 	fwd = fwd.rotated(up, deg_to_rad(swing.z))
 	var side := fwd.cross(up).normalized()
 	var pitch: float = player._pitch
-	var th_u := (UPPER_LONG if long else UPPER) + swing.x - pitch
-	var th_l := th_u - ELBOW + swing.y
+	var base := UPPER_LONG if long else UPPER
+	var elbow := ELBOW
+	var fp := not long and player.is_local() and not player._third_person
+	if fp:
+		base = FP_UPPER
+		elbow = FP_ELBOW
+		swing.x *= 0.55
+	var th_u := base + swing.x - pitch
+	var th_l := th_u - elbow + swing.y
 	var d_u := _dir(th_u, fwd, up)
 	var d_l := _dir(th_l, fwd, up)
 
 	var g_u := sk.get_bone_global_pose(_upper)
 	var g_l := sk.get_bone_global_pose(_lower)
 	var g_h := sk.get_bone_global_pose(_hand)
+	if fp:
+		var body_fwd := (to_skel.basis * Vector3.FORWARD).normalized()
+		var shift := (body_fwd.cross(up).normalized() * FP_SHOULDER.x + up * FP_SHOULDER.y
+				+ body_fwd * FP_SHOULDER.z) * _weight
+		g_u.origin += shift
+		g_l.origin += shift
+		g_h.origin += shift
 	var len_u := g_u.origin.distance_to(g_l.origin)
 	var len_l := g_l.origin.distance_to(g_h.origin)
 
@@ -107,7 +124,10 @@ func _process_modification_with_delta(delta: float) -> void:
 	var n_h := Transform3D(wrist * Basis(q_l) * Basis(q_u) * g_h.basis, o_h)
 
 	var parent_u := sk.get_bone_global_pose(sk.get_bone_parent(_upper))
-	_set_local(sk, _upper, parent_u.affine_inverse() * n_u)
+	var local_u := parent_u.affine_inverse() * n_u
+	_set_local(sk, _upper, local_u)
+	if fp:
+		sk.set_bone_pose_position(_upper, local_u.origin)
 	_set_local(sk, _lower, n_u.affine_inverse() * n_l)
 	_set_local(sk, _hand, n_l.affine_inverse() * n_h)
 

@@ -5,9 +5,12 @@ var hud: HazoInventoryHud
 var container := 0
 var index := 0
 var selected := false
+var hint := ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_entered.connect(func(): hud.hover_slot(self, true))
+	mouse_exited.connect(func(): hud.hover_slot(self, false))
 
 func slot() -> Dictionary:
 	var inv := hud.inventory()
@@ -29,7 +32,19 @@ func _draw() -> void:
 	var s := slot()
 	var font := get_theme_default_font()
 	if s.is_empty():
+		if hint != "":
+			var hs := int(size.y * 0.2)
+			while hs > 6 and font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hs).x \
+					> size.x * 0.9:
+				hs -= 1
+			draw_string(font, Vector2(0, size.y * 0.5 + hs * 0.36), hint, HORIZONTAL_ALIGNMENT_CENTER,
+					size.x, hs, Color(1, 1, 1, 0.28))
 		return
+	if hud.is_open_sack(container, index):
+		var lit := StyleBoxFlat.new()
+		lit.bg_color = Color(1, 1, 1, 0.1)
+		lit.set_corner_radius_all(int(size.x * 0.04))
+		draw_style_box(lit, r)
 	var tex := hud.icons.icon(s["id"])
 	var inset := r.grow(-size.x * 0.14)
 	if tex != null:
@@ -40,7 +55,7 @@ func _draw() -> void:
 				size.x, int(size.y * 0.4), Color(1, 1, 1, 0.8))
 	if int(s["n"]) > 1:
 		var fs := int(size.y * 0.24)
-		var text := str(s["n"])
+		var text := HazoItems.count_text(int(s["n"]))
 		var at := Vector2(0, size.y - size.y * 0.08)
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_RIGHT, size.x - size.x * 0.1,
 				fs, 4, Color(0, 0, 0, 0.8))
@@ -60,19 +75,33 @@ func _get_drag_data(_at: Vector2) -> Variant:
 	return {"hazo_slot": true, "c": container, "i": index}
 
 func _can_drop_data(_at: Vector2, data: Variant) -> bool:
-	return data is Dictionary and data.has("hazo_slot")
+	if not (data is Dictionary and data.has("hazo_slot")):
+		return false
+	var inv := hud.inventory()
+	if inv == null:
+		return false
+	var from := inv.slots(int(data["c"]))
+	var i := int(data["i"])
+	return i < from.size() and inv.accepts(container, index, from[i])
 
 func _drop_data(_at: Vector2, data: Variant) -> void:
 	Net.inventory_move(int(data["c"]), int(data["i"]), container, index, 0)
 
 func _gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or not hud.open:
+	if mb == null or not hud.open:
 		return
 	var s := slot()
 	if s.is_empty():
 		return
-	if mb.button_index == MOUSE_BUTTON_RIGHT and int(s["n"]) > 1:
+	if not mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.shift_pressed:
+			hud.show_info(container, index)
+		return
+	if mb.button_index == MOUSE_BUTTON_RIGHT and HazoItems.holds(s["id"]) > 0:
+		hud.toggle_sack(container, index)
+		accept_event()
+	elif mb.button_index == MOUSE_BUTTON_RIGHT and int(s["n"]) > 1:
 		var to := hud.inventory().slots(container).find({})
 		if to >= 0:
 			Net.inventory_move(container, index, container, to, int(s["n"]) / 2)

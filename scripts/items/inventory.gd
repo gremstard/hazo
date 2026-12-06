@@ -1,21 +1,75 @@
 class_name HazoInventory
 extends RefCounted
 
-enum Place { HOTBAR, BAG }
+enum Place { HOTBAR, BAG, GEAR }
 
 const BASE_HOTBAR := 2
 const BASE_BAG := 6
+const GEAR_SLOTS: Array[String] = ["head", "body", "hands", "belt", "legs", "ankles", "feet",
+		"visor", "shoulders"]
+const SACK_BASE := 16
 
 var hotbar: Array = []
 var bag: Array = []
+var gear: Array = []
 
 signal changed
 
 func _init() -> void:
+	for _i in GEAR_SLOTS.size():
+		gear.append({})
 	resize(BASE_HOTBAR, BASE_BAG)
 
+static func sack_container(place: int, index: int) -> int:
+	return SACK_BASE + place * 64 + index
+
+static func sack_of(c: int) -> Array:
+	if c < SACK_BASE:
+		return []
+	return [(c - SACK_BASE) / 64, (c - SACK_BASE) % 64]
+
 func slots(c: int) -> Array:
-	return hotbar if c == Place.HOTBAR else bag
+	match c:
+		Place.HOTBAR:
+			return hotbar
+		Place.BAG:
+			return bag
+		Place.GEAR:
+			return gear
+	var at := sack_of(c)
+	if at.is_empty() or int(at[0]) > Place.BAG:
+		return []
+	var a := slots(int(at[0]))
+	var i := int(at[1])
+	if i >= a.size() or a[i].is_empty() or HazoItems.holds(a[i]["id"]) <= 0:
+		return []
+	return sack_slots(a[i])
+
+static func sack_slots(s: Dictionary) -> Array:
+	var n := HazoItems.holds(s["id"])
+	if not s.has("c"):
+		s["c"] = []
+	var c: Array = s["c"]
+	while c.size() < n:
+		c.append({})
+	return c
+
+func sizes() -> Vector2i:
+	var hb := BASE_HOTBAR
+	var bg := BASE_BAG
+	for s in gear:
+		if not s.is_empty():
+			var d := HazoItems.def(s["id"])
+			hb += int(d.get("hotbar", 0))
+			bg += int(d.get("bag", 0))
+	return Vector2i(hb, bg)
+
+func armor() -> float:
+	var a := 0.0
+	for s in gear:
+		if not s.is_empty():
+			a += float(HazoItems.def(s["id"]).get("armor", 0.0))
+	return clampf(a, 0.0, 0.8)
 
 func resize(hotbar_size: int, bag_size: int) -> Array:
 	var spilled := []
@@ -31,6 +85,16 @@ func resize(hotbar_size: int, bag_size: int) -> Array:
 	changed.emit()
 	return spilled
 
+func fit_to_gear() -> Array:
+	var sz := sizes()
+	if sz == Vector2i(hotbar.size(), bag.size()):
+		return []
+	var out := []
+	for s in resize(sz.x, sz.y):
+		if not put(s):
+			out.append(s)
+	return out
+
 func add(id: StringName, count: int) -> int:
 	if not HazoItems.exists(id) or count <= 0:
 		return count
@@ -45,15 +109,30 @@ func add(id: StringName, count: int) -> int:
 		changed.emit()
 	return left
 
+func put(s: Dictionary) -> bool:
+	if s.is_empty():
+		return true
+	if not s.has("c"):
+		return add(s["id"], int(s["n"])) == 0
+	var first := Place.HOTBAR if HazoItems.prefers_hotbar(s["id"]) else Place.BAG
+	for c in [first, Place.BAG if first == Place.HOTBAR else Place.HOTBAR]:
+		var a := slots(c)
+		var i := a.find({})
+		if i >= 0:
+			a[i] = s
+			changed.emit()
+			return true
+	return false
+
 func _fill_stacks(a: Array, id: StringName, left: int) -> int:
 	var cap := HazoItems.max_stack(id)
 	for s in a:
 		if left <= 0:
 			break
 		if not s.is_empty() and s["id"] == id and int(s["n"]) < cap:
-			var put := mini(cap - int(s["n"]), left)
-			s["n"] = int(s["n"]) + put
-			left -= put
+			var put_n := mini(cap - int(s["n"]), left)
+			s["n"] = int(s["n"]) + put_n
+			left -= put_n
 	return left
 
 func _fill_empty(a: Array, id: StringName, left: int) -> int:
@@ -62,9 +141,9 @@ func _fill_empty(a: Array, id: StringName, left: int) -> int:
 		if left <= 0:
 			break
 		if a[i].is_empty():
-			var put := mini(cap, left)
-			a[i] = {"id": id, "n": put}
-			left -= put
+			var put_n := mini(cap, left)
+			a[i] = {"id": id, "n": put_n}
+			left -= put_n
 	return left
 
 func fits(id: StringName, count: int) -> bool:
@@ -78,6 +157,15 @@ func fits(id: StringName, count: int) -> bool:
 				room += cap - int(s["n"])
 	return room >= count
 
+func accepts(c: int, i: int, s: Dictionary) -> bool:
+	if s.is_empty():
+		return true
+	if c == Place.GEAR:
+		return i < GEAR_SLOTS.size() and HazoItems.wear(s["id"]) == GEAR_SLOTS[i]
+	if c >= SACK_BASE:
+		return HazoItems.holds(s["id"]) <= 0
+	return true
+
 func move(fc: int, fi: int, tc: int, ti: int, count: int = 0) -> bool:
 	var fa := slots(fc)
 	var ta := slots(tc)
@@ -88,19 +176,29 @@ func move(fc: int, fi: int, tc: int, ti: int, count: int = 0) -> bool:
 	var src: Dictionary = fa[fi]
 	if src.is_empty():
 		return false
+	var inside := sack_of(tc)
+	if not inside.is_empty() and int(inside[0]) == fc and int(inside[1]) == fi:
+		return false
+	if not accepts(tc, ti, src):
+		return false
 	var n: int = int(src["n"]) if count <= 0 else mini(count, int(src["n"]))
 	var dst: Dictionary = ta[ti]
 	if dst.is_empty():
-		ta[ti] = {"id": src["id"], "n": n}
-		_take_from(fa, fi, n)
-	elif dst["id"] == src["id"]:
-		var put := mini(HazoItems.max_stack(src["id"]) - int(dst["n"]), n)
-		if put <= 0:
+		var moved := src.duplicate() if n == int(src["n"]) else {"id": src["id"], "n": n}
+		moved["n"] = n
+		ta[ti] = moved
+		if n == int(src["n"]):
+			fa[fi] = {}
+		else:
+			_take_from(fa, fi, n)
+	elif dst["id"] == src["id"] and HazoItems.max_stack(src["id"]) > 1:
+		var put_n := mini(HazoItems.max_stack(src["id"]) - int(dst["n"]), n)
+		if put_n <= 0:
 			return false
-		dst["n"] = int(dst["n"]) + put
-		_take_from(fa, fi, put)
+		dst["n"] = int(dst["n"]) + put_n
+		_take_from(fa, fi, put_n)
 	else:
-		if n != int(src["n"]):
+		if n != int(src["n"]) or not accepts(fc, fi, dst):
 			return false
 		fa[fi] = dst
 		ta[ti] = src
@@ -111,11 +209,15 @@ func take(c: int, i: int, count: int = 0) -> Dictionary:
 	var a := slots(c)
 	if i < 0 or i >= a.size() or a[i].is_empty():
 		return {}
-	var id: StringName = a[i]["id"]
-	var n: int = int(a[i]["n"]) if count <= 0 else mini(count, int(a[i]["n"]))
+	var s: Dictionary = a[i]
+	var n: int = int(s["n"]) if count <= 0 else mini(count, int(s["n"]))
+	if n == int(s["n"]):
+		a[i] = {}
+		changed.emit()
+		return s
 	_take_from(a, i, n)
 	changed.emit()
-	return {"id": id, "n": n}
+	return {"id": s["id"], "n": n}
 
 func _take_from(a: Array, i: int, n: int) -> void:
 	a[i]["n"] = int(a[i]["n"]) - n
@@ -130,24 +232,42 @@ func count_of(id: StringName) -> int:
 				total += int(s["n"])
 	return total
 
+func all_slots() -> Array:
+	return hotbar + bag + gear
+
 func to_wire() -> Array:
-	return [_pack(hotbar), _pack(bag)]
+	return [_pack(hotbar), _pack(bag), _pack(gear)]
 
 static func _pack(a: Array) -> Array:
 	var out := []
 	for s in a:
-		out.append([] if s.is_empty() else [str(s["id"]), int(s["n"])])
+		if s.is_empty():
+			out.append([])
+		elif s.has("c"):
+			out.append([str(s["id"]), int(s["n"]), _pack(s["c"])])
+		else:
+			out.append([str(s["id"]), int(s["n"])])
 	return out
 
 func from_wire(w: Array) -> void:
-	if w.size() != 2:
+	if w.size() < 2:
 		return
 	hotbar = _unpack(w[0])
 	bag = _unpack(w[1])
+	gear = _unpack(w[2]) if w.size() > 2 else []
+	while gear.size() < GEAR_SLOTS.size():
+		gear.append({})
 	changed.emit()
 
 static func _unpack(a: Array) -> Array:
 	var out := []
 	for s in a:
-		out.append({} if (s as Array).is_empty() else {"id": StringName(s[0]), "n": int(s[1])})
+		var arr := s as Array
+		if arr.is_empty():
+			out.append({})
+			continue
+		var slot := {"id": StringName(arr[0]), "n": int(arr[1])}
+		if arr.size() > 2 and arr[2] is Array:
+			slot["c"] = _unpack(arr[2])
+		out.append(slot)
 	return out

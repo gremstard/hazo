@@ -4,7 +4,13 @@ extends CanvasLayer
 const BAG_COLUMNS := 6
 const TOAST_LIFE := 2.6
 const HOT_SLOT := 78.0
-const BAG_SLOT := 92.0
+const BAG_SLOT := 84.0
+const GEAR_SLOT := 64.0
+const CRAFT_W := 600.0
+const CHAR_W := 250.0
+const INFO_H := 196.0
+
+static var current: HazoInventoryHud
 
 var player: HazoPlayer
 var icons: HazoItemIcons
@@ -14,13 +20,35 @@ var selected := 0
 var _root: Control
 var _overlay: Control
 var _backdrop: Control
-var _panel: Panel
+var _sheet: Panel
+var _close: Button
+var _panel: Control
 var _craft: HazoCraftPanel
+var _info: Panel
+var _info_view: HazoModelView
+var _info_name: Label
+var _info_text: Label
+var _sack_title: Label
+var _char: HazoCharacterView
 var _hot_slots: Array[HazoSlot] = []
 var _bag_slots: Array[HazoSlot] = []
+var _gear_slots: Array[HazoSlot] = []
+var _sack_slots: Array[HazoSlot] = []
 var _toasts: Array = []
 var _last_vs := Vector2.ZERO
 var _was_dead := false
+var _was_busy := false
+var _info_at: Array = []
+var _sack_at: Array = []
+var _sack_from_hand := false
+var _hover: HazoSlot
+
+func _enter_tree() -> void:
+	current = self
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
 
 static func column_left(vs: Vector2) -> float:
 	var u := vs.y / 1080.0
@@ -31,6 +59,7 @@ func _ready() -> void:
 	icons = HazoItemIcons.new()
 	add_child(icons)
 	icons.ready_icon.connect(func(_id): _redraw_slots())
+	icons.prewarm()
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,29 +68,66 @@ func _ready() -> void:
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.set_drag_forwarding(Callable(), _can_drop_ground, _drop_ground)
+	_backdrop.gui_input.connect(_on_sheet_input)
 	_backdrop.visible = false
 	_root.add_child(_backdrop)
-	_panel = Panel.new()
+	_sheet = Panel.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.05, 0.06, 0.92)
+	sb.bg_color = Color(0.035, 0.035, 0.04, 0.94)
+	sb.border_color = Color(1, 1, 1, 0.1)
+	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(3)
-	_panel.add_theme_stylebox_override("panel", sb)
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.visible = false
-	_root.add_child(_panel)
+	_sheet.add_theme_stylebox_override("panel", sb)
+	_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	_sheet.gui_input.connect(_on_sheet_input)
+	_sheet.visible = false
+	_root.add_child(_sheet)
+	_panel = Control.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.add_child(_panel)
+	_info = Panel.new()
+	var ib := StyleBoxFlat.new()
+	ib.bg_color = Color(1, 1, 1, 0.04)
+	ib.set_corner_radius_all(3)
+	_info.add_theme_stylebox_override("panel", ib)
+	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.add_child(_info)
+	_info_view = HazoModelView.new()
+	_info.add_child(_info_view)
+	_info_name = Label.new()
+	_info.add_child(_info_name)
+	_info_text = Label.new()
+	_info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_text.modulate = Color(1, 1, 1, 0.8)
+	_info.add_child(_info_text)
+	_sack_title = Label.new()
+	_info.add_child(_sack_title)
+	_char = HazoCharacterView.new()
+	_sheet.add_child(_char)
 	_craft = HazoCraftPanel.new()
 	_craft.hud = self
 	_craft.visible = false
 	_root.add_child(_craft)
+	_close = Button.new()
+	_close.text = "X"
+	_close.focus_mode = Control.FOCUS_NONE
+	_close.pressed.connect(_on_close)
+	_close.visible = false
+	_root.add_child(_close)
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	_root.add_child(_overlay)
+	for i in HazoInventory.GEAR_SLOTS.size():
+		var g := _make_slot(HazoInventory.Place.GEAR, i, _sheet)
+		g.hint = HazoInventory.GEAR_SLOTS[i]
+		_gear_slots.append(g)
 	if player != null:
 		player.inventory.changed.connect(_on_changed)
 	Net.picked_up.connect(_on_picked)
 	_on_changed()
+	_show_info_area()
 
 func inventory() -> HazoInventory:
 	return player.inventory if player != null and is_instance_valid(player) else null
@@ -72,8 +138,11 @@ func _on_changed() -> void:
 		return
 	if _hot_slots.size() != inv.hotbar.size() or _bag_slots.size() != inv.bag.size():
 		_rebuild(inv)
+	if not _sack_at.is_empty() and inv.slots(HazoInventory.sack_container(_sack_at[0], _sack_at[1])).is_empty():
+		_set_sack([])
 	selected = clampi(selected, 0, maxi(0, inv.hotbar.size() - 1))
 	_redraw_slots()
+	_show_info_area()
 	if _craft != null:
 		_craft.refresh()
 
@@ -103,29 +172,211 @@ func _layout(vs: Vector2) -> void:
 	var margin := roundf(16.0 * u)
 	var hs := roundf(HOT_SLOT * u)
 	var gap := roundf(8.0 * u)
-	for i in _hot_slots.size():
-		_hot_slots[i].position = Vector2(vs.x - margin - hs, margin + i * (hs + gap))
-		_hot_slots[i].size = Vector2(hs, hs)
-	var bs := roundf(BAG_SLOT * u)
-	var bgap := roundf(8.0 * u)
+	_root.move_child(_close, -1)
+	_root.move_child(_overlay, -1)
+	if not open:
+		for i in _hot_slots.size():
+			_hot_slots[i].position = Vector2(vs.x - margin - hs, margin + i * (hs + gap))
+			_hot_slots[i].size = Vector2(hs, hs)
+		return
 	var pad := roundf(16.0 * u)
-	var cols := mini(BAG_COLUMNS, maxi(1, _bag_slots.size()))
-	var rows := ceili(float(_bag_slots.size()) / cols)
-	var grid := Vector2(cols * bs + (cols - 1) * bgap, rows * bs + (rows - 1) * bgap)
-	_panel.size = grid + Vector2(pad, pad) * 2.0
-	_panel.position = (vs - _panel.size) * 0.5 + Vector2(0, vs.y * 0.12)
+	var col := roundf(18.0 * u)
+	var bs := roundf(BAG_SLOT * u)
+	var gs := roundf(GEAR_SLOT * u)
+	var cw := roundf(CRAFT_W * u)
+	var mid_w := BAG_COLUMNS * bs + (BAG_COLUMNS - 1) * gap
+	var char_w := roundf(CHAR_W * u)
+	var top_bar := roundf(34.0 * u)
+	var info_h := roundf(INFO_H * u)
+	var rows := maxi(1, ceili(float(_bag_slots.size()) / BAG_COLUMNS))
+	var mid_h := info_h + col + bs + col + rows * bs + (rows - 1) * gap
+	var gear_h := _gear_slots.size() * gs + (_gear_slots.size() - 1) * roundf(6.0 * u)
+	var inner_h := maxf(maxf(mid_h, gear_h), roundf(560.0 * u))
+	var w := pad + cw + col + mid_w + col + char_w + roundf(8.0 * u) + gs + pad
+	var h := top_bar + inner_h + pad
+	var left_edge := roundf(84.0 * u)
+	var room := vs.x - left_edge - margin
+	if w > room:
+		cw = maxf(cw - (w - room), roundf(380.0 * u))
+		w = pad + cw + col + mid_w + col + char_w + roundf(8.0 * u) + gs + pad
+	_sheet.size = Vector2(w, h)
+	_sheet.position = Vector2(left_edge + maxf(0.0, (room - w) * 0.5), maxf(margin, (vs.y - h) * 0.5 + roundf(30.0 * u)))
+	var x := pad
+	var y := top_bar
+	_craft.layout(u, Rect2(_sheet.position + Vector2(x, y), Vector2(cw, inner_h)),
+			Rect2(_sheet.position, _sheet.size))
+	x += cw + col
+	_info.position = Vector2(x, y)
+	_info.size = Vector2(mid_w, info_h)
+	_layout_info(u, Vector2(mid_w, info_h), bs, gap)
+	var hot_y := y + info_h + col
+	for i in _hot_slots.size():
+		_hot_slots[i].position = _sheet.position + Vector2(x + i * (bs + gap), hot_y)
+		_hot_slots[i].size = Vector2(bs, bs)
+	_panel.position = Vector2(x, hot_y + bs + col)
+	_panel.size = Vector2(mid_w, rows * bs + (rows - 1) * gap)
 	for i in _bag_slots.size():
-		_bag_slots[i].position = Vector2(pad + (i % cols) * (bs + bgap),
-				pad + (i / cols) * (bs + bgap))
+		_bag_slots[i].position = Vector2((i % BAG_COLUMNS) * (bs + gap), (i / BAG_COLUMNS) * (bs + gap))
 		_bag_slots[i].size = Vector2(bs, bs)
-	_craft.layout(u, Rect2(_panel.position, _panel.size))
+	x += mid_w + col
+	_char.position = Vector2(x, y)
+	_char.size = Vector2(char_w, inner_h)
+	var gx := x + char_w + roundf(8.0 * u)
+	var gy := y + maxf(0.0, (inner_h - gear_h) * 0.5)
+	for i in _gear_slots.size():
+		_gear_slots[i].position = Vector2(gx, gy + i * (gs + roundf(6.0 * u)))
+		_gear_slots[i].size = Vector2(gs, gs)
+	var xs := roundf(28.0 * u)
+	_close.add_theme_font_size_override("font_size", UiKit.px(int(roundf(18.0 * u))))
+	_close.size = Vector2(xs, xs)
+	_close.position = _sheet.position + Vector2(w - xs - roundf(6.0 * u), roundf(5.0 * u))
+
+func _layout_info(u: float, sz: Vector2, bs: float, gap: float) -> void:
+	var pad := roundf(12.0 * u)
+	var vsz := sz.y - pad * 2.0
+	_info_view.position = Vector2(pad, pad)
+	_info_view.size = Vector2(vsz, vsz)
+	var tx := pad * 2.0 + vsz
+	_info_name.add_theme_font_size_override("font_size", UiKit.px(int(roundf(24.0 * u))))
+	_info_name.position = Vector2(tx, pad)
+	_info_name.size = Vector2(sz.x - tx - pad, roundf(32.0 * u))
+	_info_text.add_theme_font_size_override("font_size", int(roundf(15.0 * u)))
+	_info_text.position = Vector2(tx, pad + roundf(38.0 * u))
+	_info_text.size = Vector2(sz.x - tx - pad, sz.y - pad * 2.0 - roundf(38.0 * u))
+	_sack_title.add_theme_font_size_override("font_size", int(roundf(17.0 * u)))
+	_sack_title.position = Vector2(pad, roundf(6.0 * u))
+	_sack_title.size = Vector2(sz.x - pad * 2.0, roundf(24.0 * u))
+	var ss := minf(bs, floorf((sz.y - roundf(34.0 * u) - gap) * 0.5))
+	var per_row := maxi(1, ceili(_sack_slots.size() / 2.0))
+	var ox := (sz.x - (per_row * ss + (per_row - 1) * gap)) * 0.5
+	for i in _sack_slots.size():
+		_sack_slots[i].position = Vector2(ox + (i % per_row) * (ss + gap),
+				roundf(32.0 * u) + (i / per_row) * (ss + gap))
+		_sack_slots[i].size = Vector2(ss, ss)
 
 func _redraw_slots() -> void:
 	for i in _hot_slots.size():
 		_hot_slots[i].selected = i == selected
 		_hot_slots[i].queue_redraw()
-	for s in _bag_slots:
+	for s in _bag_slots + _gear_slots + _sack_slots:
 		s.queue_redraw()
+
+func show_info(c: int, i: int) -> void:
+	_info_at = [c, i]
+	if not _sack_at.is_empty():
+		_set_sack([])
+	_show_info_area()
+
+func _show_info_area() -> void:
+	if _info == null:
+		return
+	var sack := not _sack_at.is_empty()
+	_sack_title.visible = sack
+	for s in _sack_slots:
+		s.visible = sack
+	var inv := inventory()
+	var s: Dictionary = {}
+	if not sack and inv != null and not _info_at.is_empty():
+		var a := inv.slots(int(_info_at[0]))
+		var i := int(_info_at[1])
+		s = a[i] if i < a.size() else {}
+	var has := not s.is_empty()
+	_info_view.visible = has and not sack
+	_info_name.visible = not sack
+	_info_text.visible = not sack
+	if sack:
+		var sa := inv.slots(int(_sack_at[0])) if inv != null else []
+		var si := int(_sack_at[1])
+		_sack_title.text = HazoItems.display_name(sa[si]["id"]) if si < sa.size() and not sa[si].is_empty() else ""
+		return
+	if not has:
+		_info_name.text = ""
+		_info_text.text = ""
+		_info_view.show_item(&"")
+		return
+	_info_view.show_item(s["id"])
+	_info_name.text = HazoItems.display_name(s["id"]) + ("  ×%s" % HazoItems.count_text(int(s["n"]))
+			if int(s["n"]) > 1 else "")
+	_info_text.text = "\n".join(info_lines(s["id"]))
+
+static func info_lines(id: StringName) -> PackedStringArray:
+	var out := PackedStringArray()
+	var d := HazoItems.description(id)
+	if d != "":
+		out.append(d)
+	var def := HazoItems.def(id)
+	var wear := HazoItems.wear(id)
+	if wear != "":
+		var gives := PackedStringArray()
+		if int(def.get("bag", 0)) > 0:
+			gives.append("+%d bag" % int(def["bag"]))
+		if int(def.get("hotbar", 0)) > 0:
+			gives.append("+%d hotbar" % int(def["hotbar"]))
+		if float(def.get("armor", 0.0)) > 0.0:
+			gives.append("-%d%% from hits" % roundi(float(def["armor"]) * 100.0))
+		out.append("Worn: %s%s" % [wear, ("  (" + ", ".join(gives) + ")") if not gives.is_empty() else ""])
+	if HazoItems.holds(id) > 0:
+		out.append("Holds %d slots" % HazoItems.holds(id))
+	var use: Dictionary = def.get("use", {}).get("primary", {})
+	if str(use.get("act", "")) in ["eat", "drink"]:
+		var parts := PackedStringArray()
+		for k in [["food", "food"], ["water", "water"], ["hp", "health"]]:
+			if float(use.get(k[0], 0.0)) > 0.0:
+				parts.append("+%d %s" % [roundi(float(use[k[0]])), k[1]])
+		if not parts.is_empty():
+			out.append(", ".join(parts))
+	if HazoItems.max_stack(id) > 1:
+		out.append("Stacks to %s" % HazoItems.count_text(HazoItems.max_stack(id)))
+	return out
+
+func toggle_sack(c: int, i: int) -> void:
+	if c > HazoInventory.Place.BAG:
+		return
+	if is_open_sack(c, i):
+		_set_sack([])
+	else:
+		_sack_from_hand = false
+		_set_sack([c, i])
+
+func is_open_sack(c: int, i: int) -> bool:
+	return not _sack_at.is_empty() and int(_sack_at[0]) == c and int(_sack_at[1]) == i
+
+func open_sack_in_hand(slot: int) -> void:
+	if open and is_open_sack(HazoInventory.Place.HOTBAR, slot):
+		_set_open(false)
+		return
+	_set_open(true)
+	_sack_from_hand = true
+	_set_sack([HazoInventory.Place.HOTBAR, slot])
+
+func _set_sack(at: Array) -> void:
+	_sack_at = at
+	for s in _sack_slots:
+		s.queue_free()
+	_sack_slots.clear()
+	var inv := inventory()
+	if not at.is_empty() and inv != null:
+		var c := HazoInventory.sack_container(int(at[0]), int(at[1]))
+		for i in inv.slots(c).size():
+			_sack_slots.append(_make_slot(c, i, _info))
+	_last_vs = Vector2.ZERO
+	_show_info_area()
+	_redraw_slots()
+
+func _on_sheet_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if _sack_from_hand:
+		_set_open(false)
+	elif not _sack_at.is_empty():
+		_set_sack([])
+
+func hover_slot(s: HazoSlot, on: bool) -> void:
+	if on:
+		_hover = s
+	elif _hover == s:
+		_hover = null
 
 func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
@@ -142,10 +393,30 @@ func _process(delta: float) -> void:
 		if dead:
 			_set_open(false)
 		_root.visible = not dead
+	var busy := _craft.busy()
+	if busy != _was_busy:
+		_was_busy = busy
+		_apply_busy()
 	for t in _toasts:
 		t["age"] = float(t["age"]) + delta
 	_toasts = _toasts.filter(func(t): return float(t["age"]) < TOAST_LIFE)
 	_overlay.queue_redraw()
+
+func _apply_busy() -> void:
+	var show := open and not _was_busy
+	_info.visible = show
+	_panel.visible = show
+	_char.visible = show
+	for s in _gear_slots:
+		s.visible = show
+	for s in _hot_slots:
+		s.visible = not open or show
+
+func _on_close() -> void:
+	if _craft.busy():
+		Net.craft_cancel()
+	else:
+		_set_open(false)
 
 func _draw_overlay() -> void:
 	var vs := _overlay.size
@@ -156,6 +427,28 @@ func _draw_overlay() -> void:
 	_draw_dot(vs, u)
 	_draw_prompt(vs, u, font)
 	_draw_toasts(vs, u, font)
+	_draw_hover(u, font)
+
+func _draw_hover(u: float, font: Font) -> void:
+	if not open or _hover == null or not is_instance_valid(_hover) or not _hover.is_visible_in_tree():
+		return
+	var s := _hover.slot()
+	if s.is_empty():
+		return
+	var text := HazoItems.display_name(s["id"])
+	var fs := int(roundf(16.0 * u))
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var at := _overlay.get_local_mouse_position() + Vector2(roundf(16.0 * u), roundf(20.0 * u))
+	var box := Rect2(at, Vector2(tw + roundf(14.0 * u), fs + roundf(10.0 * u)))
+	if box.end.x > _overlay.size.x:
+		box.position.x -= box.size.x + roundf(24.0 * u)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.85)
+	sb.border_color = Color(1, 1, 1, 0.25)
+	sb.set_border_width_all(1)
+	_overlay.draw_style_box(sb, box)
+	_overlay.draw_string(font, box.position + Vector2(roundf(7.0 * u), roundf(5.0 * u) + fs * 0.8), text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 func _draw_dot(vs: Vector2, u: float) -> void:
 	if open or player == null or not is_instance_valid(player) or player.is_dead():
@@ -282,13 +575,20 @@ func _set_open(v: bool) -> void:
 	open = v
 	if not v:
 		_craft.station_id = -1
+		_hover = null
+		_sack_from_hand = false
+		if not _sack_at.is_empty():
+			_set_sack([])
 	_backdrop.visible = v
-	_panel.visible = v
+	_sheet.visible = v
+	_close.visible = v
 	_craft.visible = v
 	if v:
 		_craft.refresh()
-	for s in _hot_slots + _bag_slots:
+	for s in _hot_slots + _bag_slots + _gear_slots:
 		s.mouse_filter = Control.MOUSE_FILTER_STOP if v else Control.MOUSE_FILTER_IGNORE
+	_apply_busy()
+	_last_vs = Vector2.ZERO
 	if v:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif player != null and is_instance_valid(player) and not player.is_dead():
@@ -300,7 +600,7 @@ func quick_move(c: int, i: int) -> void:
 	if inv == null:
 		return
 	var s: Dictionary = inv.slots(c)[i]
-	var to_c := HazoInventory.Place.BAG if c == HazoInventory.Place.HOTBAR \
+	var to_c := HazoInventory.Place.BAG if c != HazoInventory.Place.BAG \
 			else HazoInventory.Place.HOTBAR
 	var to := inv.slots(to_c)
 	var best := -1

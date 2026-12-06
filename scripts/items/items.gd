@@ -1,7 +1,7 @@
 class_name HazoItems
 extends RefCounted
 
-enum Kind { RESOURCE, TOOL, WEAPON, USABLE, PLACEABLE }
+enum Kind { RESOURCE, TOOL, WEAPON, USABLE, PLACEABLE, WEARABLE }
 
 const LOAF := "res://assets/packs/loafbrr_assets/"
 const NATURE := "res://assets/Ultimate Nature Pack by Quaternius/OBJ/"
@@ -265,6 +265,35 @@ static var DEFS := {
 			"parts": [{"shape": "box", "size": Vector3(0.8, 0.12, 1.9), "color": C_FIBER * 0.7},
 				{"shape": "box", "size": Vector3(0.7, 0.16, 0.4), "at": Vector3(0, 0.03, -0.7), "color": C_STRING}],
 			"use": _PLACE},
+
+	&"fiber_beanie": {"name": "Fiber Beanie", "kind": Kind.WEARABLE, "stack": 1, "size": 0.22,
+			"wear": "head",
+			"parts": [{"shape": "ball", "r": 0.11, "color": C_FIBER * 0.8},
+				{"shape": "ring", "r": 0.11, "t": 0.025, "at": Vector3(0, -0.04, 0), "color": C_STRING}]},
+	&"wood_chestplate": {"name": "Wood Chestplate", "kind": Kind.WEARABLE, "stack": 1, "size": 0.5,
+			"wear": "body", "bag": 2, "armor": 0.2,
+			"parts": [{"shape": "box", "size": Vector3(0.42, 0.48, 0.08), "color": C_WOOD},
+				{"shape": "box", "size": Vector3(0.44, 0.04, 0.09), "at": Vector3(0, 0.12, 0.005), "color": C_STRING},
+				{"shape": "box", "size": Vector3(0.44, 0.04, 0.09), "at": Vector3(0, -0.1, 0.005), "color": C_STRING}]},
+	&"fiber_dress": {"name": "Fiber Dress", "kind": Kind.WEARABLE, "stack": 1, "size": 0.7,
+			"wear": "legs", "bag": 4,
+			"parts": [{"shape": "cyl", "r": 0.2, "r2": 0.3, "h": 0.6, "color": C_FIBER * 0.78},
+				{"shape": "ring", "r": 0.2, "t": 0.02, "at": Vector3(0, 0.28, 0), "color": C_STRING}]},
+	&"fiber_belt": {"name": "Fiber Belt", "kind": Kind.WEARABLE, "stack": 1, "size": 0.35,
+			"wear": "belt", "hotbar": 2,
+			"parts": [{"shape": "ring", "r": 0.16, "t": 0.022, "color": C_FIBER * 0.85},
+				{"shape": "box", "size": Vector3(0.06, 0.06, 0.03), "at": Vector3(0, 0, 0.16), "color": C_STRING}]},
+	&"fiber_pack": {"name": "Fiber Pack", "kind": Kind.WEARABLE, "stack": 1, "size": 0.55,
+			"wear": "shoulders", "bag": 12,
+			"parts": [{"shape": "box", "size": Vector3(0.36, 0.48, 0.2), "color": C_FIBER * 0.72},
+				{"shape": "box", "size": Vector3(0.34, 0.16, 0.06), "at": Vector3(0, -0.1, 0.12), "color": C_FIBER * 0.6},
+				{"shape": "box", "size": Vector3(0.04, 0.44, 0.03), "at": Vector3(0.1, 0, -0.11), "color": C_WOOD},
+				{"shape": "box", "size": Vector3(0.04, 0.44, 0.03), "at": Vector3(-0.1, 0, -0.11), "color": C_WOOD}]},
+	&"sack": {"name": "Sack", "kind": Kind.USABLE, "stack": 1, "size": 0.4, "holds": 8,
+			"parts": [{"shape": "ball", "r": 0.17, "color": C_FIBER * 0.8},
+				{"shape": "cyl", "r": 0.05, "h": 0.1, "at": Vector3(0, 0.18, 0), "color": C_FIBER * 0.7},
+				{"shape": "ring", "r": 0.055, "t": 0.015, "at": Vector3(0, 0.16, 0), "color": C_STRING}],
+			"use": {"secondary": {"act": "open_sack", "cd": 0.3}}},
 }
 
 static func _static_init() -> void:
@@ -353,6 +382,12 @@ static var DESC := {
 	&"wooden_door": "A wooden door, two blocks tall, on a hinge.",
 	&"adobe": "A block of sun-dried mud. Stacks on the ground and on itself.",
 	&"fiber_sleeping_bag": "Lay it down: when you die you can wake up here.",
+	&"fiber_beanie": "A woven cap. Keeps your head warm, one day.",
+	&"wood_chestplate": "Wood strapped to your chest: hits hurt a fifth less, and two more bag slots.",
+	&"fiber_dress": "A long woven dress with deep folds: four more bag slots.",
+	&"fiber_belt": "Things hang off it: two more hotbar slots.",
+	&"fiber_pack": "A woven pack on a wood frame: twelve more bag slots.",
+	&"sack": "Holds eight slots of things in one. Right click to open it. No sacks in sacks.",
 	&"dirt": "Earth, dug up.",
 	&"sand": "Dug-up sand.",
 	&"terracotta": "Hard red earth from deep under the desert.",
@@ -382,14 +417,27 @@ static func def(id: StringName) -> Dictionary:
 static func display_name(id: StringName) -> String:
 	return str(def(id).get("name", id))
 
+const STACK_MAX := 10000
+
 static func max_stack(id: StringName) -> int:
-	return int(def(id).get("stack", 1))
+	return STACK_MAX if int(def(id).get("stack", 1)) > 1 else 1
+
+static func count_text(n: int) -> String:
+	if n < 10000:
+		return str(n)
+	return "%dK" % (n / 1000)
 
 static func kind(id: StringName) -> int:
 	return int(def(id).get("kind", Kind.RESOURCE))
 
 static func prefers_hotbar(id: StringName) -> bool:
-	return kind(id) != Kind.RESOURCE
+	return kind(id) != Kind.RESOURCE and kind(id) != Kind.WEARABLE
+
+static func wear(id: StringName) -> String:
+	return str(def(id).get("wear", ""))
+
+static func holds(id: StringName) -> int:
+	return int(def(id).get("holds", 0))
 
 static func action(id: StringName, primary: bool) -> Dictionary:
 	var use: Dictionary = def(id).get("use", {})

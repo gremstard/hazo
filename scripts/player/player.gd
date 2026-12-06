@@ -249,7 +249,7 @@ func _build_head_rig() -> void:
 		push_error("HazoPlayer: no Skeleton3D under %s." % character_root.name)
 		return
 	skeleton = found[0] as Skeleton3D
-	_fix_motion_scale()
+	fix_motion_scale(skeleton)
 
 	head_attachment = BoneAttachment3D.new()
 	head_attachment.name = "HeadAttachment"
@@ -281,7 +281,7 @@ func _on_setting_changed(section: StringName, key: StringName, value: Variant) -
 		&"rotation_tfps":
 			head_camera.rotation_tfps = float(value)
 
-func _fix_motion_scale() -> void:
+static func fix_motion_scale(skeleton: Skeleton3D) -> void:
 	var hips := skeleton.find_bone(&"Hips")
 	if hips < 0:
 		return

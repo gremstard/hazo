@@ -104,7 +104,7 @@ void fragment() {
 
 		float glint = pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 6.0);
 		ALBEDO = mix(c, ORE_PYRITE, solid);
-		EMISSION = ORE_PYRITE * (0.12 + 0.45 * glint) * solid;
+		EMISSION = ORE_PYRITE * (0.14 + 0.5 * glint) * solid;
 	}
 #endif
 }

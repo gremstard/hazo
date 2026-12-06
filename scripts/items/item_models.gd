@@ -29,7 +29,7 @@ static func _primitive(p: Dictionary) -> PrimitiveMesh:
 		"cyl":
 			var c := CylinderMesh.new()
 			c.top_radius = float(p.get("r", 0.05))
-			c.bottom_radius = c.top_radius
+			c.bottom_radius = float(p.get("r2", c.top_radius))
 			c.height = float(p.get("h", 0.3))
 			c.radial_segments = 10
 			c.rings = 1

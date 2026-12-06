@@ -151,6 +151,15 @@ func server_pickup(peer: int, key: String) -> void:
 		if Net.use != null:
 			Net.use.give_item(p, h[0], int(h[1]))
 		return
+	if it.has("c"):
+		if not p.inventory.put({"id": it["id"], "n": int(it["n"]),
+				"c": HazoInventory._unpack(it["c"])}):
+			return
+		_push_inventory(p)
+		Net.notify_picked(peer, str(it["id"]), int(it["n"]))
+		_remove(key)
+		Net.broadcast_gone(key)
+		return
 	var left := p.inventory.add(it["id"], int(it["n"]))
 	if left == int(it["n"]):
 		return
@@ -168,6 +177,9 @@ func server_move(peer: int, fc: int, fi: int, tc: int, ti: int, count: int) -> v
 	if p == null or p.is_dead():
 		return
 	if p.inventory.move(fc, fi, tc, ti, count):
+		if fc == HazoInventory.Place.GEAR or tc == HazoInventory.Place.GEAR:
+			for spilled in p.inventory.fit_to_gear():
+				drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)
 		_push_inventory(p)
 
 func server_drop(peer: int, c: int, i: int, count: int) -> void:
@@ -177,9 +189,12 @@ func server_drop(peer: int, c: int, i: int, count: int) -> void:
 	var s := p.inventory.take(c, i, count)
 	if s.is_empty():
 		return
+	if c == HazoInventory.Place.GEAR:
+		for spilled in p.inventory.fit_to_gear():
+			drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)
 	_push_inventory(p)
 	var ahead := p.global_position + p.global_transform.basis.z * -0.9
-	drop_at(s["id"], int(s["n"]), ahead)
+	drop_slot(s, ahead)
 
 func server_remove(key: String) -> void:
 	_remove(key)
@@ -208,28 +223,35 @@ func loose_on_ray(origin: Vector3, dir: Vector3, reach: float, ids: Array) -> St
 			best = it["key"]
 	return best
 
-func drop_at(id: StringName, n: int, at: Vector3) -> void:
+func drop_at(id: StringName, n: int, at: Vector3, contents: Array = []) -> void:
 	var key := "d:%d" % _next_drop
 	_next_drop += 1
 	var ground := biomes.height(at.x, at.z)
 	var it := {"key": key, "id": id, "n": n,
 			"pos": Vector3(at.x, maxf(ground, biomes.sea_level - 30.0), at.z),
 			"yaw": randf() * TAU}
+	if not contents.is_empty():
+		it["c"] = HazoInventory._pack(contents)
 	dropped[key] = it
 	_show_drop(it)
 	Net.broadcast_drop(key, it)
 
+func drop_slot(s: Dictionary, at: Vector3) -> void:
+	if not s.is_empty():
+		drop_at(s["id"], int(s["n"]), at, s.get("c", []))
+
 func drop_everything(p: HazoPlayer) -> void:
 	var at := p.global_position
 	var k := 0
-	for c in [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG]:
+	for c in [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG, HazoInventory.Place.GEAR]:
 		for i in p.inventory.slots(c).size():
 			var s := p.inventory.take(c, i)
 			if s.is_empty():
 				continue
 			var a := float(k) * 2.399963
-			drop_at(s["id"], int(s["n"]), at + Vector3(cos(a), 0.0, sin(a)) * (0.4 + 0.25 * sqrt(float(k))))
+			drop_slot(s, at + Vector3(cos(a), 0.0, sin(a)) * (0.4 + 0.25 * sqrt(float(k))))
 			k += 1
+	p.inventory.fit_to_gear()
 	_push_inventory(p)
 
 func _push_inventory(p: HazoPlayer) -> void:

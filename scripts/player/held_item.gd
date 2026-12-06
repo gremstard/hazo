@@ -79,7 +79,7 @@ func _local(_delta: float) -> void:
 		if act.is_empty():
 			continue
 		var kind := str(act["act"])
-		if kind in ["place", "rotate"]:
+		if kind in ["place", "rotate", "open_sack"]:
 			_armed[primary] = false
 		_ready_at = now + float(act.get("cd", 0.5))
 		_do(primary, act, kind)
@@ -98,6 +98,10 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 		"rotate":
 			if HazoBuilding.current != null:
 				HazoBuilding.current.rotate_steps += 1
+			return
+		"open_sack":
+			if HazoInventoryHud.current != null:
+				HazoInventoryHud.current.open_sack_in_hand(player.held_slot)
 			return
 	_play(kind)
 	var cam := get_viewport().get_camera_3d()

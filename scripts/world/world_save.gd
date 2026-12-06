@@ -64,7 +64,7 @@ static func player_record(p: HazoPlayer) -> Dictionary:
 
 static func restore_player(p: HazoPlayer, r: Dictionary) -> void:
 	var inv: Array = r.get("inv", [])
-	if inv.size() == 2:
+	if inv.size() >= 2:
 		for place in inv:
 			for i in (place as Array).size():
 				var slot: Array = place[i]
@@ -76,6 +76,7 @@ static func restore_player(p: HazoPlayer, r: Dictionary) -> void:
 				elif not HazoItems.exists(id):
 					place[i] = []
 		p.inventory.from_wire(inv)
+		p.inventory.fit_to_gear()
 	p._yaw = float(r.get("yaw", p._yaw))
 	p.net_health = float(r.get("health", p.net_health))
 	p.net_food = float(r.get("food", p.net_food))
