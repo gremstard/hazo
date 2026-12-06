@@ -10,10 +10,7 @@ const SHRINK_TO := 0.4
 const REMOVE_R := 0.2
 const RECHECK := 1.0
 
-const _CARVE := preload("res://shaders/toon_prop_carve.gdshader")
-const _CARVE_ORE := preload("res://shaders/toon_prop_carve_ore.gdshader")
 const INNER_WOOD := Color(0.86, 0.70, 0.46)
-const INNER_STONE := Color(0.70, 0.70, 0.72)
 
 var instancer: Node3D
 var library: Resource
@@ -214,18 +211,24 @@ func _apply(key: String) -> void:
 		var t := _trunk(int(e["item"]), _cut_y(e))
 		var progress := 1.0 - float(e["left"]) / maxf(1.0, float(e["full"]))
 		var felled := float(e["felled_at"]) >= 0.0
-		for m in c["mats"]:
-			var sm := m as ShaderMaterial
-			sm.set_shader_parameter(&"carve_mode", 1 if progress > 0.0 else 0)
-			sm.set_shader_parameter(&"notch_at", Vector3(t["c"].x, _cut_y(e), t["c"].y))
-			sm.set_shader_parameter(&"notch_dir", e["dir"])
-			sm.set_shader_parameter(&"notch_r", t["r"])
-			sm.set_shader_parameter(&"notch_depth", t["r"] * 2.2 * progress)
-			sm.set_shader_parameter(&"keep", 1 if felled else 0)
 		if felled and not c.has("pivot"):
 			_fell(key, e, c, t)
 		elif not felled and c.has("pivot"):
 			_unfell(c)
+		if not felled:
+			_show_notch(c, e, t, t["r"] * 2.2 * progress)
+
+func _show_notch(c: Dictionary, e: Dictionary, t: Dictionary, depth: float) -> void:
+	if not c.has("mesh") or is_equal_approx(float(c.get("shown", -1.0)), depth):
+		return
+	c["shown"] = depth
+	var mi: MeshInstance3D = c["mesh"]
+	mi.mesh = c["whole"] if depth <= 0.0 else \
+			HazoNotch.build(c["whole"], _cut(e, t, depth), HazoNotch.Keep.NOTCHED, INNER_WOOD)
+
+func _cut(e: Dictionary, t: Dictionary, depth: float) -> Dictionary:
+	return {"c": t["c"], "r": t["r"], "y": _cut_y(e), "dir": e["dir"], "depth": depth,
+			"hull": t["hull"]}
 
 func _cut_y(e: Dictionary) -> float:
 	return NOTCH_HEIGHT / maxf((e["xf"] as Transform3D).basis.get_scale().y, 0.01)
@@ -237,7 +240,7 @@ func _build(key: String, e: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "W_" + key.replace(":", "_")
 	add_child(root)
-	var c := {"root": root, "mats": []}
+	var c := {"root": root}
 	var mesh: Mesh = it.call(&"get_mesh", 0)
 	var stone := str(use._kinds.get(int(e["item"]), {}).get("kind", "")) == "stone" if use != null else false
 	if mesh != null and not Net.dedicated:
@@ -247,8 +250,7 @@ func _build(key: String, e: Dictionary) -> Dictionary:
 			mi.layers |= HazoCracks.RENDER_LAYER
 		root.add_child(mi)
 		c["mesh"] = mi
-		if e["mode"] == "fell":
-			c["mats"] = _carve_materials(mi, stone)
+		c["whole"] = mesh
 	var body := StaticBody3D.new()
 	body.set_meta(&"worked", key)
 	body.collision_layer = int(it.call(&"get_collision_layer"))
@@ -264,24 +266,11 @@ func _build(key: String, e: Dictionary) -> Dictionary:
 	c["body"] = body
 	return c
 
-func _carve_materials(mi: MeshInstance3D, stone: bool) -> Array:
-	var out := []
-	for s in mi.mesh.get_surface_count():
-		var src := mi.mesh.surface_get_material(s) as ShaderMaterial
-		if src == null:
-			continue
-		var m := src.duplicate() as ShaderMaterial
-		m.shader = _CARVE_ORE if stone else _CARVE
-		m.set_shader_parameter(&"inner_color", INNER_STONE if stone else INNER_WOOD)
-		mi.set_surface_override_material(s, m)
-		out.append(m)
-	return out
-
 func _trunk(item: int, y: float) -> Dictionary:
 	var ck := "%d:%.2f" % [item, y]
 	if _trunks.has(ck):
 		return _trunks[ck]
-	var out := {"c": Vector2.ZERO, "r": 0.15}
+	var out := {"c": Vector2.ZERO, "r": 0.15, "hull": PackedVector2Array()}
 	var it := _item(item)
 	if it == null:
 		return out
@@ -338,6 +327,7 @@ func _trunk(item: int, y: float) -> Dictionary:
 		for p in pts:
 			r += p.distance_to(c)
 		out = {"c": c, "r": r / pts.size()}
+	out["hull"] = HazoNotch.hull_of(pts, out["c"], out["r"])
 	_trunks[ck] = out
 	return out
 
@@ -357,15 +347,13 @@ func _fell(key: String, e: Dictionary, c: Dictionary, t: Dictionary) -> void:
 	pivot.set_meta(&"at", pivot.global_position)
 	c["pivot"] = pivot
 	if c.has("mesh"):
+		var cut := _cut(e, t, float(t["r"]) * 2.2)
 		var top := MeshInstance3D.new()
-		top.mesh = (c["mesh"] as MeshInstance3D).mesh
+		top.mesh = HazoNotch.build(c["whole"], cut, HazoNotch.Keep.TOP, INNER_WOOD)
 		pivot.add_child(top)
 		top.global_transform = xf
-		var mats := _carve_materials(top, false)
-		for m in mats:
-			(m as ShaderMaterial).set_shader_parameter(&"keep", 2)
-			(m as ShaderMaterial).set_shader_parameter(&"notch_at", Vector3(t["c"].x, y, t["c"].y))
-		c["top_mats"] = mats
+		(c["mesh"] as MeshInstance3D).mesh = HazoNotch.build(c["whole"], cut, HazoNotch.Keep.STUMP, INNER_WOOD)
+		c["shown"] = -1.0
 	var body: StaticBody3D = c["body"]
 	for child in body.get_children():
 		child.queue_free()
@@ -382,7 +370,7 @@ func _unfell(c: Dictionary) -> void:
 	if is_instance_valid(c["pivot"]):
 		(c["pivot"] as Node).queue_free()
 	c.erase("pivot")
-	c.erase("top_mats")
+	c["shown"] = -1.0
 	var body: StaticBody3D = c["body"]
 	var key: String = body.get_meta(&"worked")
 	for child in body.get_children():

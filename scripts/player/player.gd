@@ -333,7 +333,7 @@ func _ensure_swim_state() -> void:
 	var blend := AnimationNodeBlendSpace1D.new()
 	blend.min_space = 0.0
 	blend.max_space = SWIM_FAST
-	for pt in [[&"ual1/Swim_Idle_Loop", 0.0], [&"ual1/Swim_Fwd_Loop", SWIM_SPEED]]:
+	for pt in [[&"ual1/Swim_Idle", 0.0], [&"ual1/Swim_Fwd", SWIM_SPEED]]:
 		var a := AnimationNodeAnimation.new()
 		a.animation = pt[0]
 		blend.add_blend_point(a, pt[1], -1, StringName(str(pt[0]).get_file()))
@@ -404,9 +404,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pitch += dy if GameSettings.invert_y else -dy
 		_pitch = clampf(_pitch, -config.pitch_limit_degrees, config.pitch_limit_degrees)
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
-			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+			and (event as InputEventMouseButton).button_index in CAPTURE_BUTTONS:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+const CAPTURE_BUTTONS := [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]
 
 func _set_view(third: bool) -> void:
 	_third_person = third
@@ -1154,13 +1157,20 @@ func _travel(to: StringName) -> void:
 	_anim_state = to
 	_playback.travel(to)
 
+const ANIM_SPEED_RISE := 12.0
+const ANIM_SPEED_FALL := 6.0
+var _anim_speed := 0.0
+
 const HOP_ANIM_AIR := 0.85
 
 func _update_animation(delta: float) -> void:
 	if animation_tree == null or _playback == null:
 		return
 	_anim_air = _anim_air + delta if state == State.AIRBORNE else 0.0
-	var speed: float = Vector3(velocity.x, 0.0, velocity.z).length() if is_local() else net_speed
+	var raw: float = Vector3(velocity.x, 0.0, velocity.z).length() if is_local() else net_speed
+	var k := ANIM_SPEED_RISE if raw > _anim_speed else ANIM_SPEED_FALL
+	_anim_speed = lerpf(_anim_speed, raw, 1.0 - exp(-k * delta))
+	var speed := _anim_speed
 	var move := _move_blend(speed, delta)
 
 	match state:
