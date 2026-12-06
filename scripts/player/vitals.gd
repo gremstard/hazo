@@ -119,6 +119,18 @@ func _tick_statuses(delta: float) -> void:
 		if float(_timers[bit]) <= 0.0:
 			clear_status(bit)
 
+static func action_cost(act: Dictionary, c: SurvivalConfig) -> float:
+	if act.has("st"):
+		return float(act["st"])
+	match str(act.get("act", "")):
+		"hit": return c.cost_hit
+		"swing": return c.cost_swing
+		"jab": return c.cost_jab
+		"swipe": return c.cost_swipe
+		"throw": return c.cost_throw
+		"spark": return c.cost_spark
+	return 0.0
+
 static func can_exert(player: HazoPlayer) -> bool:
 	return player.net_stamina > 0.0 and not (player.net_status & EXHAUSTED)
 

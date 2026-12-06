@@ -51,6 +51,7 @@ static var current: HazoWorld
 func _ready() -> void:
 	current = self
 	players = Session.players
+	HazoMods.load_all()
 	Music.stop()
 	if terrain == null or players == null or biomes == null:
 		push_error("HazoWorld: biomes / terrain / players not wired.")
@@ -125,6 +126,7 @@ func _ready() -> void:
 	Chat.active = true
 	Net.register_terrain_editor(_apply_terrain_edit)
 	Net.register_respawner(respawn)
+	HazoMods.world_ready.call_deferred(self, HazoWorldFile.active())
 
 var climate_image: Image
 var _trample: HazoSnowTrample
@@ -223,6 +225,8 @@ func _apply_settings() -> void:
 	var world := HazoWorldFile.active()
 	biomes.seed = world.numeric()
 	biomes.map_type = world.resolved_map_type()
+	if multiplayer.is_server():
+		biomes.flat = world.flat
 	_setup_clock(world)
 	var img := biomes.bake_biome_map(world.biome_map_size())
 	if terrain_material != null:
@@ -271,6 +275,8 @@ func _apply_vegetation_density() -> void:
 	if lib == null:
 		return
 	var mult: float = GameSettings.vegetation_density
+	if biomes.flat:
+		mult = 0.0
 	for id in lib.call("get_all_item_ids"):
 		var item = lib.call("get_item", id)
 		if item == null:
@@ -332,6 +338,9 @@ var _spawn_rng := RandomNumberGenerator.new()
 func spawn_point_for(peer_id: int) -> Vector2:
 	if spawn_hint != Vector2.ZERO:
 		return _find_land(spawn_hint)
+	if biomes.flat:
+		return Vector2.ZERO if peer_id == 1 else \
+				Vector2(cos(float(peer_id % 628) * 0.01), sin(float(peer_id % 628) * 0.01)) * 3.0
 	var rule: int = HazoGameType.rules(Net.game_type)["spawn"]
 	if rule == HazoGameType.Spawn.RANDOM_COAST:
 		return _random_coast_spawn()

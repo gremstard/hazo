@@ -32,6 +32,8 @@ var fall_damage := true
 var created := 0
 var last_played := 0
 var time_of_day := 0.3
+var flat := false
+var mod_world := ""
 var path := ""
 var state: Variant = {}
 
@@ -81,7 +83,8 @@ func to_dict() -> Dictionary:
 	return {"format": FORMAT, "name": name, "seed": seed_text, "map_type": map_type,
 			"game_type": game_type, "day_minutes": day_minutes, "map_detail": map_detail,
 			"fall_damage": fall_damage, "created": created, "last_played": last_played, "time_of_day": time_of_day,
-			"game_version": HazoVersion.current(), "state": state}
+			"game_version": HazoVersion.current(), "flat": flat, "mod_world": mod_world,
+			"state": state}
 
 static func from_dict(d: Dictionary) -> HazoWorldFile:
 	var w := HazoWorldFile.new()
@@ -95,6 +98,8 @@ static func from_dict(d: Dictionary) -> HazoWorldFile:
 	w.created = int(d.get("created", 0))
 	w.last_played = int(d.get("last_played", 0))
 	w.time_of_day = clampf(float(d.get("time_of_day", 0.3)), 0.0, 1.0)
+	w.flat = bool(d.get("flat", false))
+	w.mod_world = str(d.get("mod_world", ""))
 	w.state = d.get("state", {})
 	return w
 

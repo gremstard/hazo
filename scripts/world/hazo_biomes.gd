@@ -23,6 +23,8 @@ const WEIGHT_EPSILON := 0.002
 		emit_changed()
 @export var border_falloff: float = 260.0
 @export var sea_level: float = 0.0
+@export var flat := false
+@export var flat_height := 3.0
 @export var seed: int = 1337:
 	set(v):
 		seed = v
@@ -216,6 +218,8 @@ func land_mask(x: float, z: float) -> float:
 	return 1.0 - smoothstep(0.0, border_falloff, sqrt(dx * dx + dz * dz))
 
 func base_height(x: float, z: float) -> float:
+	if flat:
+		return sea_level + flat_height
 	return _base_and_river(x, z).x
 
 func _base_and_river(x: float, z: float) -> Vector2:
@@ -377,6 +381,8 @@ func _ground(base: float, w: PackedFloat32Array, x: float, z: float, carve: floa
 	return Vector2(_iced(h, ice, x, z), frozen)
 
 func height(x: float, z: float) -> float:
+	if flat:
+		return sea_level + flat_height
 	var br := _base_and_river(x, z)
 	var base := br.x
 	var w := weights_from(base, x, z)
@@ -412,6 +418,8 @@ func zone_for(biome: int, base: float, grass_weight: float,
 	return Zone.GRASS_EDGE
 
 func height_and_zone(x: float, z: float) -> Vector2:
+	if flat:
+		return Vector2(sea_level + flat_height, float(Zone.GRASS_CORE))
 	var br := _base_and_river(x, z)
 	var base := br.x
 	var w := weights_from(base, x, z)
@@ -528,6 +536,10 @@ func hybrid_partner(first: int, x: float, z: float) -> int:
 	return pick if pick < first else pick + 1
 
 func weights(x: float, z: float) -> PackedFloat32Array:
+	if flat:
+		var w := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, float(Biome.GRASSLAND), -1.0])
+		w[Biome.GRASSLAND] = 1.0
+		return w
 	return weights_from(base_height(x, z), x, z)
 
 func biome_at(x: float, z: float) -> Biome:

@@ -62,6 +62,8 @@ func _exit_tree() -> void:
 
 func _cell_items(cell: Vector2i) -> Array:
 	var out := []
+	if biomes.flat:
+		return out
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([biomes.seed, cell.x, cell.y, 9173])
 	var half := biomes.map_size * 0.5

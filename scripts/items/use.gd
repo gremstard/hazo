@@ -137,6 +137,11 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	var now := _now()
 	if now < float(_ready_at.get(peer, 0.0)):
 		return
+	var cost := HazoVitals.action_cost(act, p.survival)
+	if cost > 0.0 and p.vitals != null:
+		if not HazoVitals.can_exert(p):
+			return
+		p.vitals.spend(cost)
 	_ready_at[peer] = now + float(act.get("cd", 0.5)) * COOLDOWN_SLACK
 	var eye := p.eye_position()
 	if origin.distance_to(eye) > 1.5:
@@ -280,6 +285,10 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 	var normal: Vector3 = hit["normal"]
 	if body is HazoPlayer:
 		_hurt(p, body as HazoPlayer, float(act.get("dmg", 0.0)), point, normal)
+		return true
+	var target := target_of(body)
+	if target != null:
+		_hit_target(p, target, act, point, normal, dir)
 		return true
 	if body is Node and (body as Node).has_meta(&"structure"):
 		var b := HazoBuilding.current
@@ -462,6 +471,24 @@ func _hurt(from: HazoPlayer, to: HazoPlayer, dmg: float, point: Vector3, normal:
 		to.vitals.add_status(HazoVitals.Status.BLEEDING, to.survival.bleed_seconds)
 	Net.hit_fx(point, normal, "flesh")
 
+const TARGET_GROUP := &"hazo_target"
+
+static func target_of(body: Object) -> Node:
+	var n := body as Node
+	while n != null:
+		if n.is_in_group(TARGET_GROUP) and n.has_method(&"hazo_hit"):
+			return n
+		n = n.get_parent()
+	return null
+
+func _hit_target(p: HazoPlayer, target: Node, act: Dictionary, point: Vector3,
+		normal: Vector3, dir: Vector3) -> void:
+	var info := {"dmg": float(act.get("dmg", 0.0)), "point": point, "normal": normal,
+			"dir": dir, "act": str(act.get("act", "")), "item": str(p.held_id()),
+			"peer": p.owner_peer}
+	target.call(&"hazo_hit", info)
+	Net.target_fx(target.get_path(), info)
+
 func give_item(p: HazoPlayer, id: StringName, n: int) -> void:
 	if n <= 0:
 		return
@@ -503,8 +530,15 @@ func _physics_process(delta: float) -> void:
 		if not hit.is_empty() or float(d["t"]) > 6.0:
 			_darts.erase(d)
 			var at: Vector3 = to if hit.is_empty() else hit["position"]
+			var tgt := target_of(hit["collider"]) if not hit.is_empty() else null
 			if not hit.is_empty() and hit["collider"] is HazoPlayer and is_instance_valid(thrower):
 				_hurt(thrower, hit["collider"] as HazoPlayer, float(d["dmg"]), at, hit["normal"])
+			elif tgt != null and is_instance_valid(thrower):
+				var info := {"dmg": float(d["dmg"]), "point": at, "normal": hit["normal"],
+						"dir": (d["vel"] as Vector3).normalized(), "act": "throw",
+						"item": str(d["id"]), "peer": thrower.owner_peer}
+				tgt.call(&"hazo_hit", info)
+				Net.target_fx(tgt.get_path(), info)
 			elif not hit.is_empty() and (hit["collider"] as Node).has_meta(&"structure") \
 					and HazoBuilding.current != null:
 				HazoBuilding.current.server_damage(int((hit["collider"] as Node).get_meta(&"structure")), 2.0)

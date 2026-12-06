@@ -13,6 +13,7 @@ var _path: Label
 var _back := Callable()
 
 func _ready() -> void:
+	HazoMods.load_all()
 	if "--server" in OS.get_cmdline_user_args():
 		_start_dedicated.call_deferred()
 		return
@@ -184,6 +185,10 @@ func _show_play() -> void:
 
 func _show_other() -> void:
 	var entries := [["Mods", _show_mods]]
+	for w in HazoMods.worlds:
+		entries.append([str(w["name"]), func():
+			HazoCodex.recording = true
+			_play_world(HazoMods.world_file(w))])
 	entries.append(["Codex", _show_codex])
 	entries.append(["Credits", _show_credits])
 	_list(["other"], entries, _show_main)
@@ -377,7 +382,7 @@ func _unused_name() -> String:
 func _play_world(w: HazoWorldFile) -> void:
 	HazoWorldFile.current = w
 	Net.play_offline()
-	_enter_world(w.name, HazoWorldFile.MAP_TYPE_NAMES[w.resolved_map_type()])
+	_enter_world(w.name, "Flat" if w.flat else HazoWorldFile.MAP_TYPE_NAMES[w.resolved_map_type()])
 
 static func saved_servers() -> Array:
 	var c := ConfigFile.new()
@@ -520,10 +525,23 @@ func _show_mods() -> void:
 	top.add_child(field)
 	top.add_child(UiKit.button("Search", func(): search.call(), 120))
 	_root_box.add_child(top)
+	_root_box.add_child(UiKit.title("INSTALLED", 18))
+	if HazoMods.mods.is_empty():
+		_root_box.add_child(UiKit.caption("None. Put a mod's folder in the mods folder and restart."))
+	for m in HazoMods.mods:
+		var line := "%s %s" % [m["name"], m["version"]]
+		if not str(m["error"]).is_empty():
+			line += "  -  not loaded: " + str(m["error"])
+		elif not str(m["description"]).is_empty():
+			line += "  -  " + str(m["description"])
+		_root_box.add_child(UiKit.caption(line))
+	_root_box.add_child(UiKit.title("ON GITHUB", 18))
 	_root_box.add_child(status)
 	_root_box.add_child(UiKit.scroll(list))
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
+	buttons.add_theme_constant_override("separation", 10)
+	buttons.add_child(UiKit.button("Open mods folder", func(): OS.shell_open(HazoMods.folder()), 260))
 	buttons.add_child(UiKit.button("Back", _show_other, 140))
 	_root_box.add_child(buttons)
 	search.call()

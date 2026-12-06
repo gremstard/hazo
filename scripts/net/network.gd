@@ -260,6 +260,8 @@ func collect_world_config() -> Dictionary:
 	cfg["day_minutes"] = w.day_minutes
 	cfg["map_detail"] = w.map_detail
 	cfg["fall_damage"] = w.fall_damage
+	cfg["flat"] = w.flat
+	cfg["mod_world"] = w.mod_world
 	var cycle := get_tree().root.find_child("DayCycle", true, false)
 	if cycle != null:
 		cfg["phase"] = cycle.get("phase")
@@ -283,6 +285,8 @@ func receive_world_config(cfg: Dictionary) -> void:
 	w.day_minutes = int(cfg.get("day_minutes", HazoWorldFile.DEFAULT_DAY_LENGTH))
 	w.map_detail = int(cfg.get("map_detail", 1))
 	w.fall_damage = bool(cfg.get("fall_damage", true))
+	w.flat = bool(cfg.get("flat", false))
+	w.mod_world = str(cfg.get("mod_world", ""))
 	HazoWorldFile.current = w
 	status.emit("Received world settings from host")
 	world_config_received.emit()
@@ -624,6 +628,19 @@ func hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 func _hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	if use != null and not dedicated:
 		use.show_fx(point, normal, kind)
+
+func target_fx(path: NodePath, info: Dictionary) -> void:
+	_target_fx.rpc(path, info)
+
+@rpc("authority", "call_local", "unreliable")
+func _target_fx(path: NodePath, info: Dictionary) -> void:
+	if dedicated:
+		return
+	var n := get_tree().root.get_node_or_null(path)
+	if n != null and n.has_method(&"hazo_hit_fx"):
+		n.call(&"hazo_hit_fx", info)
+	if use != null:
+		use.show_fx(info.get("point", Vector3.ZERO), info.get("normal", Vector3.UP), "wood_dull")
 
 var cracks: HazoCracks
 

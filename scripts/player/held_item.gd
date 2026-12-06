@@ -79,6 +79,8 @@ func _local(_delta: float) -> void:
 		if act.is_empty():
 			continue
 		var kind := str(act["act"])
+		if HazoVitals.action_cost(act, player.survival) > 0.0 and not HazoVitals.can_exert(player):
+			continue
 		if kind in ["place", "rotate", "open_sack"]:
 			_armed[primary] = false
 		_ready_at = now + float(act.get("cd", 0.5))

@@ -49,7 +49,7 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 	if block_bottom > max_h + margin:
 		out_buffer.fill_f(1.0, CHANNEL)
 		return
-	var caves: bool = biomes.caves_enabled and block_top > biomes.cave_floor \
+	var caves: bool = biomes.caves_enabled and not biomes.flat and block_top > biomes.cave_floor \
 			and lod <= biomes.cave_max_lod
 	if block_top < min_h - margin and not caves:
 		out_buffer.fill_f(-1.0, CHANNEL)
@@ -125,7 +125,7 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 			var inside: bool = px > 0 and px <= size.x and pz > 0 and pz <= size.z
 			if inside:
 				var zone := int(hb.y)
-				if step == 1 << VEGETATION_LOD and biomes.cave_mouth(wx, wz, hb.x,
+				if step == 1 << VEGETATION_LOD and not biomes.flat and biomes.cave_mouth(wx, wz, hb.x,
 						biomes.cave_profile(zone)):
 					zone = HazoBiomes.Zone.UNDERGROUND
 				biome_ids[(pz - 1) * size.x + (px - 1)] = zone
