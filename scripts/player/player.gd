@@ -37,12 +37,17 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_death_spot: Vector3 = Vector3.ZERO
 @export var net_held: String = ""
 @export var net_air: float = 100.0
+@export var net_guard: bool = false
 
 @export var survival: SurvivalConfig
 var vitals: HazoVitals
 var inventory := HazoInventory.new()
 var held_slot := 0
 var held: HazoHeld
+var guarding := false
+var guard_since := 0.0
+var _guard_locked_until := 0.0
+var _kick := Vector2.ZERO
 
 var state: State = State.AIRBORNE
 var gear: Gear = Gear.WALK
@@ -372,6 +377,7 @@ const BTN_TOGGLE := 8
 const BTN_ROLL := 16
 const BTN_UP := 32
 const BTN_DOWN := 64
+const BTN_BLOCK := 128
 
 func _sample_device_input() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
@@ -393,6 +399,9 @@ func _sample_device_input() -> void:
 		buttons |= BTN_TOGGLE
 	if Input.is_action_pressed(&"roll"):
 		buttons |= BTN_ROLL
+	var inv := HazoInventoryHud.current
+	if Input.is_action_pressed(&"block") and (inv == null or not inv.open):
+		buttons |= BTN_BLOCK
 	if dev_fly:
 		if Input.is_physical_key_pressed(KEY_Q):
 			buttons |= BTN_UP
@@ -440,9 +449,31 @@ func _gather_input() -> void:
 		_crouch_buffer = config.jump_buffer
 
 	_crouching = hold_now or _crouch_toggled
+	_update_guard((buttons & BTN_BLOCK) != 0)
 	if not _crouching and _current_height < config.stand_height - 0.05 \
 			and _blocked_above(config.stand_height):
 		_crouching = true
+
+func _update_guard(want: bool) -> void:
+	var now := HazoCombat.now()
+	var can := want and not is_dead() and HazoCombat.block_of(held_id()) > 0.0 \
+			and state in [State.GROUNDED, State.AIRBORNE]
+	if can and not guarding and now >= _guard_locked_until:
+		guarding = true
+		guard_since = now
+	elif not can and guarding:
+		guarding = false
+		_guard_locked_until = now + survival.guard_relock
+
+func break_guard(seconds: float) -> void:
+	guarding = false
+	_guard_locked_until = HazoCombat.now() + seconds
+
+func facing() -> Vector3:
+	return _facing()
+
+func camera_kick(deg: Vector2) -> void:
+	_kick += deg
 
 func _wish_dir() -> Vector3:
 	if not _has_move:
@@ -518,6 +549,7 @@ func _publish() -> void:
 		net_protect_for = maxf(0.0, net_protect_for - get_physics_process_delta_time())
 	net_speed = _prev_speed
 	net_crouching = _crouching
+	net_guard = guarding
 	var h := str(held_id())
 	if net_held != h:
 		net_held = h
@@ -542,6 +574,7 @@ func _apply_remote(delta: float) -> void:
 	state = net_state as State
 	gear = net_gear as Gear
 	_crouching = net_crouching
+	guarding = net_guard
 	_target_height = config.crouch_height if _crouching else config.stand_height
 	_apply_height(delta)
 
@@ -595,6 +628,8 @@ func _resolve_gear() -> Gear:
 	if not _has_move:
 		return Gear.WALK
 	if not HazoVitals.can_exert(self) or net_status & HazoVitals.Status.BROKEN_LEG:
+		return Gear.WALK
+	if guarding:
 		return Gear.WALK
 	if _gear_engaged and _jump_held:
 		return Gear.SPRINT if _gear_mod else Gear.RUN
@@ -966,8 +1001,9 @@ func _push_camera_state() -> void:
 	if net_status & HazoVitals.Status.SEASICK:
 		var t := Time.get_ticks_msec() / 1000.0
 		sway = Vector2(sin(t * 1.1) * 2.5, sin(t * 0.7) * 3.0)
-	head_camera.pitch = _pitch + sway.x
-	head_camera.yaw = rad_to_deg(_yaw) + sway.y
+	_kick = _kick.lerp(Vector2.ZERO, 1.0 - exp(-14.0 * get_physics_process_delta_time()))
+	head_camera.pitch = _pitch + sway.x + _kick.x
+	head_camera.yaw = rad_to_deg(_yaw) + sway.y + _kick.y
 
 func _travel(to: StringName) -> void:
 	if _playback == null or _anim_state == to:
@@ -1022,6 +1058,7 @@ func is_dead() -> bool:
 	return net_health <= 0.0
 
 func die(cause: String) -> void:
+	guarding = false
 	if not is_server() or is_dead():
 		return
 	net_death_cause = cause

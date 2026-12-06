@@ -30,6 +30,8 @@ func _process(delta: float) -> void:
 		id = &""
 	if id != _shown:
 		_show(id)
+	if arm != null:
+		arm.guard = player.guarding and not player.is_dead()
 	if player.is_local():
 		_local(delta)
 
@@ -71,6 +73,8 @@ func _local(_delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if now < _ready_at:
 		return
+	if player.guarding:
+		return
 	for primary in [true, false]:
 		var action := &"use_primary" if primary else &"use_secondary"
 		if not _armed[primary] or not Input.is_action_pressed(action):
@@ -109,7 +113,7 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var wait := STRIKE_AT if kind in ["hit", "swing", "jab", "swipe"] else 0.05
+	var wait := STRIKE_AT if kind in HazoCombat.MELEE else 0.05
 	get_tree().create_timer(wait).timeout.connect(func():
 		if not is_instance_valid(player) or player.is_dead():
 			return
@@ -119,9 +123,12 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 		var origin := c.global_position
 		var dir := -c.global_transform.basis.z
 		var claim := {}
-		if Net.use != null and kind in ["hit", "swing", "jab", "swipe"]:
+		if Net.use != null and kind in HazoCombat.MELEE:
 			claim = Net.use.local_claim(origin, dir, float(act.get("reach", 2.3)), [player.get_rid()])
 		Net.use_item(primary, origin, dir, claim))
+
+func stagger(seconds: float) -> void:
+	_ready_at = maxf(_ready_at, Time.get_ticks_msec() / 1000.0 + seconds)
 
 func _play(kind: String) -> void:
 	if arm != null:

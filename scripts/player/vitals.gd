@@ -129,6 +129,7 @@ static func action_cost(act: Dictionary, c: SurvivalConfig) -> float:
 		"swipe": return c.cost_swipe
 		"throw": return c.cost_throw
 		"spark": return c.cost_spark
+		"overhead": return c.cost_overhead
 	return 0.0
 
 static func can_exert(player: HazoPlayer) -> bool:

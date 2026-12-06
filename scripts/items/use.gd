@@ -137,6 +137,8 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	var now := _now()
 	if now < float(_ready_at.get(peer, 0.0)):
 		return
+	if p.guarding:
+		return
 	var cost := HazoVitals.action_cost(act, p.survival)
 	if cost > 0.0 and p.vitals != null:
 		if not HazoVitals.can_exert(p):
@@ -160,6 +162,8 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 			_strike(p, act, origin, dir, [0.0], claim)
 		"swing", "swipe":
 			_strike(p, act, origin, dir, [0.0, -14.0, 14.0], claim)
+		"overhead":
+			_strike(p, act, origin, dir, [0.0, 12.0, -12.0], claim, true)
 	if _pools.size() > 4000:
 		_forget_old()
 
@@ -263,11 +267,13 @@ func _spark(act: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	Net.hit_fx(at, -dir, "spark" if randf() < float(act.get("chance", 0.3)) else "spark_dull")
 
 func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
-		fan: Array, claim: Dictionary) -> void:
+		fan: Array, claim: Dictionary, vertical := false) -> void:
 	var reach := float(act.get("reach", 2.3))
 	var space := get_world_3d().direct_space_state
-	for yaw in fan:
-		var d: Vector3 = dir.rotated(Vector3.UP, deg_to_rad(float(yaw)))
+	var right := dir.cross(Vector3.UP)
+	var axis := right.normalized() if vertical and right.length() > 0.01 else Vector3.UP
+	for deg in fan:
+		var d: Vector3 = dir.rotated(axis, deg_to_rad(float(deg)))
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * reach)
 		q.exclude = [p.get_rid()]
 		var hit := space.intersect_ray(q)
@@ -462,14 +468,13 @@ func _strike_loose(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3
 	Net.hit_fx((it["pos"] as Vector3) + Vector3.UP * 0.05, Vector3.UP, "stone")
 	return true
 
-func _hurt(from: HazoPlayer, to: HazoPlayer, dmg: float, point: Vector3, normal: Vector3) -> void:
-	if dmg <= 0.0 or to.is_dead() or to.vitals == null:
-		return
-	dmg *= 1.0 - to.inventory.armor()
-	to.vitals.damage(dmg, "killed by " + Net.display_name(from.owner_peer))
-	if dmg >= to.survival.bleed_from and not to.is_protected() and not to.is_dead():
-		to.vitals.add_status(HazoVitals.Status.BLEEDING, to.survival.bleed_seconds)
-	Net.hit_fx(point, normal, "flesh")
+func _hurt(from: HazoPlayer, to: HazoPlayer, dmg: float, point: Vector3, _normal: Vector3,
+		melee := true) -> void:
+	HazoCombat.strike_player(to, dmg, from.global_position, point,
+			"killed by " + Net.display_name(from.owner_peer), from.owner_peer, melee)
+
+func stagger(peer: int, seconds: float) -> void:
+	_ready_at[peer] = maxf(float(_ready_at.get(peer, 0.0)), _now() + seconds)
 
 const TARGET_GROUP := &"hazo_target"
 
@@ -532,7 +537,7 @@ func _physics_process(delta: float) -> void:
 			var at: Vector3 = to if hit.is_empty() else hit["position"]
 			var tgt := target_of(hit["collider"]) if not hit.is_empty() else null
 			if not hit.is_empty() and hit["collider"] is HazoPlayer and is_instance_valid(thrower):
-				_hurt(thrower, hit["collider"] as HazoPlayer, float(d["dmg"]), at, hit["normal"])
+				_hurt(thrower, hit["collider"] as HazoPlayer, float(d["dmg"]), at, hit["normal"], false)
 			elif tgt != null and is_instance_valid(thrower):
 				var info := {"dmg": float(d["dmg"]), "point": at, "normal": hit["normal"],
 						"dir": (d["vel"] as Vector3).normalized(), "act": "throw",
@@ -604,9 +609,32 @@ func _aim_bush() -> void:
 		bush_target_changed.emit()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"interact") and not bush_target.is_empty() and not Chat.typing:
+	if not event.is_action_pressed(&"interact") or Chat.typing:
+		return
+	if not bush_target.is_empty():
 		Net.pick_bush(bush_target)
 		get_viewport().set_input_as_handled()
+		return
+	var n := interactable_ahead()
+	if n != null:
+		Net.interact(n.get_path())
+		get_viewport().set_input_as_handled()
+
+func interactable_ahead() -> Node:
+	var cam := get_viewport().get_camera_3d()
+	var me := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	if cam == null or me == null or me.is_dead():
+		return null
+	var from := cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - cam.global_transform.basis.z * 2.8)
+	q.exclude = [me.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var n: Node = hit.get("collider") as Node if not hit.is_empty() else null
+	while n != null:
+		if n.is_in_group(Net.INTERACT_GROUP) and n.has_method(&"hazo_interact"):
+			return n
+		n = n.get_parent()
+	return null
 
 const FX_COLORS := {
 	"wood": Color(0.62, 0.45, 0.27), "stone": Color(0.62, 0.62, 0.64),
@@ -617,7 +645,7 @@ const FX_COLORS := {
 	"soil_sand": Color(0.80, 0.73, 0.52), "soil_gravel": Color(0.53, 0.51, 0.47),
 	"soil_terracotta": Color(0.72, 0.40, 0.26), "soil_stone": Color(0.58, 0.58, 0.60),
 	"soil_ice": Color(0.80, 0.92, 1.0), "water": Color(0.55, 0.75, 0.95),
-	"spark": Color(1.0, 0.75, 0.25),
+	"spark": Color(1.0, 0.75, 0.25), "steel": Color(0.86, 0.88, 0.92),
 }
 
 func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
@@ -643,7 +671,7 @@ func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	m.size = Vector3.ONE * (0.03 if base != "flesh" else 0.02)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite", "spark"] \
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite", "spark", "steel"] \
 			else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	m.material = mat
 	p.mesh = m

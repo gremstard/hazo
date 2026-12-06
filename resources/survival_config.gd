@@ -34,11 +34,20 @@ extends Resource
 @export var cost_swipe: float = 3.0
 @export var cost_throw: float = 6.0
 @export var cost_spark: float = 1.0
+@export var cost_overhead: float = 7.0
 @export var regen_stamina: float = 14.0
 @export var regen_delay: float = 0.9
 @export var tired_regen_factor: float = 0.2
 @export var stamina_food_full: float = 70.0
 @export var exhausted_until: float = 20.0
+
+@export_group("Guard")
+@export var parry_window: float = 0.25
+@export var guard_arc: float = 75.0
+@export var block_stamina: float = 0.5
+@export var guard_relock: float = 0.35
+@export var guard_break_lock: float = 1.2
+@export var parry_stagger: float = 0.9
 
 @export_group("Impact damage")
 @export var vertical_safe: float = 12.5

@@ -16,6 +16,9 @@ var item_offset := Vector3.ZERO
 var item_scale := 1.0
 var holding := false
 var long := false
+var guard := false
+var guard_pose := Vector4(-40.0, 55.0, 30.0, 30.0)
+var _guard_w := 0.0
 
 var _weight := 0.0
 var _upper := -1
@@ -30,6 +33,10 @@ const MOVES := {
 	"swing": [[0.0, 0, 0, 0, 0], [0.08, -55, 60, -55, 60], [0.15, -55, 60, 45, 60], [0.45, 0, 0, 0, 0]],
 	"swipe": [[0.0, 0, 0, 0, 0], [0.06, -50, 50, -45, 70], [0.13, -50, 50, 40, 70], [0.36, 0, 0, 0, 0]],
 	"jab": [[0.0, 0, 0, 0, 0], [0.06, 5, 15, 0, 90], [0.13, -60, 65, 0, 90], [0.4, 0, 0, 0, 0]],
+	"overhead": [[0.0, 0, 0, 0, 0], [0.08, -130, 10, 5, -10], [0.15, 5, 45, 0, 80], [0.5, 0, 0, 0, 0]],
+	"parry": [[0.0, 0, 0, 0, 0], [0.05, -25, -10, 25, -20], [0.25, 0, 0, 0, 0]],
+	"blocked": [[0.0, 0, 0, 0, 0], [0.05, 15, -15, -10, 0], [0.22, 0, 0, 0, 0]],
+	"recoil": [[0.0, 0, 0, 0, 0], [0.08, -70, -40, -50, -30], [0.6, 0, 0, 0, 0]],
 	"throw": [[0.0, 0, 0, 0, 0], [0.1, -150, 35, 0, 90], [0.18, -60, 55, 0, 90], [0.5, 0, 0, 0, 0]],
 	"eat": [[0.0, 0, 0, 0, 0], [0.15, -30, -65, 15, 0], [0.4, -30, -65, 15, 0], [0.6, 0, 0, 0, 0]],
 	"place": [[0.0, 0, 0, 0, 0], [0.08, -25, 10, 0, 0], [0.3, 0, 0, 0, 0]],
@@ -77,6 +84,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	_weight = move_toward(_weight, 1.0 if holding else 0.0, delta * 6.0)
 	_t = hold_t if hold_t >= 0.0 else _t + delta
 	var swing := _swing_offsets()
+	_guard_w = move_toward(_guard_w, 1.0 if guard and holding else 0.0, delta * 10.0)
+	swing += guard_pose * smoothstep(0.0, 1.0, _guard_w)
 	if item != null:
 		item.visible = holding and _weight > 0.5
 	if _weight <= 0.0:

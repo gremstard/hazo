@@ -642,6 +642,87 @@ func _target_fx(path: NodePath, info: Dictionary) -> void:
 	if use != null:
 		use.show_fx(info.get("point", Vector3.ZERO), info.get("normal", Vector3.UP), "wood_dull")
 
+func combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, result: int,
+		taken: float, stagger: float) -> void:
+	_combat_fx.rpc(victim, attacker, point, normal, result, taken, stagger)
+
+@rpc("authority", "call_local", "reliable")
+func _combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, result: int,
+		taken: float, stagger: float) -> void:
+	if dedicated:
+		return
+	var me := multiplayer.get_unique_id()
+	var sound := "flesh"
+	match result:
+		HazoCombat.Result.PARRY:
+			sound = "clang"
+			_play_arm(victim, "parry")
+			if use != null:
+				use.show_fx(point, normal, "spark")
+				use.show_fx(point, normal, "steel")
+		HazoCombat.Result.BLOCK:
+			sound = "block"
+			_play_arm(victim, "blocked")
+			if use != null:
+				use.show_fx(point, normal, "steel_dull")
+		HazoCombat.Result.BREAK:
+			sound = "break"
+			_play_arm(victim, "recoil")
+			if use != null:
+				use.show_fx(point, normal, "steel")
+	if taken > 0.0 and use != null:
+		use.show_fx(point, normal, "flesh")
+	if use != null:
+		HazoSfx.play_at(use, sound, point)
+	var vp := Session.get_player(victim) as HazoPlayer
+	if victim == me and vp != null:
+		match result:
+			HazoCombat.Result.PARRY: vp.camera_kick(Vector2(-1.2, randf_range(-1.5, 1.5)))
+			HazoCombat.Result.BLOCK: vp.camera_kick(Vector2(2.0, 0.0))
+			_: vp.camera_kick(Vector2(clampf(taken * 0.15, 2.0, 7.0), randf_range(-2.0, 2.0)))
+	if stagger > 0.0 and attacker != 0:
+		_play_arm(attacker, "recoil")
+		if attacker == me:
+			var ap := Session.get_player(attacker) as HazoPlayer
+			if ap != null:
+				if ap.held != null:
+					ap.held.stagger(stagger)
+				ap.camera_kick(Vector2(-4.0, randf_range(-3.0, 3.0)))
+
+func target_event(path: NodePath, info: Dictionary) -> void:
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_target_event.rpc(path, info)
+
+@rpc("authority", "call_local", "reliable")
+func _target_event(path: NodePath, info: Dictionary) -> void:
+	var n := get_tree().root.get_node_or_null(path)
+	if n != null and n.has_method(&"hazo_event"):
+		n.call(&"hazo_event", info)
+
+const INTERACT_GROUP := &"hazo_interactable"
+const INTERACT_SERVER_REACH := 4.0
+
+func interact(path: NodePath) -> void:
+	if multiplayer.is_server():
+		_server_interact(multiplayer.get_unique_id(), path)
+	else:
+		request_interact.rpc_id(1, path)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_interact(path: NodePath) -> void:
+	if multiplayer.is_server():
+		_server_interact(multiplayer.get_remote_sender_id(), path)
+
+func _server_interact(peer: int, path: NodePath) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	var n := get_tree().root.get_node_or_null(path) as Node3D
+	if p == null or p.is_dead() or n == null or not n.is_in_group(INTERACT_GROUP) \
+			or not n.has_method(&"hazo_interact"):
+		return
+	if p.eye_position().distance_to(n.global_position) > INTERACT_SERVER_REACH:
+		return
+	n.call(&"hazo_interact", peer)
+
 var cracks: HazoCracks
 
 func register_cracks(handler: HazoCracks) -> void:
