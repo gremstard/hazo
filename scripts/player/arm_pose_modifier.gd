@@ -53,13 +53,162 @@ const MOVES := {
 	"spark": [[0.0, 0, 0, 0, 0], [0.05, -40, 20, 10, 0], [0.1, -20, 40, -10, 30], [0.3, 0, 0, 0, 0]],
 }
 
+const CLIPS := {
+	"jab_long": {"clip": &"ki/attack_polearm", "strike": 0.5, "both": true, "lift": 32.0},
+	"hit": {"clip": &"ki/mine_wall", "strike": 0.42, "lift": -50.0},
+	"hit_down": {"clip": &"ki/mine_ground", "strike": 0.42, "lift": -45.0},
+	"draw": {"clip": &"ki/bow_load", "both": true, "left_item": true, "then": "draw_hold"},
+	"draw_hold": {"clip": &"ki/bow_hold", "both": true, "left_item": true, "loop": true},
+	"loose": {"clip": &"ki/bow_release", "both": true, "left_item": true},
+}
+const HIT_DOWN := -35.0
+const CLIP_FADE_IN := 0.08
+const CLIP_FADE_OUT := 0.2
+const CLIP_TORSO := 0.6
+const CLIP_HOLD_MAX := 10.0
+const _TORSO := [&"Spine", &"Chest", &"UpperChest"]
+const _ARM_PARTS := ["Shoulder", "UpperArm", "LowerArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little"]
+
+var _clip := {}
+var _clip_name := ""
+var _clip_anim: Animation
+var _clip_t := 0.0
+var _clip_w := 0.0
+var _clip_out := false
+var _clip_held := 0.0
+var _clip_tracks: Array = []
+var _grip := Transform3D.IDENTITY
+var _grip_ok := false
+
 func _ready() -> void:
 	active = true
 
 func play(kind: String) -> void:
+	if not _own_view():
+		var clip_name := _clip_for(kind)
+		if clip_name != "":
+			_start_clip(clip_name)
+			return
+		if kind == "lower" or (kind == "loose" and _clip_name.begins_with("draw")):
+			_clip_out = true
+			return
+		if MOVES.has(kind):
+			_clip_out = true
 	if MOVES.has(kind):
 		_anim = kind
 		_t = 0.0
+
+func _own_view() -> bool:
+	return player != null and player.is_local() and not player._third_person
+
+func _clip_for(kind: String) -> String:
+	match kind:
+		"jab":
+			return "jab_long" if long else ""
+		"hit":
+			return "hit_down" if player._pitch < HIT_DOWN else "hit"
+		"draw":
+			return "draw"
+		"loose":
+			return "loose" if _clip_name.begins_with("draw") else ""
+	return ""
+
+func _start_clip(clip_name: String) -> void:
+	var spec: Dictionary = CLIPS[clip_name]
+	var ap := _anim_player()
+	if ap == null or not ap.has_animation(spec["clip"]):
+		return
+	_clip = spec
+	_clip_name = clip_name
+	_clip_anim = ap.get_animation(spec["clip"])
+	_clip_t = maxf(0.0, float(spec.get("strike", HazoHeld.STRIKE_AT)) - HazoHeld.STRIKE_AT)
+	_clip_out = false
+	_clip_held = 0.0
+	_anim = ""
+	var sk := get_skeleton()
+	_clip_tracks.clear()
+	if sk == null:
+		return
+	for i in sk.get_bone_count():
+		var bone := str(sk.get_bone_name(i))
+		var w := 0.0
+		if StringName(bone) in _TORSO:
+			w = CLIP_TORSO
+		elif bone.begins_with("Right") or (bone.begins_with("Left") and spec.get("both", false)):
+			for part in _ARM_PARTS:
+				if bone.contains(part):
+					w = 1.0
+		if w <= 0.0:
+			continue
+		var t := _clip_anim.find_track(NodePath("%GeneralSkeleton:" + bone), Animation.TYPE_ROTATION_3D)
+		if t >= 0:
+			_clip_tracks.append([i, t, w])
+
+func _anim_player() -> AnimationPlayer:
+	if player == null or player.animation_tree == null:
+		return null
+	return player.animation_tree.get_node_or_null(player.animation_tree.anim_player) as AnimationPlayer
+
+func _tick_clip(sk: Skeleton3D, delta: float) -> void:
+	if _clip.is_empty():
+		return
+	if hold_t >= 0.0:
+		_clip_t = maxf(0.0, float(_clip.get("strike", HazoHeld.STRIKE_AT)) - HazoHeld.STRIKE_AT) + hold_t
+		_clip_w = 1.0
+	else:
+		_clip_t += delta
+	var length := _clip_anim.length
+	if _clip.get("loop", false):
+		_clip_held += delta
+		_clip_t = fposmod(_clip_t, length)
+		if _clip_held > CLIP_HOLD_MAX:
+			_clip_out = true
+	elif _clip_t >= length:
+		if _clip.has("then") and not _clip_out:
+			var w := _clip_w
+			_start_clip(str(_clip["then"]))
+			_clip_w = w
+			_tick_clip(sk, 0.0)
+			return
+		_clip_t = length
+		_clip_out = true
+	elif not _clip.has("then") and length - _clip_t < CLIP_FADE_OUT:
+		_clip_out = true
+	if not holding or _own_view():
+		_clip_out = true
+	if hold_t < 0.0:
+		var goal := 0.0 if _clip_out else 1.0
+		var rate := 1.0 / (CLIP_FADE_OUT if _clip_out else CLIP_FADE_IN)
+		_clip_w = move_toward(_clip_w, goal, delta * rate)
+	if _clip_out and _clip_w <= 0.0:
+		_clip = {}
+		_clip_name = ""
+		return
+	var k := smoothstep(0.0, 1.0, _clip_w)
+	for entry in _clip_tracks:
+		var bone: int = entry[0]
+		var target := _clip_anim.rotation_track_interpolate(entry[1], _clip_t)
+		sk.set_bone_pose_rotation(bone, sk.get_bone_pose_rotation(bone).slerp(target, k * float(entry[2])))
+
+func _place_item_in_clip(sk: Skeleton3D) -> void:
+	var hand_xf: Transform3D
+	if _clip.get("left_item", false) and _clip_w > 0.5:
+		var left := sk.find_bone(&"LeftHand")
+		var mirror := Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO)
+		var right_rest := sk.get_bone_global_rest(_hand)
+		var left_rest := sk.get_bone_global_rest(left)
+		var grip_l := left_rest.affine_inverse() * mirror * right_rest * _grip * mirror
+		hand_xf = sk.get_bone_global_pose(left) * grip_l
+	else:
+		hand_xf = sk.get_bone_global_pose(_hand) * _grip
+	var world := sk.global_transform * hand_xf
+	var lift := float(_clip.get("lift", 0.0)) * smoothstep(0.0, 1.0, _clip_w)
+	if lift != 0.0:
+		var right := player.global_basis.x.normalized()
+		world.basis = Basis(right, deg_to_rad(lift)) * world.basis
+	var wb := world.basis.orthonormalized()
+	item.global_transform = Transform3D(wb.scaled_local(Vector3.ONE * item_scale),
+			world.origin + wb * item_offset)
 
 func _resolve(sk: Skeleton3D) -> bool:
 	if _upper < 0:
@@ -98,6 +247,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	if item != null:
 		item.visible = holding and _weight > 0.5
 	if _weight <= 0.0:
+		_clip = {}
+		_clip_name = ""
 		return
 
 	var to_skel := sk.global_transform.affine_inverse() * player.global_transform
@@ -155,10 +306,16 @@ func _process_modification_with_delta(delta: float) -> void:
 		var ahead := hand_up.rotated(side, -PI * 0.5)
 		var b := Basis(ahead, hand_up, ahead.cross(hand_up)).orthonormalized()
 		var palm := o_h + fore * (PALM / maxf(sk.global_basis.get_scale().x, 0.0001))
+		_grip = n_h.affine_inverse() * Transform3D(b, palm)
+		_grip_ok = true
 		var world := sk.global_transform * Transform3D(b, palm)
 		var wb := world.basis.orthonormalized()
 		item.global_transform = Transform3D(wb.scaled_local(Vector3.ONE * item_scale),
 				world.origin + wb * item_offset)
+
+	_tick_clip(sk, delta)
+	if not _clip.is_empty() and _grip_ok and item != null and holding:
+		_place_item_in_clip(sk)
 
 static func _dir(deg: float, fwd: Vector3, up: Vector3) -> Vector3:
 	var a := deg_to_rad(deg)

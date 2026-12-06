@@ -106,6 +106,7 @@ func _local(delta: float) -> void:
 				_draw_t = 0.0
 				if arm != null:
 					arm.aim = true
+				_play("draw")
 			return
 		_ready_at = now + float(act.get("cd", 0.5))
 		_do(primary, act, kind)
@@ -163,8 +164,9 @@ func _tick_draw(delta: float) -> void:
 	if Input.is_action_pressed(action):
 		return
 	var draw := clampf(_draw_t / maxf(float(act.get("draw_time", 0.8)), 0.05), 0.0, 1.0)
-	_end_draw()
-	if HazoVitals.action_cost(act, player.survival) > 0.0 and not HazoVitals.can_exert(player):
+	var tired := HazoVitals.action_cost(act, player.survival) > 0.0 and not HazoVitals.can_exert(player)
+	_end_draw(not tired)
+	if tired:
 		return
 	_ready_at = now + float(act.get("cd", 0.5))
 	_play("loose")
@@ -173,10 +175,12 @@ func _tick_draw(delta: float) -> void:
 		Net.use_item(_draw_primary, c.global_position, -c.global_transform.basis.z, {},
 				{"draw": draw})
 
-func _end_draw() -> void:
+func _end_draw(shot := false) -> void:
 	_drawing = false
 	if arm != null:
 		arm.aim = false
+	if not shot:
+		_play("lower")
 
 func _ammo(act: Dictionary) -> int:
 	var id := StringName(str(act.get("ammo", "")))
