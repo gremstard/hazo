@@ -176,7 +176,12 @@ func server_move(peer: int, fc: int, fi: int, tc: int, ti: int, count: int) -> v
 	var p := Session.get_player(peer) as HazoPlayer
 	if p == null or p.is_dead():
 		return
+	var loot := fc == HazoInventory.EXTERNAL or tc == HazoInventory.EXTERNAL
+	if loot and (Net.bodies == null or not Net.bodies.server_check(p)):
+		return
 	if p.inventory.move(fc, fi, tc, ti, count):
+		if loot:
+			Net.bodies.server_changed(p)
 		if fc == HazoInventory.Place.GEAR or tc == HazoInventory.Place.GEAR:
 			for spilled in p.inventory.fit_to_gear():
 				drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)
@@ -186,9 +191,13 @@ func server_drop(peer: int, c: int, i: int, count: int) -> void:
 	var p := Session.get_player(peer) as HazoPlayer
 	if p == null or p.is_dead():
 		return
+	if c == HazoInventory.EXTERNAL and (Net.bodies == null or not Net.bodies.server_check(p)):
+		return
 	var s := p.inventory.take(c, i, count)
 	if s.is_empty():
 		return
+	if c == HazoInventory.EXTERNAL:
+		Net.bodies.server_changed(p)
 	if c == HazoInventory.Place.GEAR:
 		for spilled in p.inventory.fit_to_gear():
 			drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)

@@ -10,6 +10,11 @@ const TERRACOTTA_DEPTH := 10.0
 
 const PATCH := 3.2
 const SEED := 3
+const COAST_PATCH := 1.8
+const COAST_CLUSTER := 14.0
+const CLUSTER_SEED := 4
+const CLUSTER_FROM := 0.40
+const CLUSTER_TO := 0.65
 const COAST_DIRT_BELOW := 0.258
 const COAST_SAND_ABOVE := 0.627
 const GRASS_DIRT_ABOVE := 0.742
@@ -27,10 +32,16 @@ const BITE := 0.9
 static func patch(x: float, z: float) -> float:
 	return HazoOre.noise(Vector3(x / PATCH, 0.0, z / PATCH), SEED)
 
+static func coast_patch(x: float, z: float) -> float:
+	var n := HazoOre.noise(Vector3(x / COAST_PATCH, 0.0, z / COAST_PATCH), SEED)
+	var c := smoothstep(CLUSTER_FROM, CLUSTER_TO,
+			HazoOre.noise(Vector3(x / COAST_CLUSTER, 0.0, z / COAST_CLUSTER), CLUSTER_SEED))
+	return 0.5 + (n - 0.5) * c
+
 static func top(family: int, x: float, z: float) -> int:
 	match family:
 		HazoBiomes.Biome.COASTAL:
-			var n := patch(x, z)
+			var n := coast_patch(x, z)
 			if n < COAST_DIRT_BELOW:
 				return DIRT
 			return SAND if n > COAST_SAND_ABOVE else GRAVEL

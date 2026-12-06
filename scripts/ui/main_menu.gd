@@ -89,9 +89,27 @@ func _build_frame() -> void:
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	frame.add_child(_stage)
 
+	var bottom := HBoxContainer.new()
+	frame.add_child(bottom)
+	var made := UiKit.caption("made with Claude")
+	made.add_theme_color_override("font_color", UiKit.DIM)
+	made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	made.size_flags_stretch_ratio = 1.0
+	made.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bottom.add_child(made)
 	var ver := UiKit.title(HazoVersion.pretty(), 26)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	frame.add_child(ver)
+	bottom.add_child(ver)
+	var right := Control.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 1.0
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(right)
+	var mark := HazoClaudeMark.new()
+	mark.custom_minimum_size = Vector2(26, 26)
+	mark.size = Vector2(26, 26)
+	mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
+	right.add_child(mark)
 
 func _logo(h: int) -> TextureRect:
 	var r := TextureRect.new()

@@ -108,7 +108,11 @@ static func all_tools() -> Array[StringName]:
 	return out
 
 static func seconds(r: Dictionary, times: int, speed: float = 1.0) -> float:
+	if dev_instant:
+		return 0.05
 	return float(r.get("t", 1.0)) * maxi(1, times) / maxf(speed, 0.01)
+
+static var dev_instant := false
 
 static func listed(inv: HazoInventory, r: Dictionary, at_station: bool) -> bool:
 	if r.get("station", false) and not at_station:

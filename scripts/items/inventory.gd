@@ -8,10 +8,12 @@ const BASE_BAG := 6
 const GEAR_SLOTS: Array[String] = ["head", "body", "hands", "belt", "legs", "ankles", "feet",
 		"visor", "shoulders"]
 const SACK_BASE := 16
+const EXTERNAL := 15
 
 var hotbar: Array = []
 var bag: Array = []
 var gear: Array = []
+var external: Array = []
 
 signal changed
 
@@ -36,6 +38,8 @@ func slots(c: int) -> Array:
 			return bag
 		Place.GEAR:
 			return gear
+		EXTERNAL:
+			return external
 	var at := sack_of(c)
 	if at.is_empty() or int(at[0]) > Place.BAG:
 		return []

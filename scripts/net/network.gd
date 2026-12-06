@@ -353,6 +353,8 @@ func _terrain_state(list: Array) -> void:
 			_terrain_edit.call(e[0], float(e[1]), bool(e[2]))
 
 func dev_teleport(to: Vector3) -> void:
+	if not HazoDev.is_dev():
+		return
 	if multiplayer.is_server():
 		_do_teleport(multiplayer.get_unique_id(), to)
 	else:
@@ -360,7 +362,7 @@ func dev_teleport(to: Vector3) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func request_teleport(to: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not ResourceLoader.exists(HazoDev.SOURCE_MARKER):
 		return
 	_do_teleport(multiplayer.get_remote_sender_id(), to)
 
@@ -480,6 +482,76 @@ func _ground_state(s: Dictionary) -> void:
 	if items != null:
 		items.on_state(s)
 
+var bodies: HazoBodies
+
+func register_bodies(handler: HazoBodies) -> void:
+	bodies = handler
+
+func loot_open(id: int) -> void:
+	if multiplayer.is_server():
+		if bodies != null:
+			bodies.server_open(multiplayer.get_unique_id(), id)
+	else:
+		request_loot_open.rpc_id(1, id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_loot_open(id: int) -> void:
+	if multiplayer.is_server() and bodies != null:
+		bodies.server_open(multiplayer.get_remote_sender_id(), id)
+
+func loot_close() -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	if multiplayer.is_server():
+		if bodies != null:
+			bodies.server_close(multiplayer.get_unique_id())
+	else:
+		request_loot_close.rpc_id(1)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_loot_close() -> void:
+	if multiplayer.is_server() and bodies != null:
+		bodies.server_close(multiplayer.get_remote_sender_id())
+
+func take_all(c: int) -> void:
+	if multiplayer.is_server():
+		if bodies != null:
+			bodies.server_take_all(multiplayer.get_unique_id(), c)
+	else:
+		request_take_all.rpc_id(1, c)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_take_all(c: int) -> void:
+	if multiplayer.is_server() and bodies != null:
+		bodies.server_take_all(multiplayer.get_remote_sender_id(), c)
+
+func send_body(w: Dictionary) -> void:
+	if multiplayer.multiplayer_peer != null:
+		_body.rpc(w)
+
+@rpc("authority", "call_remote", "reliable")
+func _body(w: Dictionary) -> void:
+	if bodies != null:
+		bodies.on_body(w)
+
+func send_body_gone(id: int) -> void:
+	if multiplayer.multiplayer_peer != null:
+		_body_gone.rpc(id)
+
+@rpc("authority", "call_remote", "reliable")
+func _body_gone(id: int) -> void:
+	if bodies != null:
+		bodies.on_gone(id)
+
+func send_bodies_state(peer: int) -> void:
+	if bodies != null and peer != multiplayer.get_unique_id():
+		_bodies_state.rpc_id(peer, bodies.state())
+
+@rpc("authority", "call_remote", "reliable")
+func _bodies_state(list: Array) -> void:
+	if bodies != null:
+		bodies.on_state(list)
+
 var use: HazoUse
 var building: HazoBuilding
 var worked: HazoWorked
@@ -540,6 +612,20 @@ func hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 func _hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	if use != null and not dedicated:
 		use.show_fx(point, normal, kind)
+
+var cracks: HazoCracks
+
+func register_cracks(handler: HazoCracks) -> void:
+	cracks = handler
+
+func crack_fx(key: String, point: Vector3, normal: Vector3, damage: float, ground: bool) -> void:
+	if multiplayer.multiplayer_peer != null:
+		_crack_fx.rpc(key, point, normal, damage, ground)
+
+@rpc("authority", "call_local", "reliable")
+func _crack_fx(key: String, point: Vector3, normal: Vector3, damage: float, ground: bool) -> void:
+	if cracks != null:
+		cracks.show_crack(key, point, normal, damage, ground)
 
 func arm_anim(kind: String) -> void:
 	if multiplayer.multiplayer_peer == null:

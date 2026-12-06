@@ -42,6 +42,9 @@ var _info_at: Array = []
 var _sack_at: Array = []
 var _sack_from_hand := false
 var _hover: HazoSlot
+var _open_c := -1
+var body_id := -1
+var _take_all: Button
 
 func _enter_tree() -> void:
 	current = self
@@ -102,6 +105,12 @@ func _ready() -> void:
 	_info.add_child(_info_text)
 	_sack_title = Label.new()
 	_info.add_child(_sack_title)
+	_take_all = Button.new()
+	_take_all.text = "Take all  F"
+	_take_all.focus_mode = Control.FOCUS_NONE
+	_take_all.pressed.connect(_on_take_all)
+	_take_all.visible = false
+	_info.add_child(_take_all)
 	_char = HazoCharacterView.new()
 	_sheet.add_child(_char)
 	_craft = HazoCraftPanel.new()
@@ -140,6 +149,8 @@ func _on_changed() -> void:
 		_rebuild(inv)
 	if not _sack_at.is_empty() and inv.slots(HazoInventory.sack_container(_sack_at[0], _sack_at[1])).is_empty():
 		_set_sack([])
+	elif _open_c >= 0 and inv.slots(_open_c).size() != _sack_slots.size():
+		_show_container(_open_c)
 	selected = clampi(selected, 0, maxi(0, inv.hotbar.size() - 1))
 	_redraw_slots()
 	_show_info_area()
@@ -246,12 +257,24 @@ func _layout_info(u: float, sz: Vector2, bs: float, gap: float) -> void:
 	_sack_title.add_theme_font_size_override("font_size", int(roundf(17.0 * u)))
 	_sack_title.position = Vector2(pad, roundf(6.0 * u))
 	_sack_title.size = Vector2(sz.x - pad * 2.0, roundf(24.0 * u))
-	var ss := minf(bs, floorf((sz.y - roundf(34.0 * u) - gap) * 0.5))
-	var per_row := maxi(1, ceili(_sack_slots.size() / 2.0))
+	_take_all.add_theme_font_size_override("font_size", int(roundf(14.0 * u)))
+	_take_all.size = Vector2(roundf(110.0 * u), roundf(24.0 * u))
+	_take_all.position = Vector2(sz.x - pad - _take_all.size.x, roundf(5.0 * u))
+	var top := roundf(34.0 * u)
+	var n := _sack_slots.size()
+	var ss := 0.0
+	var per_row := maxi(1, n)
+	for rows in range(1, 7):
+		var cols := maxi(1, ceili(float(n) / rows))
+		var fit := minf(minf(bs, floorf((sz.x - pad * 2.0 - (cols - 1) * gap) / cols)),
+				floorf((sz.y - top - roundf(6.0 * u) - (rows - 1) * gap) / rows))
+		if fit > ss:
+			ss = fit
+			per_row = cols
 	var ox := (sz.x - (per_row * ss + (per_row - 1) * gap)) * 0.5
-	for i in _sack_slots.size():
+	for i in n:
 		_sack_slots[i].position = Vector2(ox + (i % per_row) * (ss + gap),
-				roundf(32.0 * u) + (i / per_row) * (ss + gap))
+				top + (i / per_row) * (ss + gap))
 		_sack_slots[i].size = Vector2(ss, ss)
 
 func _redraw_slots() -> void:
@@ -262,6 +285,8 @@ func _redraw_slots() -> void:
 		s.queue_redraw()
 
 func show_info(c: int, i: int) -> void:
+	if body_id >= 0:
+		return
 	_info_at = [c, i]
 	if not _sack_at.is_empty():
 		_set_sack([])
@@ -270,8 +295,9 @@ func show_info(c: int, i: int) -> void:
 func _show_info_area() -> void:
 	if _info == null:
 		return
-	var sack := not _sack_at.is_empty()
+	var sack := _open_c >= 0
 	_sack_title.visible = sack
+	_take_all.visible = sack
 	for s in _sack_slots:
 		s.visible = sack
 	var inv := inventory()
@@ -284,6 +310,10 @@ func _show_info_area() -> void:
 	_info_view.visible = has and not sack
 	_info_name.visible = not sack
 	_info_text.visible = not sack
+	if sack and body_id >= 0:
+		_sack_title.text = Net.bodies.bodies[body_id]["name"] \
+				if Net.bodies != null and Net.bodies.bodies.has(body_id) else ""
+		return
 	if sack:
 		var sa := inv.slots(int(_sack_at[0])) if inv != null else []
 		var si := int(_sack_at[1])
@@ -350,18 +380,57 @@ func open_sack_in_hand(slot: int) -> void:
 	_set_sack([HazoInventory.Place.HOTBAR, slot])
 
 func _set_sack(at: Array) -> void:
+	if not at.is_empty():
+		close_body()
 	_sack_at = at
+	_show_container(HazoInventory.sack_container(int(at[0]), int(at[1])) if not at.is_empty() else -1)
+
+func _show_container(c: int) -> void:
+	_open_c = c
 	for s in _sack_slots:
 		s.queue_free()
 	_sack_slots.clear()
 	var inv := inventory()
-	if not at.is_empty() and inv != null:
-		var c := HazoInventory.sack_container(int(at[0]), int(at[1]))
+	if c >= 0 and inv != null:
 		for i in inv.slots(c).size():
 			_sack_slots.append(_make_slot(c, i, _info))
 	_last_vs = Vector2.ZERO
 	_show_info_area()
 	_redraw_slots()
+
+func open_body(id: int, slots: Array) -> void:
+	var inv := inventory()
+	if inv == null or player.is_dead():
+		return
+	_set_open(true)
+	if not _sack_at.is_empty():
+		_sack_at = []
+	body_id = id
+	inv.external = slots
+	Net.loot_open(id)
+	_show_container(HazoInventory.EXTERNAL)
+
+func body_updated(slots: Array) -> void:
+	var inv := inventory()
+	if inv == null or body_id < 0:
+		return
+	inv.external = slots
+	inv.changed.emit()
+
+func close_body() -> void:
+	if body_id < 0:
+		return
+	body_id = -1
+	Net.loot_close()
+	var inv := inventory()
+	if inv != null:
+		inv.external = []
+	if _open_c == HazoInventory.EXTERNAL:
+		_show_container(-1)
+
+func _on_take_all() -> void:
+	if _open_c >= 0:
+		Net.take_all(_open_c)
 
 func _on_sheet_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
@@ -460,6 +529,9 @@ func _draw_dot(vs: Vector2, u: float) -> void:
 func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 	if open or Net.items == null:
 		return
+	if Net.items.target.is_empty() and Net.bodies != null and Net.bodies.target >= 0:
+		_draw_key(vs, u, font, Net.bodies.target_name())
+		return
 	if Net.items.target.is_empty():
 		var bush := Net.use != null and not Net.use.bush_target.is_empty()
 		var door := Net.building != null and Net.building.door_target >= 0
@@ -540,6 +612,10 @@ func _input(event: InputEvent) -> void:
 		_set_open(not open)
 		_last_vs = Vector2.ZERO
 		get_viewport().set_input_as_handled()
+	elif open and _open_c >= 0 and not _craft.busy() and event is InputEventKey \
+			and event.pressed and not event.echo and event.physical_keycode == KEY_F:
+		_on_take_all()
+		get_viewport().set_input_as_handled()
 	elif open and event.is_action_pressed(&"ui_cancel"):
 		_set_open(false)
 		get_viewport().set_input_as_handled()
@@ -579,6 +655,7 @@ func _set_open(v: bool) -> void:
 		_sack_from_hand = false
 		if not _sack_at.is_empty():
 			_set_sack([])
+		close_body()
 	_backdrop.visible = v
 	_sheet.visible = v
 	_close.visible = v
@@ -600,19 +677,33 @@ func quick_move(c: int, i: int) -> void:
 	if inv == null:
 		return
 	var s: Dictionary = inv.slots(c)[i]
-	var to_c := HazoInventory.Place.BAG if c != HazoInventory.Place.BAG \
-			else HazoInventory.Place.HOTBAR
-	var to := inv.slots(to_c)
-	var best := -1
+	var order: Array = [HazoInventory.Place.BAG if c != HazoInventory.Place.BAG \
+			else HazoInventory.Place.HOTBAR]
+	if c == HazoInventory.EXTERNAL:
+		order = [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG] \
+				if HazoItems.prefers_hotbar(s["id"]) \
+				else [HazoInventory.Place.BAG, HazoInventory.Place.HOTBAR]
+	elif body_id >= 0 and c <= HazoInventory.Place.GEAR:
+		order = [HazoInventory.EXTERNAL]
+	for to_c in order:
+		var j := _stack_with_room(inv.slots(to_c), s)
+		if j >= 0:
+			Net.inventory_move(c, i, to_c, j, 0)
+			return
+	for to_c in order:
+		var j := inv.slots(to_c).find({})
+		if j >= 0:
+			Net.inventory_move(c, i, to_c, j, 0)
+			return
+
+static func _stack_with_room(to: Array, s: Dictionary) -> int:
+	if s.has("c"):
+		return -1
 	for j in to.size():
 		if not to[j].is_empty() and to[j]["id"] == s["id"] \
 				and int(to[j]["n"]) < HazoItems.max_stack(s["id"]):
-			best = j
-			break
-	if best < 0:
-		best = to.find({})
-	if best >= 0:
-		Net.inventory_move(c, i, to_c, best, 0)
+			return j
+	return -1
 
 func _can_drop_ground(_at: Vector2, data: Variant) -> bool:
 	return data is Dictionary and data.has("hazo_slot")

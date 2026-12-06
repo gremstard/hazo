@@ -4,7 +4,8 @@ extends Resource
 @export_group("Health")
 @export var max_health: float = 100.0
 @export var regen_per_second: float = 0.08
-@export var regen_min: float = 50.0
+@export var regen_min: float = 85.0
+@export var heal_delay: float = 45.0
 @export var starving_damage: float = 0.10
 @export var thirst_damage: float = 0.20
 

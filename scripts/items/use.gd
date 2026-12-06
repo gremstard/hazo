@@ -338,8 +338,10 @@ func _dig(p: HazoPlayer, act: Dictionary, point: Vector3, normal: Vector3) -> bo
 	if int(d["hits"]) < need:
 		_digs[key] = d
 		Net.hit_fx(point, normal, HazoSoil.fx(mat))
+		Net.crack_fx(key, point, normal, float(d["hits"]) / float(need), true)
 		return true
 	_digs.erase(key)
+	Net.crack_fx(key, point, normal, 1.0, true)
 	Net.server_edit(point - normal * 0.25, HazoSoil.BITE, false)
 	for drop in HazoSoil.drops(mat, _dig_rng):
 		give_item(p, drop[0], int(drop[1]))
@@ -394,6 +396,10 @@ func _gather(p: HazoPlayer, act: Dictionary, k: Dictionary, key: String, item: i
 	if got <= 0:
 		Net.hit_fx(point, normal, "dry")
 		return
+	if kind == "stone" and Net.worked != null and Net.worked.entries.has(key):
+		var e: Dictionary = Net.worked.entries[key]
+		Net.crack_fx(key, point, normal,
+				1.0 - float(e["left"]) / maxf(1.0, float(e["full"])), false)
 	var give: StringName = &"wood"
 	if kind == "stone":
 		give = &"stone"

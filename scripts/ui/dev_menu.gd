@@ -13,6 +13,9 @@ var _dirty := false
 var _edited: HazoBiomes
 
 func _ready() -> void:
+	if not HazoDev.is_dev():
+		queue_free()
+		return
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -69,29 +72,115 @@ func _build() -> void:
 		_box.remove_child(c)
 
 	_box.add_child(UiKit.title("Dev", 26))
-	_box.add_child(UiKit.caption("F1 closes. Changes are saved to the biome resource and the world is rebuilt."))
+	_box.add_child(UiKit.caption("F1 closes."))
+	var tabs := TabContainer.new()
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_box.add_child(tabs)
+	var powers := _powers_tab()
+	powers.name = "Powers"
+	tabs.add_child(powers)
+	var survival := _survival_tab()
+	survival.name = "Survival"
+	tabs.add_child(survival)
+	var world_tab := _world_tab()
+	world_tab.name = "World"
+	tabs.add_child(world_tab)
 
-	_edited = load(BIOMES_PATH) if ResourceLoader.exists(BIOMES_PATH) else HazoBiomes.new()
-	if world != null and world.get("biomes") != null:
-		_edited = world.get("biomes")
+func _player() -> HazoPlayer:
+	var pl = world.get("player") if world != null else null
+	return pl as HazoPlayer if pl != null and is_instance_valid(pl) else null
 
-	var inner := VBoxContainer.new()
-	inner.add_theme_constant_override("separation", 8)
-	for p in _edited.get_property_list():
-		if not (p["usage"] & PROPERTY_USAGE_EDITOR):
-			continue
-		var name: String = p["name"]
-		if name.begins_with("_") or name == "resource_name" or name == "script":
-			continue
-		var row := _build_row(name, p["type"])
-		if row != null:
-			inner.add_child(row)
-	_box.add_child(UiKit.scroll(inner))
+func _powers_tab() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	if not HazoDev.powers():
+		box.add_child(UiKit.caption("Powers work in singleplayer and in games you host. "
+				+ "On someone else's server they'd need your account checked by it."))
+		return UiKit.scroll(box)
+	box.add_child(UiKit.row("Flight (Q up, E down, Shift fast)", UiKit.checkbox(false, func(v):
+		var pl := _player()
+		if pl != null:
+			pl.dev_fly = v
+			pl.velocity = Vector3.ZERO)))
+	box.add_child(UiKit.row("God mode (no damage, never hungry)", UiKit.checkbox(false, func(v):
+		var pl := _player()
+		if pl != null and pl.vitals != null:
+			pl.vitals.god = v)))
+	box.add_child(UiKit.row("Instant crafting", UiKit.checkbox(HazoCrafting.dev_instant,
+			func(v): HazoCrafting.dev_instant = v)))
+	var dc = world.get("day_cycle") if world != null else null
+	if dc != null and not dc.shared_clock:
+		box.add_child(UiKit.row("Time of day", UiKit.slider(dc.time_of_day, 0.0, 1.0, 0.01, "",
+				func(v): dc.time_of_day = v)))
 
-	_box.add_child(UiKit.button("Apply and rebuild world", _apply))
+	box.add_child(UiKit.title("Give", 20))
+	var search := LineEdit.new()
+	search.placeholder_text = "search items"
+	box.add_child(search)
+	var list := ItemList.new()
+	list.custom_minimum_size = Vector2(0, 260)
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(list)
+	var count := SpinBox.new()
+	count.min_value = 1
+	count.max_value = HazoItems.STACK_MAX
+	count.value = 1
+	var give := func():
+		var pl := _player()
+		var sel := list.get_selected_items()
+		if pl == null or sel.is_empty() or Net.use == null:
+			return
+		var id := StringName(list.get_item_metadata(sel[0]))
+		Net.use.give_item(pl, id, int(count.value))
+	var fill := func(q: String):
+		list.clear()
+		var ids := HazoItems.DEFS.keys()
+		ids.sort_custom(func(a, b): return HazoItems.display_name(a) < HazoItems.display_name(b))
+		for id in ids:
+			var name := HazoItems.display_name(id)
+			if not q.is_empty() and name.to_lower().find(q.to_lower()) < 0 \
+					and str(id).find(q.to_lower()) < 0:
+				continue
+			var icon: Texture2D = null
+			if HazoInventoryHud.current != null:
+				icon = HazoInventoryHud.current.icons.icon(id)
+			var i := list.add_item(name, icon)
+			list.set_item_metadata(i, str(id))
+	fill.call("")
+	search.text_changed.connect(fill)
+	list.item_activated.connect(func(_i): give.call())
+	var give_row := HBoxContainer.new()
+	give_row.add_child(count)
+	give_row.add_child(UiKit.button("Give", give, 120))
+	box.add_child(give_row)
+	box.add_child(UiKit.caption("Double-click an item to give it."))
 
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 2
+	grid.add_child(UiKit.button("Empty inventory", func():
+		var pl := _player()
+		if pl == null:
+			return
+		for c in [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG, HazoInventory.Place.GEAR]:
+			for i in pl.inventory.slots(c).size():
+				pl.inventory.take(c, i)
+		pl.inventory.fit_to_gear()
+		if Net.items != null:
+			Net.items._push_inventory(pl), 190))
+	grid.add_child(UiKit.button("Heal fully", func():
+		var pl := _player()
+		if pl != null and pl.vitals != null:
+			pl.vitals.reset(false), 190))
+	box.add_child(grid)
+	return UiKit.scroll(box)
+
+func _survival_tab() -> Control:
+	var box := VBoxContainer.new()
+	if not HazoDev.powers():
+		box.add_child(UiKit.caption("Only in a game you host."))
+		return box
+	var grid := GridContainer.new()
+	grid.columns = 2
 	for b in [["Hurt 20", func(v): v.damage(20.0, "dev")],
 			["Kill", func(v): v.p.die("dev")],
 			["Break leg", func(v): v.add_status(HazoVitals.Status.BROKEN_LEG, 45.0)],
@@ -105,10 +194,35 @@ func _build() -> void:
 			["Heal", func(v): v.reset(false)]]:
 		var act: Callable = b[1]
 		grid.add_child(UiKit.button(b[0], func():
-			var pl = world.get("player") if world != null else null
-			if pl != null and pl.get("vitals") != null:
-				act.call(pl.vitals), 130))
-	_box.add_child(grid)
+			var pl := _player()
+			if pl != null and pl.vitals != null:
+				act.call(pl.vitals), 190))
+	box.add_child(grid)
+	return box
+
+func _world_tab() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(UiKit.caption("Saved to the biome resource; the world is rebuilt."))
+	_edited = load(BIOMES_PATH) if ResourceLoader.exists(BIOMES_PATH) else HazoBiomes.new()
+	if world != null and world.get("biomes") != null:
+		_edited = world.get("biomes")
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 8)
+	for p in _edited.get_property_list():
+		if not (p["usage"] & PROPERTY_USAGE_EDITOR):
+			continue
+		var name: String = p["name"]
+		if name.begins_with("_") or name == "resource_name" or name == "script":
+			continue
+		var row := _build_row(name, p["type"])
+		if row != null:
+			inner.add_child(row)
+	var sc := UiKit.scroll(inner)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(sc)
+	box.add_child(UiKit.button("Apply and rebuild world", _apply))
+	return box
 
 func _build_row(property: String, type: int) -> Control:
 	var value: Variant = _edited.get(property)

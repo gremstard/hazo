@@ -23,6 +23,9 @@ const SECTIONS := [
 		["Not Jam Font Pack (Mono Clean, Giant UI)", "Not Jam", "CC0"],
 		["Not Jam Music Packs 1 and 2", "Not Jam", "CC0"],
 	]],
+	["Code", [
+		["Made with Claude (AI) for code", "Anthropic", ""],
+	]],
 	["Technology", [
 		["Godot Engine", "Juan Linietsky, Ariel Manzur and contributors", "MIT"],
 		["Voxel Tools (terrain)", "Marc Gilleron (Zylann)", "MIT"],

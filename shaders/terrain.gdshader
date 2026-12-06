@@ -100,8 +100,9 @@ void fragment() {
 	float n_soil = soil_patch(world_pos.xz);
 	float speckle = texture(ground_texture, world_pos.xz * 0.35).r;
 	vec3 gravel = SOIL_GRAVEL * (0.82 + speckle * 0.36);
-	vec3 coast = mix(SOIL_DIRT, gravel, soil_step(SOIL_COAST_DIRT_BELOW, n_soil));
-	coast = mix(coast, sand_tint.rgb, soil_step(SOIL_COAST_SAND_ABOVE, n_soil));
+	float n_coast = soil_coast_patch(world_pos.xz);
+	vec3 coast = mix(SOIL_DIRT, gravel, soil_blend(SOIL_COAST_DIRT_BELOW, n_coast));
+	coast = mix(coast, sand_tint.rgb, soil_blend(SOIL_COAST_SAND_ABOVE, n_coast));
 	vec3 grassy = mix(grass_tint.rgb, SOIL_DIRT, soil_step(SOIL_GRASS_DIRT_ABOVE, n_soil));
 	vec3 mount = mix(rock_tint.rgb, SOIL_DIRT, soil_step(SOIL_MOUNT_SOIL_ABOVE, n_soil));
 	mount = mix(mount, grass_tint.rgb, soil_step(SOIL_MOUNT_GRASS_ABOVE, n_soil));

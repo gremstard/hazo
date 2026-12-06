@@ -25,6 +25,9 @@ static func collect(world: Node) -> Dictionary:
 	var w: HazoWorked = world.get("worked_node")
 	if w != null:
 		out["worked"] = w.to_save()
+	var bd: HazoBodies = world.get("bodies_node")
+	if bd != null:
+		out["bodies"] = bd.to_save()
 	out["terrain"] = Net.terrain_edits
 	return JSON.from_native(out, false)
 
@@ -45,6 +48,8 @@ static func apply(world: Node, encoded: Variant) -> void:
 		Net.building._next_id = maxi(Net.building._next_id, int(s["building"].get("next_id", 1)))
 	if Net.worked != null and s.has("worked"):
 		Net.worked.from_save(s["worked"])
+	if Net.bodies != null and s.get("bodies") is Dictionary:
+		Net.bodies.from_save(s["bodies"])
 	if s.get("terrain") is Array:
 		Net.terrain_edits = s["terrain"]
 

@@ -11,6 +11,8 @@ var p: HazoPlayer
 var cfg: SurvivalConfig
 var _timers := {}
 var _since_spend := 99.0
+var since_hurt := 0.0
+var god := false
 var impact_damage := true
 var frozen := false
 
@@ -21,6 +23,16 @@ func _init(player: HazoPlayer, config: SurvivalConfig) -> void:
 func tick(delta: float) -> void:
 	if p.is_dead() or frozen:
 		return
+	if god:
+		p.net_health = cfg.max_health
+		p.net_food = maxf(p.net_food, 100.0)
+		p.net_water = maxf(p.net_water, 100.0)
+		p.net_stamina = cfg.max_stamina
+		p.net_air = cfg.max_air
+		p.net_status = 0
+		_timers.clear()
+		return
+	since_hurt += delta
 	_tick_stamina(delta)
 	_tick_needs(delta)
 	_tick_statuses(delta)
@@ -85,7 +97,8 @@ func _tick_needs(delta: float) -> void:
 		cause = "bled out"
 	if hurt > 0.0:
 		damage(hurt * delta, cause)
-	elif p.net_food >= cfg.regen_min and p.net_water >= cfg.regen_min:
+	elif since_hurt >= cfg.heal_delay and p.net_food >= cfg.regen_min \
+			and p.net_water >= cfg.regen_min:
 		p.net_health = minf(cfg.max_health, p.net_health + cfg.regen_per_second * delta)
 
 func _tick_air(delta: float) -> void:
@@ -112,8 +125,9 @@ func spend(amount: float) -> void:
 		p.net_status |= EXHAUSTED
 
 func damage(amount: float, cause: String) -> void:
-	if amount <= 0.0 or p.is_dead() or p.is_protected():
+	if amount <= 0.0 or p.is_dead() or p.is_protected() or god:
 		return
+	since_hurt = 0.0
 	if p.net_health - amount <= 0.0:
 		p.die(cause)
 	else:

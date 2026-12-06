@@ -202,6 +202,8 @@ func _apply(key: String) -> void:
 	var root: Node3D = c["root"]
 	var xf: Transform3D = e["xf"]
 	var s := _scale_of(e)
+	if whole(e) and Net.cracks != null:
+		Net.cracks.clear_rock(key)
 	root.global_transform = Transform3D(xf.basis * Basis.from_scale(Vector3.ONE * s), xf.origin)
 	var gone: bool = e["mode"] == "chip" and int(e["left"]) <= 0
 	root.visible = not gone
@@ -241,6 +243,8 @@ func _build(key: String, e: Dictionary) -> Dictionary:
 	if mesh != null and not Net.dedicated:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		if stone:
+			mi.layers |= HazoCracks.RENDER_LAYER
 		root.add_child(mi)
 		c["mesh"] = mi
 		if e["mode"] == "fell":

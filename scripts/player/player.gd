@@ -59,6 +59,9 @@ var _yaw: float = 0.0
 var _pitch: float = 0.0
 var _nameplate: Label3D
 var _third_person: bool = false
+var dev_fly := false
+const FLY_SPEED := 14.0
+const FLY_FAST := 3.5
 
 var _move_input: Vector2 = Vector2.ZERO
 var _has_move: bool = false
@@ -178,9 +181,11 @@ func _refresh_nameplate() -> void:
 const _PackImport := preload("res://scripts/world/pack_import.gd")
 
 func _toon_character() -> void:
-	if character_root == null:
-		return
-	for node in character_root.find_children("*", "MeshInstance3D", true, false):
+	if character_root != null:
+		toon_model(character_root)
+
+static func toon_model(root: Node) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null:
 			continue
@@ -364,14 +369,17 @@ const BTN_GEAR := 2
 const BTN_CROUCH := 4
 const BTN_TOGGLE := 8
 const BTN_ROLL := 16
+const BTN_UP := 32
+const BTN_DOWN := 64
 
 func _sample_device_input() -> void:
-	if Chat.typing:
+	var focus := get_viewport().gui_get_focus_owner()
+	if Chat.typing or focus is LineEdit or focus is TextEdit or focus is SpinBox:
 		_remote_input = {"move": Vector2.ZERO, "buttons": 0,
 				"yaw": _yaw, "pitch": _pitch}
 		return
 	var move := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
-	if Input.is_action_just_pressed(&"third_person"):
+	if Input.is_action_just_pressed(&"third_person") and HazoDev.is_dev():
 		_set_view(not _third_person)
 	var buttons := 0
 	if Input.is_action_pressed(&"jump"):
@@ -384,6 +392,11 @@ func _sample_device_input() -> void:
 		buttons |= BTN_TOGGLE
 	if Input.is_action_pressed(&"roll"):
 		buttons |= BTN_ROLL
+	if dev_fly:
+		if Input.is_physical_key_pressed(KEY_Q):
+			buttons |= BTN_UP
+		if Input.is_physical_key_pressed(KEY_E):
+			buttons |= BTN_DOWN
 	_remote_input = {"move": move, "buttons": buttons,
 			"yaw": _yaw, "pitch": _pitch}
 
@@ -470,6 +483,9 @@ func _simulate(delta: float) -> void:
 	_tick_timers(delta)
 	rotation.y = _yaw
 
+	if dev_fly:
+		_process_flying(delta)
+		return
 	_check_water()
 	match state:
 		State.GROUNDED: _process_grounded(delta)
@@ -659,6 +675,19 @@ func _process_airborne(delta: float) -> void:
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	_target_height = config.crouch_height if _crouching else config.stand_height
+
+func _process_flying(delta: float) -> void:
+	var buttons: int = _remote_input["buttons"]
+	var up := (1.0 if buttons & BTN_UP else 0.0) - (1.0 if buttons & BTN_DOWN else 0.0)
+	var speed := FLY_SPEED * (FLY_FAST if _gear_mod else 1.0)
+	var goal := _wish_dir() * speed + Vector3.UP * up * speed
+	velocity = velocity.lerp(goal, 1.0 - exp(-10.0 * delta))
+	if state != State.AIRBORNE:
+		_set_state(State.AIRBORNE)
+	move_and_slide()
+	_target_height = config.stand_height
+	_apply_height(delta)
+	_prev_speed = Vector3(velocity.x, 0.0, velocity.z).length()
 
 func _detect_landing(was_on_floor: bool) -> void:
 	if state == State.AIRBORNE and is_on_floor():
@@ -981,7 +1010,9 @@ func die(cause: String) -> void:
 	net_health = 0.0
 	net_status = 0
 	velocity = Vector3.ZERO
-	if Net.items != null:
+	if Net.bodies != null:
+		Net.bodies.server_make(self)
+	elif Net.items != null:
 		Net.items.drop_everything(self)
 	Net.broadcast_system("%s died (%s)" % [Net.display_name(owner_peer), cause])
 

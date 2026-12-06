@@ -65,10 +65,8 @@ func _ready() -> void:
 
 	visible = false
 
-const DEV_TELEPORT := true
-
 func _input(event: InputEvent) -> void:
-	if _open and DEV_TELEPORT and event is InputEventMouseButton \
+	if _open and HazoDev.is_dev() and event is InputEventMouseButton \
 			and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_teleport_to(event.position)
 		get_viewport().set_input_as_handled()

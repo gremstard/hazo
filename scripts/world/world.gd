@@ -39,6 +39,7 @@ var _probe_up := 30.0
 var saved_players := {}
 var building_node: HazoBuilding
 var worked_node: HazoWorked
+var bodies_node: HazoBodies
 var _restored_ground := {}
 const AUTOSAVE := 120.0
 var _autosave_t := 0.0
@@ -95,6 +96,13 @@ func _ready() -> void:
 	ground_items.name = "GroundItems"
 	ground_items.biomes = biomes
 	add_child(ground_items)
+	var cracks := HazoCracks.new()
+	cracks.name = "Cracks"
+	add_child(cracks)
+	var bodies := HazoBodies.new()
+	bodies.name = "Bodies"
+	add_child(bodies)
+	bodies_node = bodies
 	var use := HazoUse.new()
 	use.name = "Use"
 	use.biomes = biomes
@@ -414,6 +422,7 @@ func _spawn_player(peer_id: int) -> void:
 		Net.send_ground_state(peer_id)
 		Net.send_building_state(peer_id)
 		Net.send_worked_state(peer_id)
+		Net.send_bodies_state(peer_id)
 		Net.send_terrain_state(peer_id)
 		_held[peer_id] = {"xz": xz, "ground": ground, "t": 0.0,
 				"up": 1.5 if restored else 30.0}
