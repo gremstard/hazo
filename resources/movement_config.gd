@@ -42,6 +42,10 @@ extends Resource
 @export var slide_cooldown: float = 0.5
 @export var slide_steer_rate: float = 1.2
 @export var slide_height: float = 0.8
+@export var slide_slope_min: float = 0.1
+@export var slide_min_speed_downhill: float = 3.5
+@export var slide_slope_pull: float = 0.8
+@export var slide_max_speed: float = 14.0
 
 @export_group("Roll / dodge")
 @export var roll_speed: float = 7.5

@@ -10,6 +10,12 @@ var _shown := &""
 var _item: MeshInstance3D
 var _ready_at := 0.0
 var _armed := {true: false, false: false}
+var _turn_rate := 0.0
+var _last_yaw := 0.0
+const TURNING := 0.8
+var _drawing := false
+var _draw_primary := true
+var _draw_t := 0.0
 
 func _ready() -> void:
 	_item = MeshInstance3D.new()
@@ -54,7 +60,13 @@ func _show(id: StringName) -> void:
 	if HazoBuilding.current != null and HazoItems.kind(id) != HazoItems.Kind.PLACEABLE:
 		HazoBuilding.current.show_ghost({})
 
-func _local(_delta: float) -> void:
+func _local(delta: float) -> void:
+	var yaw := player._yaw
+	if delta > 0.0:
+		var rate := wrapf(yaw - _last_yaw, -PI, PI) / delta
+		_turn_rate = lerpf(_turn_rate, rate, 1.0 - exp(-12.0 * delta))
+	_last_yaw = yaw
+	_tick_draw(delta)
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	var free := captured and not Chat.typing and not player.is_dead()
 	for primary in [true, false]:
@@ -87,6 +99,14 @@ func _local(_delta: float) -> void:
 			continue
 		if kind in ["place", "rotate", "open_sack"]:
 			_armed[primary] = false
+		if kind == "draw":
+			if _ammo(act) > 0 and not _drawing:
+				_drawing = true
+				_draw_primary = primary
+				_draw_t = 0.0
+				if arm != null:
+					arm.aim = true
+			return
 		_ready_at = now + float(act.get("cd", 0.5))
 		_do(primary, act, kind)
 		return
@@ -109,7 +129,10 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 			if HazoInventoryHud.current != null:
 				HazoInventoryHud.current.open_sack_in_hand(player.held_slot)
 			return
-	_play(kind)
+	var turn := 0
+	if kind in ["swing", "swipe"] and absf(_turn_rate) > TURNING:
+		turn = 1 if _turn_rate > 0.0 else -1
+	_play(kind + ("_r" if turn < 0 else ""))
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -125,7 +148,49 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 		var claim := {}
 		if Net.use != null and kind in HazoCombat.MELEE:
 			claim = Net.use.local_claim(origin, dir, float(act.get("reach", 2.3)), [player.get_rid()])
-		Net.use_item(primary, origin, dir, claim))
+		Net.use_item(primary, origin, dir, claim, {"turn": turn}))
+
+func _tick_draw(delta: float) -> void:
+	if not _drawing:
+		return
+	var act := HazoItems.action(_shown, _draw_primary)
+	var action := &"use_primary" if _draw_primary else &"use_secondary"
+	var now := Time.get_ticks_msec() / 1000.0
+	if str(act.get("act", "")) != "draw" or player.is_dead() or player.guarding or now < _ready_at:
+		_end_draw()
+		return
+	_draw_t += delta
+	if Input.is_action_pressed(action):
+		return
+	var draw := clampf(_draw_t / maxf(float(act.get("draw_time", 0.8)), 0.05), 0.0, 1.0)
+	_end_draw()
+	if HazoVitals.action_cost(act, player.survival) > 0.0 and not HazoVitals.can_exert(player):
+		return
+	_ready_at = now + float(act.get("cd", 0.5))
+	_play("loose")
+	var c := get_viewport().get_camera_3d()
+	if c != null:
+		Net.use_item(_draw_primary, c.global_position, -c.global_transform.basis.z, {},
+				{"draw": draw})
+
+func _end_draw() -> void:
+	_drawing = false
+	if arm != null:
+		arm.aim = false
+
+func _ammo(act: Dictionary) -> int:
+	var id := StringName(str(act.get("ammo", "")))
+	var n := 0
+	for sl in player.inventory.hotbar + player.inventory.bag:
+		if not sl.is_empty() and sl["id"] == id:
+			n += int(sl["n"])
+	return n
+
+func draw_amount() -> float:
+	if not _drawing:
+		return 0.0
+	var act := HazoItems.action(_shown, _draw_primary)
+	return clampf(_draw_t / maxf(float(act.get("draw_time", 0.8)), 0.05), 0.0, 1.0)
 
 func stagger(seconds: float) -> void:
 	_ready_at = maxf(_ready_at, Time.get_ticks_msec() / 1000.0 + seconds)

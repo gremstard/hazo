@@ -300,6 +300,21 @@ func _draw_icon(bit: int, r: Rect2) -> void:
 			_canvas.draw_colored_polygon(PackedVector2Array([
 				bottom + Vector2(0, -e * 0.58), bottom + Vector2(-rad, 0), bottom + Vector2(rad, 0)]), red)
 			_canvas.draw_circle(c + Vector2(e * 0.32, e * 0.34), e * 0.09, red)
+		HazoVitals.Status.DEEP_CUT:
+			var red := Color(0.86, 0.05, 0.05)
+			var w := maxf(3.0, e * 0.17)
+			_canvas.draw_line(c + Vector2(-0.4, -0.3) * e, c + Vector2(0.4, 0.1) * e, red, w, true)
+			_canvas.draw_circle(c + Vector2(-0.12, 0.3) * e, e * 0.1, red)
+			_canvas.draw_circle(c + Vector2(0.18, 0.38) * e, e * 0.08, red)
+		HazoVitals.Status.EMBEDDED:
+			var red := Color(0.80, 0.06, 0.06)
+			_canvas.draw_circle(c + Vector2(0.08, 0.1) * e, e * 0.2, red)
+			var wood := Color(0.78, 0.6, 0.38)
+			var tip := c + Vector2(0.08, 0.1) * e
+			var tail := c + Vector2(-0.42, -0.42) * e
+			_canvas.draw_line(tail, tip, wood, maxf(2.0, e * 0.1), true)
+			_canvas.draw_line(tail, tail + Vector2(0.16, -0.02) * e, Color(0.95, 0.95, 0.95), maxf(2.0, e * 0.08), true)
+			_canvas.draw_line(tail, tail + Vector2(-0.02, 0.16) * e, Color(0.95, 0.95, 0.95), maxf(2.0, e * 0.08), true)
 		HazoVitals.Status.POISON:
 			var g := Color(0.48, 0.86, 0.30)
 			var rad := e * 0.27

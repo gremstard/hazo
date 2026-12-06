@@ -126,7 +126,8 @@ func _forget_old() -> void:
 		if now - float(_pools[k]["t"]) > FORGET:
 			_pools.erase(k)
 
-func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary) -> void:
+func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary,
+		extra := {}) -> void:
 	var p := Session.get_player(peer) as HazoPlayer
 	if p == null or p.is_dead():
 		return
@@ -158,12 +159,19 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 			_spark(act, origin, dir)
 		"throw":
 			_throw(p, id, act, origin, dir)
+		"draw":
+			_shoot(p, id, act, origin, dir, clampf(float(extra.get("draw", 1.0)), 0.0, 1.0))
 		"hit", "jab":
 			_strike(p, act, origin, dir, [0.0], claim)
 		"swing", "swipe":
-			_strike(p, act, origin, dir, [0.0, -14.0, 14.0], claim)
+			var turn := signf(float(extra.get("turn", 0.0)))
+			var fan := [0.0, -14.0, 14.0] if turn == 0.0 else \
+					[-16.0 * turn, -4.0 * turn, 8.0 * turn, 20.0 * turn]
+			_strike(p, act, origin, dir, fan, claim)
 		"overhead":
-			_strike(p, act, origin, dir, [0.0, 12.0, -12.0], claim, true)
+			var landed := _strike(p, act, origin, dir, [0.0, 12.0, -12.0], claim, true)
+			if not landed and float(act.get("stuck", 0.0)) > 0.0:
+				Net.stuck(peer, float(act["stuck"]))
 	if _pools.size() > 4000:
 		_forget_old()
 
@@ -267,30 +275,41 @@ func _spark(act: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	Net.hit_fx(at, -dir, "spark" if randf() < float(act.get("chance", 0.3)) else "spark_dull")
 
 func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
-		fan: Array, claim: Dictionary, vertical := false) -> void:
+		fan: Array, claim: Dictionary, vertical := false) -> bool:
 	var reach := float(act.get("reach", 2.3))
 	var space := get_world_3d().direct_space_state
 	var right := dir.cross(Vector3.UP)
 	var axis := right.normalized() if vertical and right.length() > 0.01 else Vector3.UP
+	if fan.size() > 1:
+		for deg in fan:
+			var d0: Vector3 = dir.rotated(axis, deg_to_rad(float(deg)))
+			var q0 := PhysicsRayQueryParameters3D.create(origin, origin + d0 * reach)
+			q0.exclude = [p.get_rid()]
+			var h0 := space.intersect_ray(q0)
+			if not h0.is_empty() and (h0["collider"] is HazoPlayer or target_of(h0["collider"]) != null):
+				_resolve(p, act, h0, d0)
+				return true
 	for deg in fan:
 		var d: Vector3 = dir.rotated(axis, deg_to_rad(float(deg)))
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * reach)
 		q.exclude = [p.get_rid()]
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty() and _resolve(p, act, hit, d):
-			return
+			return hit["collider"] is HazoPlayer or target_of(hit["collider"]) != null
 		if _strike_loose(p, act, origin, d, reach if hit.is_empty() else
 				origin.distance_to(hit["position"]) + 0.3):
-			return
+			return false
 	if not claim.is_empty():
 		_resolve_claim(p, act, origin, dir, reach, claim)
+	return false
 
 func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> bool:
 	var body: Object = hit["collider"]
 	var point: Vector3 = hit["position"]
 	var normal: Vector3 = hit["normal"]
 	if body is HazoPlayer:
-		_hurt(p, body as HazoPlayer, float(act.get("dmg", 0.0)), point, normal)
+		HazoCombat.strike_player(body as HazoPlayer, blow(p, p.held_id(), act), p.global_position,
+				point, "killed by " + Net.display_name(p.owner_peer), p.owner_peer)
 		return true
 	var target := target_of(body)
 	if target != null:
@@ -468,10 +487,43 @@ func _strike_loose(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3
 	Net.hit_fx((it["pos"] as Vector3) + Vector3.UP * 0.05, Vector3.UP, "stone")
 	return true
 
-func _hurt(from: HazoPlayer, to: HazoPlayer, dmg: float, point: Vector3, _normal: Vector3,
-		melee := true) -> void:
-	HazoCombat.strike_player(to, dmg, from.global_position, point,
+func blow(p: HazoPlayer, id: StringName, act: Dictionary) -> Dictionary:
+	var b := HazoCombat.blow_of(id, act)
+	var c := p.survival
+	var speed := Vector3(p.velocity.x, 0.0, p.velocity.z).length()
+	match str(act.get("act", "")):
+		"jab":
+			b["dmg"] *= 1.0 + c.jab_speed_bonus * maxf(0.0, speed - p.config.walk_speed)
+		"overhead", "hit":
+			if p.velocity.y < -1.0 and not p.is_on_floor():
+				b["dmg"] *= minf(c.fall_blow_cap, 1.0 + c.fall_blow_bonus * -p.velocity.y)
+	if b["class"] == "heavy" and speed >= c.charge_speed:
+		b["charge"] = true
+		b["knock"] = float(b["knock"]) * c.charge_knock
+	return b
+
+func _hurt(from: HazoPlayer, to: HazoPlayer, b: Dictionary, point: Vector3, _normal: Vector3,
+		melee := true) -> int:
+	return HazoCombat.strike_player(to, b, from.global_position, point,
 			"killed by " + Net.display_name(from.owner_peer), from.owner_peer, melee)
+
+const PULL_REACH := 2.6
+
+func server_pull(puller: int, peer: int) -> void:
+	var by := Session.get_player(puller) as HazoPlayer
+	var from := Session.get_player(peer) as HazoPlayer
+	if by == null or from == null or by.is_dead() or from.net_embedded.is_empty():
+		return
+	if by != from and by.global_position.distance_to(from.global_position) > PULL_REACH:
+		return
+	var id := from.unembed()
+	if id == &"":
+		return
+	give_item(by, id, 1)
+	if not from.is_dead() and from.vitals != null:
+		from.vitals.damage(from.survival.pull_out_damage, "bled out")
+		from.vitals.wound("cut")
+	Net.hit_fx(from.global_position + Vector3.UP * 1.2, Vector3.UP, "flesh")
 
 func stagger(peer: int, seconds: float) -> void:
 	_ready_at[peer] = maxf(float(_ready_at.get(peer, 0.0)), _now() + seconds)
@@ -488,9 +540,15 @@ static func target_of(body: Object) -> Node:
 
 func _hit_target(p: HazoPlayer, target: Node, act: Dictionary, point: Vector3,
 		normal: Vector3, dir: Vector3) -> void:
-	var info := {"dmg": float(act.get("dmg", 0.0)), "point": point, "normal": normal,
+	var b := blow(p, p.held_id(), act)
+	var dmg := float(b["dmg"])
+	var head := target.has_method(&"hazo_is_head") and bool(target.call(&"hazo_is_head", point))
+	if head:
+		dmg *= p.survival.head_multiplier
+	var info := {"dmg": dmg, "point": point, "normal": normal,
 			"dir": dir, "act": str(act.get("act", "")), "item": str(p.held_id()),
-			"peer": p.owner_peer}
+			"peer": p.owner_peer, "head": head, "wound": b["wound"], "knock": b["knock"],
+			"class": b["class"], "charge": b["charge"]}
 	target.call(&"hazo_hit", info)
 	Net.target_fx(target.get_path(), info)
 
@@ -511,10 +569,28 @@ func _throw(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir
 	if HazoCrafting.remove(p.inventory, id, 1) <= 0:
 		return
 	Net.items._push_inventory(p)
-	var vel := dir * float(act.get("speed", 24.0))
-	_darts.append({"p": p, "pos": origin + dir * 0.4, "vel": vel, "id": id, "t": 0.0,
-			"dmg": float(act.get("dmg", 30.0))})
-	Net.dart_fx(origin + dir * 0.4, vel)
+	_launch(p, id, act, origin, dir, float(act.get("speed", 24.0)), 1.0)
+
+func _shoot(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
+		draw: float) -> void:
+	var ammo := StringName(str(act.get("ammo", "")))
+	if ammo == &"" or HazoCrafting.remove(p.inventory, ammo, 1) <= 0:
+		return
+	Net.items._push_inventory(p)
+	var k := lerpf(float(act.get("draw_min", 0.3)), 1.0, draw)
+	var shot := act.duplicate()
+	shot["dmg"] = float(act.get("dmg", 30.0)) * k
+	_launch(p, ammo, shot, origin, dir, float(act.get("speed", 50.0)) * lerpf(0.4, 1.0, draw), 1.0)
+
+func _launch(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
+		speed: float, _k: float) -> void:
+	var vel := dir * speed
+	var from := origin + dir * 0.4
+	var b := HazoCombat.blow_of(p.held_id(), act)
+	_darts.append({"p": p, "pos": from, "start": from, "vel": vel, "id": id, "t": 0.0,
+			"dmg": float(act.get("dmg", 30.0)), "blow": b, "far": float(act.get("far", 0.0)),
+			"embeds": bool(HazoItems.def(id).get("embeds", false))})
+	Net.dart_fx(from, vel, str(id))
 
 func _physics_process(delta: float) -> void:
 	if not _flying.is_empty():
@@ -536,18 +612,34 @@ func _physics_process(delta: float) -> void:
 			_darts.erase(d)
 			var at: Vector3 = to if hit.is_empty() else hit["position"]
 			var tgt := target_of(hit["collider"]) if not hit.is_empty() else null
+			var fly := (d["vel"] as Vector3).normalized()
+			var dmg := float(d["dmg"]) * (1.0 + float(d["far"]) * at.distance_to(d["start"]))
+			var b: Dictionary = (d["blow"] as Dictionary).duplicate()
+			b["dmg"] = dmg
+			var kept := false
 			if not hit.is_empty() and hit["collider"] is HazoPlayer and is_instance_valid(thrower):
-				_hurt(thrower, hit["collider"] as HazoPlayer, float(d["dmg"]), at, hit["normal"], false)
+				var victim := hit["collider"] as HazoPlayer
+				var r := _hurt(thrower, victim, b, at, hit["normal"], false)
+				if d["embeds"] and r in [HazoCombat.Result.HIT, HazoCombat.Result.BREAK] \
+						and not victim.is_dead():
+					victim.embed(d["id"], at, fly)
+					kept = true
 			elif tgt != null and is_instance_valid(thrower):
-				var info := {"dmg": float(d["dmg"]), "point": at, "normal": hit["normal"],
-						"dir": (d["vel"] as Vector3).normalized(), "act": "throw",
-						"item": str(d["id"]), "peer": thrower.owner_peer}
+				var head := tgt.has_method(&"hazo_is_head") and bool(tgt.call(&"hazo_is_head", at))
+				var info := {"dmg": dmg * (thrower.survival.head_multiplier if head else 1.0),
+						"point": at, "normal": hit["normal"], "dir": fly, "act": "throw",
+						"item": str(d["id"]), "peer": thrower.owner_peer, "head": head,
+						"wound": b["wound"], "knock": b["knock"], "class": b["class"]}
 				tgt.call(&"hazo_hit", info)
 				Net.target_fx(tgt.get_path(), info)
+				if d["embeds"] and tgt.has_method(&"hazo_embed"):
+					tgt.call(&"hazo_embed", str(d["id"]), at, fly)
+					kept = true
 			elif not hit.is_empty() and (hit["collider"] as Node).has_meta(&"structure") \
 					and HazoBuilding.current != null:
 				HazoBuilding.current.server_damage(int((hit["collider"] as Node).get_meta(&"structure")), 2.0)
-			Net.items.drop_at(d["id"], 1, at)
+			if not kept:
+				Net.items.drop_at(d["id"], 1, at)
 		else:
 			d["pos"] = to
 
@@ -619,6 +711,37 @@ func _unhandled_input(event: InputEvent) -> void:
 	if n != null:
 		Net.interact(n.get_path())
 		get_viewport().set_input_as_handled()
+		return
+	var other := player_ahead(PULL_REACH)
+	if other != null and not other.net_embedded.is_empty():
+		Net.pull_embedded(other.owner_peer)
+		get_viewport().set_input_as_handled()
+		return
+	var me := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	if me != null and not me.net_embedded.is_empty() and _e_is_free():
+		Net.pull_embedded(me.owner_peer)
+		get_viewport().set_input_as_handled()
+
+func _e_is_free() -> bool:
+	if Net.items != null and not Net.items.target.is_empty():
+		return false
+	var b := HazoBuilding.current
+	if b != null and (b.door_target >= 0 or b.station_target >= 0):
+		return false
+	if Net.bodies != null and int(Net.bodies.get("target")) >= 0:
+		return false
+	return true
+
+func player_ahead(reach: float) -> HazoPlayer:
+	var cam := get_viewport().get_camera_3d()
+	var me := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	if cam == null or me == null:
+		return null
+	var from := cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - cam.global_transform.basis.z * reach)
+	q.exclude = [me.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.get("collider") as HazoPlayer if not hit.is_empty() else null
 
 func interactable_ahead() -> Node:
 	var cam := get_viewport().get_camera_3d()
@@ -680,8 +803,8 @@ func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	p.emitting = true
 	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
-func show_dart(from: Vector3, vel: Vector3) -> void:
-	var look := HazoItems.look(&"crude_dart")
+func show_dart(from: Vector3, vel: Vector3, id := &"crude_dart") -> void:
+	var look := HazoItems.look(id)
 	var n := MeshInstance3D.new()
 	if not look.is_empty():
 		n.mesh = look["mesh"]

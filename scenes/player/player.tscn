@@ -64,6 +64,9 @@ properties/16/replication_mode = 2
 properties/17/path = NodePath(".:net_guard")
 properties/17/spawn = true
 properties/17/replication_mode = 2
+properties/18/path = NodePath(".:net_embedded")
+properties/18/spawn = true
+properties/18/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D" unique_id=22809122 node_paths=PackedStringArray("body_collider", "animation_tree", "character_root", "camera", "third_person_arm", "third_person_camera")]
 slide_on_ceiling = false

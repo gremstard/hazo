@@ -597,17 +597,19 @@ func _server_select(peer: int, i: int) -> void:
 	if p != null:
 		p.held_slot = clampi(i, 0, 8)
 
-func use_item(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary) -> void:
+func use_item(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary,
+		extra := {}) -> void:
 	if multiplayer.is_server():
 		if use != null:
-			use.server_use(multiplayer.get_unique_id(), primary, origin, dir, claim)
+			use.server_use(multiplayer.get_unique_id(), primary, origin, dir, claim, extra)
 	else:
-		request_use.rpc_id(1, primary, origin, dir, claim)
+		request_use.rpc_id(1, primary, origin, dir, claim, extra)
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_use(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary) -> void:
+func request_use(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary,
+		extra: Dictionary) -> void:
 	if multiplayer.is_server() and use != null:
-		use.server_use(multiplayer.get_remote_sender_id(), primary, origin, dir, claim)
+		use.server_use(multiplayer.get_remote_sender_id(), primary, origin, dir, claim, extra)
 
 func pick_bush(claim: Dictionary) -> void:
 	if multiplayer.is_server():
@@ -643,14 +645,16 @@ func _target_fx(path: NodePath, info: Dictionary) -> void:
 		use.show_fx(info.get("point", Vector3.ZERO), info.get("normal", Vector3.UP), "wood_dull")
 
 func combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, result: int,
-		taken: float, stagger: float) -> void:
-	_combat_fx.rpc(victim, attacker, point, normal, result, taken, stagger)
+		taken: float, stagger: float, head := false) -> void:
+	_combat_fx.rpc(victim, attacker, point, normal, result, taken, stagger, head)
 
 @rpc("authority", "call_local", "reliable")
 func _combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, result: int,
-		taken: float, stagger: float) -> void:
+		taken: float, stagger: float, head: bool) -> void:
 	if dedicated:
 		return
+	if head and taken > 0.0 and use != null:
+		HazoSfx.play_at(use, "block", point, -4.0)
 	var me := multiplayer.get_unique_id()
 	var sound := "flesh"
 	match result:
@@ -679,7 +683,8 @@ func _combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, res
 		match result:
 			HazoCombat.Result.PARRY: vp.camera_kick(Vector2(-1.2, randf_range(-1.5, 1.5)))
 			HazoCombat.Result.BLOCK: vp.camera_kick(Vector2(2.0, 0.0))
-			_: vp.camera_kick(Vector2(clampf(taken * 0.15, 2.0, 7.0), randf_range(-2.0, 2.0)))
+			_: vp.camera_kick(Vector2(clampf(taken * (0.25 if head else 0.15), 2.0, 10.0),
+					randf_range(-2.0, 2.0) * (2.0 if head else 1.0)))
 	if stagger > 0.0 and attacker != 0:
 		_play_arm(attacker, "recoil")
 		if attacker == me:
@@ -688,6 +693,53 @@ func _combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, res
 				if ap.held != null:
 					ap.held.stagger(stagger)
 				ap.camera_kick(Vector2(-4.0, randf_range(-3.0, 3.0)))
+
+func knockback(peer: int, impulse: Vector3) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null:
+		return
+	p.knockback(impulse)
+	if peer != multiplayer.get_unique_id() and multiplayer.multiplayer_peer != null:
+		_knockback.rpc_id(peer, impulse)
+
+@rpc("authority", "call_remote", "reliable")
+func _knockback(impulse: Vector3) -> void:
+	var p := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	if p != null:
+		p.knockback(impulse)
+
+func stuck(peer: int, seconds: float) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null:
+		return
+	p.stuck_for(seconds)
+	if use != null:
+		use.stagger(peer, seconds)
+	_play_arm(peer, "stuck")
+	_stuck.rpc(peer, seconds)
+
+@rpc("authority", "call_remote", "reliable")
+func _stuck(peer: int, seconds: float) -> void:
+	_play_arm(peer, "stuck")
+	if peer != multiplayer.get_unique_id():
+		return
+	var p := Session.get_player(peer) as HazoPlayer
+	if p != null:
+		p.stuck_for(seconds)
+		if p.held != null:
+			p.held.stagger(seconds)
+
+func pull_embedded(peer: int) -> void:
+	if multiplayer.is_server():
+		if use != null:
+			use.server_pull(multiplayer.get_unique_id(), peer)
+	else:
+		request_pull.rpc_id(1, peer)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_pull(peer: int) -> void:
+	if multiplayer.is_server() and use != null:
+		use.server_pull(multiplayer.get_remote_sender_id(), peer)
 
 func target_event(path: NodePath, info: Dictionary) -> void:
 	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
@@ -763,13 +815,13 @@ func _play_arm(peer: int, kind: String) -> void:
 	if p != null and p.held != null and p.held.arm != null:
 		p.held.arm.play(kind)
 
-func dart_fx(from: Vector3, vel: Vector3) -> void:
-	_dart_fx.rpc(from, vel)
+func dart_fx(from: Vector3, vel: Vector3, id := "crude_dart") -> void:
+	_dart_fx.rpc(from, vel, id)
 
 @rpc("authority", "call_local", "reliable")
-func _dart_fx(from: Vector3, vel: Vector3) -> void:
+func _dart_fx(from: Vector3, vel: Vector3, id: String) -> void:
 	if use != null and not dedicated:
-		use.show_dart(from, vel)
+		use.show_dart(from, vel, StringName(id))
 
 signal craft_started(id: String, times: int, seconds: float)
 signal craft_finished(id: String, made: int)

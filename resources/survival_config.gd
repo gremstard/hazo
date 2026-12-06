@@ -49,6 +49,28 @@ extends Resource
 @export var guard_break_lock: float = 1.2
 @export var parry_stagger: float = 0.9
 
+@export_group("Blows")
+@export var head_from_eye: float = 0.22
+@export var head_multiplier: float = 1.5
+@export var jab_speed_bonus: float = 0.065
+@export var fall_blow_bonus: float = 0.1
+@export var fall_blow_cap: float = 2.0
+@export var charge_speed: float = 5.5
+@export var charge_knock: float = 1.6
+@export var charge_stagger: float = 1.0
+@export var triangle_win: float = 1.25
+@export var triangle_lose: float = 0.8
+@export var technical_parry_stagger: float = 2.0
+@export var passive_block_stamina: float = 0.2
+
+@export_group("Wounds")
+@export var medium_bleed_damage: float = 1.0
+@export var medium_bleed_seconds: float = 30.0
+@export var deep_bleed_damage: float = 1.6
+@export var deep_bleed_seconds: float = 45.0
+@export var embedded_bleed: float = 0.5
+@export var pull_out_damage: float = 4.0
+
 @export_group("Impact damage")
 @export var vertical_safe: float = 12.5
 @export var vertical_lethal: float = 26.0

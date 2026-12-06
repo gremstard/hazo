@@ -2,14 +2,16 @@ class_name HazoVitals
 extends RefCounted
 
 enum Status { BROKEN_LEG = 1, POISON = 2, RADIATION = 4, BLEEDING = 8, SEASICK = 16,
-		DEHYDRATED = 32 }
+		DEHYDRATED = 32, DEEP_CUT = 64, EMBEDDED = 128 }
 const EXHAUSTED := 1 << 8
-const SHOWN := [Status.BLEEDING, Status.BROKEN_LEG, Status.POISON, Status.RADIATION,
-		Status.SEASICK, Status.DEHYDRATED]
+const SHOWN := [Status.EMBEDDED, Status.DEEP_CUT, Status.BLEEDING, Status.BROKEN_LEG,
+		Status.POISON, Status.RADIATION, Status.SEASICK, Status.DEHYDRATED]
 
 var p: HazoPlayer
 var cfg: SurvivalConfig
 var _timers := {}
+var _bleed_rate := 0.0
+var _bleed_len := 1.0
 var _since_spend := 99.0
 var since_hurt := 0.0
 var god := false
@@ -90,11 +92,21 @@ func _tick_needs(delta: float) -> void:
 		hurt += cfg.broken_leg_drain
 		cause = "broken leg"
 	if has(Status.BLEEDING):
-		var left := float(_timers.get(Status.BLEEDING, 0.0)) / maxf(cfg.bleed_seconds, 0.001)
-		hurt += cfg.bleed_damage * clampf(left, 0.0, 1.0)
+		var length := _bleed_len if _bleed_rate > 0.0 else cfg.bleed_seconds
+		var left := float(_timers.get(Status.BLEEDING, 0.0)) / maxf(length, 0.001)
+		hurt += (_bleed_rate if _bleed_rate > 0.0 else cfg.bleed_damage) * clampf(left, 0.0, 1.0)
 		cause = "bled out"
-	if hurt > 0.0:
-		damage(hurt * delta, cause)
+	if has(Status.DEEP_CUT):
+		var left2 := float(_timers.get(Status.DEEP_CUT, 0.0)) / maxf(cfg.deep_bleed_seconds, 0.001)
+		hurt += cfg.deep_bleed_damage * clampf(left2, 0.0, 1.0)
+		cause = "bled out"
+	var stuck := has(Status.EMBEDDED)
+	if stuck:
+		hurt += cfg.embedded_bleed * float(maxi(1, p.net_embedded.size()))
+		cause = "bled out"
+	if hurt > 0.0 or stuck:
+		if hurt > 0.0:
+			damage(hurt * delta, cause)
 	elif since_hurt >= cfg.heal_delay:
 		p.net_health = minf(cfg.max_health,
 				p.net_health + cfg.regen_per_second * heal_factor(p.net_water, cfg) * delta)
@@ -169,7 +181,7 @@ func impact(before: Vector3, after: Vector3) -> void:
 	if d.y < 0.0 and v_hurt >= cfg.broken_leg_damage and not p.is_protected():
 		add_status(Status.BROKEN_LEG, cfg.broken_leg_seconds)
 	if v_hurt + h_hurt >= cfg.bleed_from and not p.is_protected():
-		add_status(Status.BLEEDING, cfg.bleed_seconds)
+		wound("cut")
 	damage(v_hurt + h_hurt, "fell" if v_hurt >= h_hurt else "crashed")
 
 func _curve(dv: float, safe: float, lethal: float) -> float:
@@ -179,6 +191,20 @@ func _curve(dv: float, safe: float, lethal: float) -> float:
 
 func has(bit: int) -> bool:
 	return p.net_status & bit != 0
+
+func wound(kind: String) -> void:
+	if p.is_protected() or p.is_dead():
+		return
+	match kind:
+		"cut": _bleed(cfg.bleed_damage, cfg.bleed_seconds)
+		"medium": _bleed(cfg.medium_bleed_damage, cfg.medium_bleed_seconds)
+		"deep": add_status(Status.DEEP_CUT, cfg.deep_bleed_seconds)
+
+func _bleed(rate: float, seconds: float) -> void:
+	if not has(Status.BLEEDING) or rate >= _bleed_rate:
+		_bleed_rate = rate
+		_bleed_len = seconds
+	add_status(Status.BLEEDING, _bleed_len)
 
 func add_status(bit: int, seconds: float) -> void:
 	p.net_status |= bit
@@ -191,6 +217,8 @@ func clear_status(bit: int) -> void:
 func reset(respawn: bool) -> void:
 	_timers.clear()
 	_since_spend = 99.0
+	_bleed_rate = 0.0
+	p.net_embedded = []
 	p.net_status = 0
 	p.net_health = cfg.max_health
 	p.net_stamina = cfg.max_stamina

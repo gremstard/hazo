@@ -38,6 +38,7 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_held: String = ""
 @export var net_air: float = 100.0
 @export var net_guard: bool = false
+@export var net_embedded: Array = []
 
 @export var survival: SurvivalConfig
 var vitals: HazoVitals
@@ -48,6 +49,9 @@ var guarding := false
 var guard_since := 0.0
 var _guard_locked_until := 0.0
 var _kick := Vector2.ZERO
+var _stuck_until := 0.0
+var _embedded_node: Node3D
+var _embedded_drawn: Array = []
 
 var state: State = State.AIRBORNE
 var gear: Gear = Gear.WALK
@@ -457,7 +461,7 @@ func _gather_input() -> void:
 func _update_guard(want: bool) -> void:
 	var now := HazoCombat.now()
 	var can := want and not is_dead() and HazoCombat.block_of(held_id()) > 0.0 \
-			and state in [State.GROUNDED, State.AIRBORNE]
+			and state in [State.GROUNDED, State.AIRBORNE] and not is_stuck()
 	if can and not guarding and now >= _guard_locked_until:
 		guarding = true
 		guard_since = now
@@ -468,6 +472,66 @@ func _update_guard(want: bool) -> void:
 func break_guard(seconds: float) -> void:
 	guarding = false
 	_guard_locked_until = HazoCombat.now() + seconds
+
+func knockback(impulse: Vector3) -> void:
+	velocity += Vector3(impulse.x, 0.0, impulse.z)
+	if impulse.y > 0.0:
+		velocity.y = maxf(velocity.y, impulse.y)
+		if state == State.GROUNDED:
+			_set_state(State.AIRBORNE)
+
+func stuck_for(seconds: float) -> void:
+	_stuck_until = maxf(_stuck_until, HazoCombat.now() + seconds)
+	if guarding:
+		break_guard(seconds)
+
+func is_stuck() -> bool:
+	return HazoCombat.now() < _stuck_until
+
+func embed(id: StringName, point: Vector3, dir: Vector3) -> void:
+	var local := to_local(point)
+	local = Vector3(clampf(local.x, -0.22, 0.22), clampf(local.y, 0.3, 1.75),
+			clampf(local.z, -0.2, 0.2))
+	var e := net_embedded.duplicate()
+	e.append([str(id), local, (global_basis.inverse() * dir).normalized()])
+	net_embedded = e
+	if vitals != null:
+		vitals.add_status(HazoVitals.Status.EMBEDDED, INF)
+
+func unembed() -> StringName:
+	if net_embedded.is_empty():
+		return &""
+	var e := net_embedded.duplicate()
+	var last: Array = e.pop_back()
+	net_embedded = e
+	if e.is_empty() and vitals != null:
+		vitals.clear_status(HazoVitals.Status.EMBEDDED)
+	return StringName(last[0])
+
+func _draw_embedded() -> void:
+	if _embedded_drawn == net_embedded:
+		return
+	_embedded_drawn = net_embedded.duplicate()
+	if _embedded_node == null:
+		_embedded_node = Node3D.new()
+		_embedded_node.name = "Embedded"
+		add_child(_embedded_node)
+	for c in _embedded_node.get_children():
+		c.queue_free()
+	for e in net_embedded:
+		var look := HazoItems.look(StringName(e[0]))
+		if look.is_empty():
+			continue
+		var m := MeshInstance3D.new()
+		m.mesh = look["mesh"]
+		var sc := float(look["scale"])
+		var ab: AABB = look["aabb"]
+		var dir: Vector3 = e[2]
+		var b := Basis(Quaternion(Vector3.UP, dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD))
+		m.transform = Transform3D(b.scaled(Vector3.ONE * sc),
+				(e[1] as Vector3) - b * (Vector3.UP * (ab.end.y - ab.size.y * 0.35) * sc))
+		_embedded_node.add_child(m)
+	_embedded_node.visible = not (is_local() and not _third_person)
 
 func facing() -> Vector3:
 	return _facing()
@@ -509,6 +573,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_animation(delta)
 	_push_camera_state()
+	_draw_embedded()
 
 func _simulate(delta: float) -> void:
 	_gather_input()
@@ -629,8 +694,10 @@ func _resolve_gear() -> Gear:
 		return Gear.WALK
 	if not HazoVitals.can_exert(self) or net_status & HazoVitals.Status.BROKEN_LEG:
 		return Gear.WALK
-	if guarding:
+	if guarding or is_stuck():
 		return Gear.WALK
+	if _gear_engaged and _jump_held and _gear_mod and net_status & HazoVitals.Status.DEEP_CUT:
+		return Gear.RUN
 	if _gear_engaged and _jump_held:
 		return Gear.SPRINT if _gear_mod else Gear.RUN
 	return Gear.JOG if _gear_mod else Gear.WALK
@@ -731,6 +798,8 @@ func _detect_landing(was_on_floor: bool) -> void:
 		_land_anim = 0.18
 		if _jump_held and _has_move and _gear_arming:
 			_gear_engaged = true
+		if _crouching:
+			_crouch_buffer = maxf(_crouch_buffer, config.jump_buffer)
 	elif was_on_floor and not is_on_floor() and state == State.GROUNDED and _coyote <= 0.0:
 		_set_state(State.AIRBORNE)
 
@@ -787,11 +856,24 @@ func _process_swimming(delta: float) -> void:
 	if below < -0.05:
 		velocity.y -= config.gravity * delta
 
+func _downhill(along: Vector3) -> float:
+	if not is_on_floor() or along.length() < 0.1:
+		return 0.0
+	var n := get_floor_normal()
+	var fall := Vector3(n.x, 0.0, n.z)
+	if fall.length() < 0.01:
+		return 0.0
+	var tilt := acos(clampf(n.y, -1.0, 1.0))
+	return tilt * fall.normalized().dot(along.normalized())
+
 func _try_slide() -> bool:
 	if _crouch_buffer <= 0.0 or _slide_cooldown > 0.0:
 		return false
 	var speed := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), _prev_speed)
-	if speed < config.slide_min_speed or not HazoVitals.can_exert(self):
+	var need := config.slide_min_speed
+	if _downhill(Vector3(velocity.x, 0.0, velocity.z)) > config.slide_slope_min:
+		need = config.slide_min_speed_downhill
+	if speed < need or not HazoVitals.can_exert(self):
 		return false
 	_crouch_buffer = 0.0
 	_spend(survival.cost_slide)
@@ -814,7 +896,13 @@ func _process_sliding(delta: float) -> void:
 		var steer := _wish_dir()
 		var axis_sign := signf(horizontal.normalized().cross(steer).y)
 		horizontal = horizontal.rotated(Vector3.UP, axis_sign * config.slide_steer_rate * delta)
-	speed = maxf(0.0, speed - config.slide_friction * delta)
+	var slope := _downhill(horizontal) if is_on_floor() else 0.0
+	if slope > config.slide_slope_min:
+		speed = minf(config.slide_max_speed,
+				speed + (config.gravity * sin(slope) * config.slide_slope_pull - config.slide_friction * 0.4) * delta)
+		_slide_time = minf(_slide_time, config.slide_max_time * 0.5)
+	else:
+		speed = maxf(0.0, speed - config.slide_friction * delta)
 	horizontal = horizontal.normalized() * speed
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
@@ -1066,6 +1154,9 @@ func die(cause: String) -> void:
 	net_health = 0.0
 	net_status = 0
 	velocity = Vector3.ZERO
+	for e in net_embedded:
+		inventory.add(StringName(e[0]), 1)
+	net_embedded = []
 	if Net.bodies != null:
 		Net.bodies.server_make(self)
 	elif Net.items != null:
