@@ -1,8 +1,8 @@
 class_name HazoVersion
 extends RefCounted
 
-const STAGES := ["delta", "beta", "alpha", "omega"]
-const SYMBOLS := ["Δ", "β", "α", "Ω"]
+const STAGES := ["delta", "alpha", "gamma", "omega"]
+const SYMBOLS := ["Δ", "α", "γ", "Ω"]
 
 static func current() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "delta.0.0"))
