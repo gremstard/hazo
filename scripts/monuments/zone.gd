@@ -46,7 +46,7 @@ func _ready() -> void:
 	_refresh_preview()
 
 func _refresh_preview() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not HazoMonument.helpers_on() or not is_inside_tree():
 		return
 	if _volume == null:
 		_volume = MeshInstance3D.new()
