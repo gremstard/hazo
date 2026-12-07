@@ -2,7 +2,7 @@
 
 uniform vec4 albedo_color : source_color = vec4(1.0);
 
-uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, hint_default_white;
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform bool use_vertex_color = false;
 uniform float brightness : hint_range(0.0, 4.0, 0.05) = 1.0;
 
@@ -21,6 +21,11 @@ uniform float alpha_mip_scale : hint_range(0.0, 1.0, 0.01) = 0.25;
 varying vec3 v_world;
 #endif
 
+#ifdef TOON_PAINT
+
+uniform float paint_scale : hint_range(0.25, 16.0, 0.25) = 2.0;
+#endif
+
 #ifdef ORE_VEINS
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -28,7 +33,18 @@ void vertex() {
 #endif
 
 void fragment() {
+#ifdef TOON_PAINT
+
+	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 bw = pow(abs(wn), vec3(4.0));
+	bw /= max(bw.x + bw.y + bw.z, 0.0001);
+	vec3 q = wpos / paint_scale;
+	vec4 t = texture(albedo_texture, q.zy) * bw.x + texture(albedo_texture, q.xz) * bw.y
+			+ texture(albedo_texture, q.xy) * bw.z;
+#else
 	vec4 t = texture(albedo_texture, UV);
+#endif
 	vec3 c = t.rgb * albedo_color.rgb;
 #ifdef TOON_CUTOUT
 	vec2 texel = UV * vec2(textureSize(albedo_texture, 0));

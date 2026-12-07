@@ -16,16 +16,15 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="HAZO"
 config/description="The survival game"
-config/version="delta.18.5"
+config/version="delta.19.5"
 run/main_scene="res://scenes/ui/main_menu.tscn"
-config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="uid://odrnh7e2iytt"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="HAZO"
+config/features=PackedStringArray("4.7", "Forward Plus")
 boot_splash/bg_color=Color(0.05, 0.05, 0.06, 1)
-boot_splash/image="res://assets/hazo_splash.png"
 boot_splash/stretch_mode=0
-boot_splash/use_filter=true
+boot_splash/image="res://assets/hazo_splash.png"
+config/icon="uid://odrnh7e2iytt"
 
 [autoload]
 
@@ -44,6 +43,7 @@ window/stretch/mode="canvas_items"
 
 [editor_plugins]
 
+enabled=PackedStringArray("res://addons/hazo_monuments/plugin.cfg")
 
 [filesystem]
 
