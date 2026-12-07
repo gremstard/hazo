@@ -2,7 +2,6 @@
 extends EditorPlugin
 
 const Dock := preload("res://addons/hazo_monuments/dock.gd")
-const Placement := preload("res://addons/hazo_monuments/placement.gd")
 
 var dock: Dock
 var snap := 0.5
@@ -72,7 +71,7 @@ func _start(make: Callable, label: String) -> void:
 	_label = label
 	_ghost = make.call()
 	root.add_child(_ghost, false, Node.INTERNAL_MODE_BACK)
-	_ghost_box = Placement.box_of(_ghost)
+	_ghost_box = HazoMonumentPlacement.box_of(_ghost)
 	for mi in _ghost.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = _ghost_mat
 	_ghost.rotation_degrees.y = _rot
@@ -123,7 +122,7 @@ func _move_ghost(camera: Camera3D, screen: Vector2) -> void:
 	var root := monument()
 	if root == null:
 		return
-	var pos: Variant = Placement.place(root, camera.project_ray_origin(screen),
+	var pos: Variant = HazoMonumentPlacement.place(root, camera.project_ray_origin(screen),
 			camera.project_ray_normal(screen), _ghost_box, _rot, level, snap, _ghost)
 	if pos != null:
 		_ghost.position = pos
