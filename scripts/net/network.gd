@@ -774,6 +774,28 @@ func hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 func _hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	if use != null and not dedicated:
 		use.show_fx(point, normal, kind)
+		var snd := HazoSfx.surface(kind)
+		if not snd.is_empty():
+			HazoSfx.play_at(use, snd, point, -6.0 if kind.ends_with("_dull") else -1.0)
+
+func hit_confirm(peer: int, weight: float, sound: String, point: Vector3) -> void:
+	if peer == multiplayer.get_unique_id() or multiplayer.multiplayer_peer == null:
+		_hit_confirm(weight, sound, point)
+	elif peer > 0:
+		_hit_confirm.rpc_id(peer, weight, sound, point)
+
+@rpc("authority", "call_remote", "unreliable")
+func _hit_confirm(weight: float, sound: String, point: Vector3) -> void:
+	if dedicated:
+		return
+	var p := Session.get_player(multiplayer.get_unique_id()) as HazoPlayer
+	if p == null:
+		return
+	if p.held != null and p.held.arm != null:
+		p.held.arm.hit_stop(0.03 + 0.07 * weight)
+	p.camera_kick(Vector2(0.5 + 1.5 * weight, randf_range(-0.6, 0.6) * weight))
+	if not sound.is_empty() and use != null:
+		HazoSfx.play_at(use, sound, point, -2.0)
 
 func target_fx(path: NodePath, info: Dictionary) -> void:
 	_target_fx.rpc(path, info)
@@ -787,6 +809,8 @@ func _target_fx(path: NodePath, info: Dictionary) -> void:
 		n.call(&"hazo_hit_fx", info)
 	if use != null:
 		use.show_fx(info.get("point", Vector3.ZERO), info.get("normal", Vector3.UP), "wood_dull")
+		if n != null and n.has_method(&"hazo_hit_sound"):
+			HazoSfx.play_at(use, str(n.call(&"hazo_hit_sound")), info.get("point", Vector3.ZERO), -2.0)
 
 func combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, result: int,
 		taken: float, stagger: float, head := false) -> void:

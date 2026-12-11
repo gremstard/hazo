@@ -233,19 +233,39 @@ func on_state(list: Array) -> void:
 func state() -> Array:
 	return gone.keys()
 
+const PROPS := {
+	&"barrel": [{"mesh": "res://assets/packs/loot_props/barrel_rust.res", "scale": 0.82},
+		{"mesh": "res://assets/packs/loot_props/barrel_oil.res", "scale": 0.92}],
+	&"crate": [{"mesh": "res://assets/packs/loot_props/crate_wood.res", "scale": 0.95},
+		{"mesh": "res://assets/packs/loot_props/crate_army.res", "scale": 1.35}],
+	&"box": [{"mesh": "res://assets/packs/loot_props/box_cardboard.res", "scale": 0.62},
+		{"mesh": "res://assets/packs/loot_props/box_cardboard_stack.res", "scale": 0.55}],
+}
+
+static func prop_of(s: Dictionary) -> Dictionary:
+	var vs: Array = PROPS.get(s["type"], [])
+	if not vs.is_empty():
+		var v: Dictionary = vs[absi(hash(s["key"])) % vs.size()]
+		var m := load(v["mesh"]) as Mesh if ResourceLoader.exists(v["mesh"]) else null
+		if m != null:
+			var k := float(v["scale"])
+			return {"mesh": m, "scale": k, "size": m.get_aabb().size * k, "bottom": m.get_aabb().position.y * k}
+	var size: Vector3 = TYPES[s["type"]]["size"]
+	return {"mesh": _mesh(s["type"]), "scale": 1.0, "size": size, "bottom": -size.y * 0.5}
+
 func _make(s: Dictionary) -> void:
 	var root: Node3D = HazoLootBarrel.new() if s["type"] == &"barrel" else Node3D.new()
 	root.name = s["key"]
 	root.position = s["pos"]
 	root.rotation.y = float(s["yaw"])
-	var t: Dictionary = TYPES[s["type"]]
-	var size: Vector3 = t["size"]
+	var look := prop_of(s)
+	var size: Vector3 = look["size"]
 	var body := StaticBody3D.new()
 	body.set_meta(&"loot", s["key"])
 	var cs := CollisionShape3D.new()
 	if s["type"] == &"barrel":
 		var cyl := CylinderShape3D.new()
-		cyl.radius = size.x * 0.5
+		cyl.radius = maxf(size.x, size.z) * 0.5
 		cyl.height = size.y
 		cs.shape = cyl
 		root.add_to_group(HazoUse.TARGET_GROUP)
@@ -258,8 +278,9 @@ func _make(s: Dictionary) -> void:
 	root.add_child(body)
 	if not Net.dedicated:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _mesh(s["type"])
-		mi.position = Vector3.UP * size.y * 0.5
+		mi.mesh = look["mesh"]
+		mi.scale = Vector3.ONE * float(look["scale"])
+		mi.position = Vector3.UP * -float(look["bottom"])
 		mi.visibility_range_end = VISIBLE
 		root.add_child(mi)
 	add_child(root)

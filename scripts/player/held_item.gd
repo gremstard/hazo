@@ -8,6 +8,7 @@ var arm: HazoArmPose
 
 var _shown := &""
 var _item: MeshInstance3D
+var _trail: HazoSwingTrail
 var _ready_at := 0.0
 var _armed := {true: false, false: false}
 var _turn_rate := 0.0
@@ -23,6 +24,10 @@ func _ready() -> void:
 	_item.top_level = true
 	_item.visible = false
 	add_child(_item)
+	_trail = HazoSwingTrail.new()
+	_trail.name = "SwingTrail"
+	_trail.follow = _item
+	add_child(_trail)
 	if player.skeleton != null:
 		arm = HazoArmPose.new()
 		arm.name = "ArmPose"
@@ -134,6 +139,11 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 	if kind in ["swing", "swipe"] and absf(_turn_rate) > TURNING:
 		turn = 1 if _turn_rate > 0.0 else -1
 	_play(kind + ("_r" if turn < 0 else ""))
+	var id := player.held_id()
+	if kind in HazoCombat.MELEE and not str(HazoItems.def(id).get("class", "")).is_empty():
+		var look := HazoItems.look(id)
+		var sc := float(look.get("scale", 1.0))
+		_trail.start(float(HazoItems.def(id).get("grip", 0.0)) / maxf(sc, 0.001))
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

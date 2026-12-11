@@ -1,6 +1,9 @@
 class_name HazoLootBarrel
 extends Node3D
 
+func hazo_hit_sound() -> String:
+	return "metal"
+
 func hazo_hit(info: Dictionary) -> void:
 	if Net.loot != null:
 		Net.loot.server_hit(str(name), float(info.get("dmg", 0.0)),

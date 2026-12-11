@@ -336,6 +336,7 @@ func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
 			var h0 := space.intersect_ray(q0)
 			if not h0.is_empty() and (h0["collider"] is HazoPlayer or target_of(h0["collider"]) != null):
 				_resolve(p, act, h0, d0)
+				_confirm(p, act, h0["collider"], h0["position"])
 				return true
 	for deg in fan:
 		var d: Vector3 = dir.rotated(axis, deg_to_rad(float(deg)))
@@ -343,9 +344,11 @@ func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
 		q.exclude = [p.get_rid()]
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty() and _resolve(p, act, hit, d):
+			_confirm(p, act, hit["collider"], hit["position"])
 			return hit["collider"] is HazoPlayer or target_of(hit["collider"]) != null
 		if _strike_loose(p, act, origin, d, reach if hit.is_empty() else
 				origin.distance_to(hit["position"]) + 0.3):
+			_confirm(p, act, null, origin + d)
 			return false
 	if not claim.is_empty():
 		_resolve_claim(p, act, origin, dir, reach, claim)
@@ -416,6 +419,23 @@ func _resolve_claim(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector
 		xf = we["xf"]
 	_gather(p, act, k, key, int(claim["item"]), xf, claim.get("size", Vector3.ONE), point,
 			claim.get("normal", -dir), dir)
+	_confirm(p, act, null, point)
+
+func _confirm(p: HazoPlayer, act: Dictionary, body: Object, point: Vector3) -> void:
+	var d := HazoItems.def(p.held_id())
+	var cls := str(d.get("class", ""))
+	var weight := 0.3
+	match cls:
+		"heavy": weight = 1.0
+		"technical": weight = 0.55
+		"ranged": weight = 0.6
+	var sound := ""
+	if body is HazoPlayer or target_of(body) != null:
+		weight = maxf(weight, 0.5)
+		var t := target_of(body)
+		if t == null or not t.has_method(&"hazo_hit_sound"):
+			sound = HazoSfx.weapon(cls, str(act.get("act", "")))
+	Net.hit_confirm(p.owner_peer, weight, sound, point)
 
 func _is_terrain(body: Object) -> bool:
 	var w := HazoWorld.current

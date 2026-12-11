@@ -280,7 +280,15 @@ func _swing_offsets() -> Vector4:
 			return Vector4(a[1], a[2], a[3], a[4]).lerp(Vector4(b[1], b[2], b[3], b[4]), k)
 	return Vector4.ZERO
 
+var _stop := 0.0
+
+func hit_stop(seconds: float) -> void:
+	_stop = maxf(_stop, seconds)
+
 func _process_modification_with_delta(delta: float) -> void:
+	if _stop > 0.0:
+		_stop -= delta
+		delta *= 0.06
 	var sk := get_skeleton()
 	if sk == null or player == null or not _resolve(sk):
 		return

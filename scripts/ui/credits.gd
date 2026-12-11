@@ -13,6 +13,8 @@ const SECTIONS := [
 		["Ultimate Nature Pack", "Quaternius", "CC0"],
 		["Modular Terrain Collection (shells, flowers, rocks...)", "Loafbrr", "CC0"],
 		["Metal fence gate (map-edge barricade)", "All Fences pack", "CC0"],
+		["Crate, army chest, barrel, cardboard boxes (roadside loot)", "Quaternius", "CC0"],
+		["Oil drum (roadside loot)", "3dmodelscc0", "CC0"],
 		["Player character (CNT)", "the HAZO developer", ""],
 	]],
 	["Textures", [

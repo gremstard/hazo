@@ -22,6 +22,27 @@ static func play_at(parent: Node, kind: String, at: Vector3, volume_db := 0.0) -
 	p.play()
 	p.finished.connect(p.queue_free)
 
+static func surface(fx_kind: String) -> String:
+	var base := fx_kind.trim_suffix("_dull")
+	if base == "wood":
+		return "chop"
+	if base in ["stone", "quartz", "pyrite", "soil_stone", "soil_gravel"]:
+		return "chip"
+	if base == "steel":
+		return "metal"
+	if base.begins_with("soil_"):
+		return "thud"
+	return ""
+
+static func weapon(cls: String, act: String) -> String:
+	if act in ["jab", "throw", "draw"]:
+		return "stab"
+	match cls:
+		"heavy": return "bash"
+		"technical": return "cut"
+		"ranged": return "stab"
+	return "flesh"
+
 static func stream(kind: String) -> AudioStreamWAV:
 	if _cache.has(kind):
 		return _cache[kind]
@@ -34,6 +55,16 @@ static func stream(kind: String) -> AudioStreamWAV:
 		"flesh": s = _make([[95.0, 0.7, 20.0], [160.0, 0.3, 28.0]], 0.5, 35.0, 0.22)
 		"break": s = _make([[140.0, 0.6, 9.0], [610.0, 0.25, 16.0], [1320.0, 0.15, 20.0]],
 				0.7, 14.0, 0.45)
+		"cut": s = _make([[320.0, 0.2, 40.0], [1250.0, 0.08, 50.0]], 0.8, 24.0, 0.2)
+		"bash": s = _make([[58.0, 0.85, 12.0], [104.0, 0.45, 16.0], [300.0, 0.12, 30.0]],
+				0.45, 22.0, 0.32)
+		"stab": s = _make([[240.0, 0.45, 32.0], [520.0, 0.15, 45.0]], 0.55, 45.0, 0.14)
+		"chop": s = _make([[180.0, 0.6, 26.0], [420.0, 0.3, 34.0], [950.0, 0.12, 44.0]],
+				0.35, 50.0, 0.2)
+		"chip": s = _make([[1900.0, 0.3, 40.0], [3100.0, 0.2, 52.0]], 0.6, 70.0, 0.15)
+		"thud": s = _make([[70.0, 0.6, 24.0], [130.0, 0.25, 30.0]], 0.5, 30.0, 0.2)
+		"metal": s = _make([[620.0, 0.4, 14.0], [1480.0, 0.25, 18.0], [2650.0, 0.12, 24.0]],
+				0.3, 50.0, 0.35)
 		_: return null
 	_cache[kind] = s
 	return s
