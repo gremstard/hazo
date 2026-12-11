@@ -15,7 +15,7 @@ const TYPES := {
 			&"nails": [3, 3, 8], &"pipe": [2, 1, 2], &"rope": [2, 1, 1], &"gear": [1, 1, 1]}},
 	&"crate": {"name": "Crate", "weight": 3, "size": Vector3(0.9, 0.65, 0.65), "rolls": [3, 4],
 		"table": {&"scrap_sheet": [3, 1, 3], &"pipe": [3, 1, 2], &"gear": [3, 1, 2],
-			&"scrap_blade": [2, 1, 1], &"electrical_component": [2, 1, 2], &"battery": [2, 1, 3],
+			&"blade": [2, 1, 1], &"electrical_component": [2, 1, 2], &"battery": [2, 1, 3],
 			&"rope": [2, 1, 2], &"nails": [2, 4, 10]}},
 	&"box": {"name": "Box", "weight": 2, "size": Vector3(0.55, 0.35, 0.4), "rolls": [2, 3],
 		"table": {&"electrical_component": [3, 1, 2], &"battery": [3, 1, 4], &"nails": [3, 3, 8],

@@ -8,7 +8,7 @@ const FUEL := {
 
 const METAL := {
 	&"scrap_sheet": 1.0, &"rusty_parts": 1.0, &"gear": 1.0, &"pipe": 1.0,
-	&"scrap_blade": 1.0, &"assorted_metals": 1.0, &"nails": 0.25,
+	&"scrap_blade": 1.0, &"blade": 1.0, &"assorted_metals": 1.0, &"nails": 0.25,
 }
 
 const MELT_SECONDS := 20.0
