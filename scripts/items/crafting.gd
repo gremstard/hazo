@@ -3,7 +3,16 @@ extends RefCounted
 
 const STATION_REACH := 3.5
 
-const RECIPES := [
+const STATION_NAMES := ["", "Crude Workstation", "Scrap Workbench"]
+
+const TOOL_ALIASES := {
+	&"hammer": [&"hammer", &"cast_hammer"],
+	&"sharpener": [&"sharpener", &"scrap_sharpener"],
+}
+
+static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES
+
+const _NATURAL := [
 	{"id": "string", "out": &"string", "n": 1, "in": {&"fiber": 3}, "t": 1.5},
 	{"id": "weave_patch", "out": &"weave_patch", "n": 1, "in": {&"fiber": 4}, "t": 2.0},
 	{"id": "large_weave", "out": &"large_weave", "n": 1, "in": {&"weave_patch": 12}, "t": 5.0},
@@ -103,9 +112,19 @@ static func all_tools() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for r in RECIPES:
 		for t in r.get("tools", []):
-			if not out.has(t):
-				out.append(t)
+			for a in TOOL_ALIASES.get(t, [t]):
+				if not out.has(a):
+					out.append(a)
 	return out
+
+static func has_tool(inv: HazoInventory, t: StringName) -> bool:
+	for a in TOOL_ALIASES.get(t, [t]):
+		if inv.count_of(a) > 0:
+			return true
+	return false
+
+static func needs_tier(r: Dictionary) -> int:
+	return int(r.get("station", 0))
 
 static func seconds(r: Dictionary, times: int, speed: float = 1.0) -> float:
 	if dev_instant:
@@ -114,8 +133,8 @@ static func seconds(r: Dictionary, times: int, speed: float = 1.0) -> float:
 
 static var dev_instant := false
 
-static func listed(inv: HazoInventory, r: Dictionary, at_station: bool) -> bool:
-	if r.get("station", false) and not at_station:
+static func listed(inv: HazoInventory, r: Dictionary, tier = 0) -> bool:
+	if needs_tier(r) > int(tier):
 		return false
 	for id in r["in"]:
 		if have(inv, id) > 0:
@@ -128,7 +147,7 @@ static func recipe(id: String) -> Dictionary:
 			return r
 	return {}
 
-static func missing(inv: HazoInventory, r: Dictionary, at_station: bool, times: int = 1) -> Dictionary:
+static func missing(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1) -> Dictionary:
 	var out := {}
 	var short := {}
 	for id in r["in"]:
@@ -140,12 +159,12 @@ static func missing(inv: HazoInventory, r: Dictionary, at_station: bool, times: 
 		out["items"] = short
 	var tools := []
 	for t in r.get("tools", []):
-		if inv.count_of(t) <= 0:
+		if not has_tool(inv, t):
 			tools.append(t)
 	if not tools.is_empty():
 		out["tools"] = tools
-	if r.get("station", false) and not at_station:
-		out["station"] = true
+	if needs_tier(r) > int(tier):
+		out["station"] = needs_tier(r)
 	return out
 
 static func how_many(inv: HazoInventory, r: Dictionary, cap: int = 99) -> int:
@@ -154,11 +173,11 @@ static func how_many(inv: HazoInventory, r: Dictionary, cap: int = 99) -> int:
 		n = mini(n, have(inv, id) / maxi(1, int(r["in"][id])))
 	return n
 
-static func craft(inv: HazoInventory, r: Dictionary, at_station: bool, times: int = 1,
+static func craft(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1,
 		spill: Variant = null) -> int:
 	var made := 0
 	for _i in times:
-		if not missing(inv, r, at_station).is_empty():
+		if not missing(inv, r, tier).is_empty():
 			break
 		if spill == null and not _fits_after(inv, r):
 			break

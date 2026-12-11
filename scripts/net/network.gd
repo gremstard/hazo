@@ -564,31 +564,114 @@ var bodies: HazoBodies
 func register_bodies(handler: HazoBodies) -> void:
 	bodies = handler
 
-func loot_open(id: int) -> void:
+var loot: HazoLoot
+
+func register_loot(handler: HazoLoot) -> void:
+	loot = handler
+
+func send_loot(key: String, wire: Array) -> void:
+	if multiplayer.multiplayer_peer != null:
+		_loot.rpc(key, wire)
+
+@rpc("authority", "call_remote", "reliable")
+func _loot(key: String, wire: Array) -> void:
+	if loot != null:
+		loot.on_contents(key, wire)
+
+func send_loot_gone(key: String, is_gone: bool) -> void:
+	if multiplayer.multiplayer_peer != null:
+		_loot_gone.rpc(key, is_gone)
+
+@rpc("authority", "call_remote", "reliable")
+func _loot_gone(key: String, is_gone: bool) -> void:
+	if loot != null:
+		loot.on_gone(key, is_gone)
+
+func send_loot_state(peer: int) -> void:
+	if loot != null and peer != multiplayer.get_unique_id():
+		_loot_state.rpc_id(peer, loot.state())
+
+@rpc("authority", "call_remote", "reliable")
+func _loot_state(list: Array) -> void:
+	if loot != null:
+		loot.on_state(list)
+
+var _ext := {}
+
+func loot_open(id: Variant, kind := "body") -> void:
 	if multiplayer.is_server():
-		if bodies != null:
-			bodies.server_open(multiplayer.get_unique_id(), id)
+		_server_loot_open(multiplayer.get_unique_id(), kind, id)
 	else:
-		request_loot_open.rpc_id(1, id)
+		request_loot_open.rpc_id(1, id, kind)
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_loot_open(id: int) -> void:
-	if multiplayer.is_server() and bodies != null:
-		bodies.server_open(multiplayer.get_remote_sender_id(), id)
+func request_loot_open(id: Variant, kind: String) -> void:
+	if multiplayer.is_server():
+		_server_loot_open(multiplayer.get_remote_sender_id(), kind, id)
+
+func _server_loot_open(peer: int, kind: String, id: Variant) -> void:
+	match kind:
+		"body":
+			if bodies != null:
+				bodies.server_open(peer, int(id))
+		"fire":
+			if building != null:
+				building.server_open_fire(peer, int(id))
+		"loot":
+			if loot != null:
+				loot.server_open(peer, str(id))
 
 func loot_close() -> void:
 	if multiplayer.multiplayer_peer == null:
 		return
 	if multiplayer.is_server():
-		if bodies != null:
-			bodies.server_close(multiplayer.get_unique_id())
+		ext_close(multiplayer.get_unique_id())
 	else:
 		request_loot_close.rpc_id(1)
 
 @rpc("any_peer", "call_remote", "reliable")
 func request_loot_close() -> void:
-	if multiplayer.is_server() and bodies != null:
-		bodies.server_close(multiplayer.get_remote_sender_id())
+	if multiplayer.is_server():
+		ext_close(multiplayer.get_remote_sender_id())
+
+func ext_open(peer: int, src: Object, key: Variant) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null:
+		return
+	_ext[peer] = [src, key]
+	p.inventory.external = src.call(&"ext_slots", key)
+	p.inventory.external_rule = func(i: int, id: StringName) -> bool:
+		return bool(src.call(&"ext_accepts", key, i, id))
+
+func ext_close(peer: int) -> void:
+	_ext.erase(peer)
+	var p := Session.get_player(peer) as HazoPlayer
+	if p != null:
+		p.inventory.external = []
+		p.inventory.external_rule = Callable()
+
+func ext_check(p: HazoPlayer) -> bool:
+	var o: Array = _ext.get(p.owner_peer, [])
+	if not o.is_empty() and is_instance_valid(o[0]) and not p.is_dead() \
+			and bool(o[0].call(&"ext_reach", o[1], p)):
+		return true
+	ext_close(p.owner_peer)
+	return false
+
+func ext_changed(p: HazoPlayer) -> void:
+	var o: Array = _ext.get(p.owner_peer, [])
+	if not o.is_empty() and is_instance_valid(o[0]):
+		o[0].call(&"ext_changed", o[1])
+
+func ext_close_all(src: Object, key: Variant) -> void:
+	for peer in _ext.keys():
+		var o: Array = _ext[peer]
+		if o[0] == src and o[1] == key:
+			ext_close(int(peer))
+
+func ext_key(peer: int, src: Object) -> Variant:
+	var o: Array = _ext.get(peer, [])
+	return o[1] if not o.is_empty() and o[0] == src else null
 
 func take_all(c: int) -> void:
 	if multiplayer.is_server():
@@ -906,8 +989,8 @@ func _server_craft(peer: int, id: String, times: int, station: int) -> void:
 	if p == null or p.is_dead() or r.is_empty() or items == null or _craft_jobs.has(peer):
 		return
 	times = clampi(times, 1, 50)
-	var at := station >= 0 and building != null and building.station_in_reach(station, p.global_position)
-	var speed := building.station_speed(p.global_position) if at else 1.0
+	var at := _station_tier(station, p)
+	var speed := building.station_speed(p.global_position) if at > 0 else 1.0
 	if not HazoCrafting.missing(p.inventory, r, at, times).is_empty():
 		_tell_craft_finished(peer, id, 0)
 		return
@@ -954,8 +1037,7 @@ func _tick_crafts() -> void:
 		var r := HazoCrafting.recipe(job["id"])
 		if p == null or p.is_dead() or r.is_empty():
 			continue
-		var station := int(job["station"])
-		var at := station >= 0 and building != null and building.station_in_reach(station, p.global_position)
+		var at := _station_tier(int(job["station"]), p)
 		var spill := []
 		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]), spill)
 		for d in spill:
@@ -964,6 +1046,11 @@ func _tick_crafts() -> void:
 			items._push_inventory(p)
 			notify_picked(peer, str(r["out"]), made * int(r["n"]))
 		_tell_craft_finished(peer, job["id"], made)
+
+func _station_tier(station: int, p: HazoPlayer) -> int:
+	if station < 0 or building == null or not building.station_in_reach(station, p.global_position):
+		return 0
+	return building.station_tier(station)
 
 func _tell_craft_finished(peer: int, id: String, made: int) -> void:
 	if peer == multiplayer.get_unique_id():

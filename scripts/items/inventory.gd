@@ -14,6 +14,7 @@ var hotbar: Array = []
 var bag: Array = []
 var gear: Array = []
 var external: Array = []
+var external_rule := Callable()
 
 signal changed
 
@@ -116,7 +117,7 @@ func add(id: StringName, count: int) -> int:
 func put(s: Dictionary) -> bool:
 	if s.is_empty():
 		return true
-	if not s.has("c"):
+	if not s.has("c") and not s.has("e"):
 		return add(s["id"], int(s["n"])) == 0
 	var first := Place.HOTBAR if HazoItems.prefers_hotbar(s["id"]) else Place.BAG
 	for c in [first, Place.BAG if first == Place.HOTBAR else Place.HOTBAR]:
@@ -166,6 +167,8 @@ func accepts(c: int, i: int, s: Dictionary) -> bool:
 		return true
 	if c == Place.GEAR:
 		return i < GEAR_SLOTS.size() and HazoItems.wear(s["id"]) == GEAR_SLOTS[i]
+	if c == EXTERNAL and external_rule.is_valid():
+		return bool(external_rule.call(i, s["id"]))
 	if c >= SACK_BASE:
 		return HazoItems.holds(s["id"]) <= 0
 	return true
@@ -249,6 +252,8 @@ static func _pack(a: Array) -> Array:
 			out.append([])
 		elif s.has("c"):
 			out.append([str(s["id"]), int(s["n"]), _pack(s["c"])])
+		elif s.has("e"):
+			out.append([str(s["id"]), int(s["n"]), {"e": int(s["e"])}])
 		else:
 			out.append([str(s["id"]), int(s["n"])])
 	return out
@@ -273,5 +278,7 @@ static func _unpack(a: Array) -> Array:
 		var slot := {"id": StringName(arr[0]), "n": int(arr[1])}
 		if arr.size() > 2 and arr[2] is Array:
 			slot["c"] = _unpack(arr[2])
+		elif arr.size() > 2 and arr[2] is Dictionary and (arr[2] as Dictionary).has("e"):
+			slot["e"] = int(arr[2]["e"])
 		out.append(slot)
 	return out

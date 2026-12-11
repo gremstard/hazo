@@ -25,6 +25,8 @@ const HITS := {
 	"hoe": {GRASS: 3, DIRT: 2, SAND: 1, GRAVEL: 5, TERRACOTTA: 6, STONE: 0, ICE: 0},
 	"pick": {GRASS: 5, DIRT: 5, SAND: 4, GRAVEL: 4, TERRACOTTA: 3, STONE: 3, ICE: 2},
 	"mini_pick": {GRASS: 7, DIRT: 7, SAND: 6, GRAVEL: 6, TERRACOTTA: 5, STONE: 5, ICE: 4},
+	"shovel": {GRASS: 2, DIRT: 1, SAND: 1, GRAVEL: 2, TERRACOTTA: 3, STONE: 0, ICE: 3},
+	"jackhammer": {GRASS: 2, DIRT: 2, SAND: 2, GRAVEL: 1, TERRACOTTA: 1, STONE: 1, ICE: 1},
 }
 
 const BITE := 0.9

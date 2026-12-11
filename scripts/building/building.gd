@@ -19,8 +19,16 @@ const PIECES := {
 	&"wooden_wall": {"shape": "wall", "hp": 600.0},
 	&"wooden_door": {"shape": "door", "hp": 400.0},
 	&"wooden_ceiling": {"shape": "ceiling", "hp": 160.0},
+	&"scrap_foundation": {"shape": "foundation", "hp": 2000.0},
+	&"scrap_wall": {"shape": "wall", "hp": 1200.0},
+	&"scrap_door": {"shape": "door", "hp": 800.0},
+	&"scrap_roof": {"shape": "ceiling", "hp": 320.0},
 	&"adobe": {"shape": "block", "hp": 700.0},
 	&"crude_workstation": {"shape": "station", "hp": 250.0},
+	&"scrap_workbench": {"shape": "station", "hp": 600.0, "size": Vector3(1.2, 0.86, 0.65)},
+	&"campfire": {"shape": "fire", "hp": 150.0, "size": Vector3(0.8, 0.28, 0.8)},
+	&"crude_stove": {"shape": "fire", "hp": 500.0, "size": Vector3(0.8, 0.7, 0.7)},
+	&"scrap_stove": {"shape": "fire", "hp": 700.0, "size": Vector3(0.75, 0.6, 0.6)},
 	&"fiber_sleeping_bag": {"shape": "bag", "hp": 60.0},
 }
 
@@ -43,6 +51,8 @@ var station_target := -1
 var rotate_steps := 0
 
 signal station_opened(id: int)
+signal fire_opened(id: int)
+signal piece_changed(id: int)
 
 signal door_target_changed
 
@@ -93,9 +103,10 @@ static func box_for(p: Dictionary) -> Dictionary:
 						"size": Vector3(w, tall, t)}
 			return {"xform": Transform3D(Basis(), b + Vector3(0.0, tall * 0.5, 0.5)),
 					"size": Vector3(t, tall, w)}
-		"station":
+		"station", "fire":
+			var sz: Vector3 = PIECES[p["type"]].get("size", Vector3(0.9, 0.78, 0.6))
 			return {"xform": Transform3D(Basis(Vector3.UP, float(p.get("yaw", 0.0))),
-					(p["pos"] as Vector3) + Vector3.UP * 0.39), "size": Vector3(0.9, 0.78, 0.6)}
+					(p["pos"] as Vector3) + Vector3.UP * sz.y * 0.5), "size": sz}
 		"bag":
 			return {"xform": Transform3D(Basis(Vector3.UP, float(p.get("yaw", 0.0))),
 					(p["pos"] as Vector3) + Vector3.UP * 0.07), "size": Vector3(0.8, 0.14, 1.9)}
@@ -118,7 +129,7 @@ func check(p: Dictionary) -> String:
 			why = "" if _wall_supported(s, int(p["axis"])) else "nothing under it"
 		"ceiling":
 			why = "" if _ceiling_supported(s) else "nothing holding it"
-		"station", "bag":
+		"station", "fire", "bag":
 			why = ""
 	if not why.is_empty():
 		return why
@@ -217,6 +228,8 @@ func server_place(peer: int, spec: Dictionary) -> void:
 			"open": false, "hp": float(PIECES[type]["hp"])}
 	if shape_of(type) == "bag":
 		p["owner"] = HazoWorldSave.player_name(peer)
+	if HazoFires.is_fire(type):
+		p.merge(HazoFires.fresh(type))
 	var centre: Vector3 = (box_for(p)["xform"] as Transform3D).origin
 	if pl.eye_position().distance_to(centre) > SERVER_REACH:
 		return
@@ -236,6 +249,12 @@ func server_damage(id: int, amount: float) -> void:
 	var p: Dictionary = pieces[id]
 	p["hp"] = float(p["hp"]) - amount
 	if float(p["hp"]) <= 0.0:
+		if p.get("slots") is Array and Net.items != null:
+			var at: Vector3 = p.get("pos", Vector3.ZERO)
+			for sl in p["slots"]:
+				if not sl.is_empty():
+					Net.items.drop_slot(sl, at + Vector3(randf_range(-0.4, 0.4), 0.3, randf_range(-0.4, 0.4)))
+			Net.ext_close_all(self, id)
 		_remove(id)
 		Net.broadcast_piece_gone(id)
 
@@ -264,11 +283,67 @@ func station_speed(at: Vector3) -> float:
 			best = maxf(best, float(st.get("speed", 1.0)))
 	return best
 
+func station_tier(id: int) -> int:
+	if not pieces.has(id):
+		return 0
+	var st: Dictionary = HazoItems.def(pieces[id]["type"]).get("station", {})
+	return 0 if st.is_empty() else int(st.get("tier", 1))
+
 func station_in_reach(id: int, at: Vector3) -> bool:
 	if not pieces.has(id) or not pieces[id].has("pos"):
 		return false
 	return not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty() \
 			and (pieces[id]["pos"] as Vector3).distance_to(at) <= HazoCrafting.STATION_REACH
+
+func server_open_fire(peer: int, id: int) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead() or not pieces.has(id) or not HazoFires.is_fire(pieces[id]["type"]):
+		return
+	if not ext_reach(id, pl):
+		return
+	Net.ext_open(peer, self, id)
+
+func ext_slots(id: Variant) -> Array:
+	return pieces[id]["slots"] if pieces.has(id) and pieces[id].get("slots") is Array else []
+
+func ext_reach(id: Variant, pl: HazoPlayer) -> bool:
+	if not pieces.has(id) or pl.is_dead():
+		return false
+	var centre: Vector3 = (box_for(pieces[id])["xform"] as Transform3D).origin
+	return pl.global_position.distance_to(centre) <= DOOR_REACH + 1.7
+
+func ext_accepts(id: Variant, i: int, item: StringName) -> bool:
+	return pieces.has(id) and HazoFires.accepts(pieces[id]["type"], i, item)
+
+func ext_changed(id: Variant) -> void:
+	if pieces.has(id):
+		Net.broadcast_piece(pieces[id])
+		_show(pieces[id])
+		piece_changed.emit(int(id))
+
+func server_spark(body: Object) -> bool:
+	if not (body is Node and (body as Node).has_meta(&"structure")):
+		return false
+	var id := int((body as Node).get_meta(&"structure"))
+	if not pieces.has(id) or not HazoFires.is_fire(pieces[id]["type"]):
+		return false
+	if not HazoFires.light(pieces[id]):
+		return false
+	ext_changed(id)
+	return true
+
+var _fire_tick := 0.0
+
+func _tick_fires(delta: float) -> void:
+	_fire_tick += delta
+	if _fire_tick < 0.5:
+		return
+	var dt := _fire_tick
+	_fire_tick = 0.0
+	for p in pieces.values():
+		if HazoFires.is_fire(p["type"]) and bool(p.get("lit", false)):
+			if HazoFires.tick(p, dt):
+				ext_changed(p["id"])
 
 func state() -> Array:
 	return pieces.values()
@@ -292,6 +367,7 @@ func on_piece(p: Dictionary) -> void:
 		_show(p)
 	else:
 		_add(p)
+	piece_changed.emit(int(p["id"]))
 
 func on_piece_gone(id: int) -> void:
 	_remove(id)
@@ -345,7 +421,12 @@ func _show(p: Dictionary) -> void:
 		mi.mesh = _piece_mesh(p["type"], size)
 		body.add_child(mi)
 		root.add_child(body)
+		if HazoFires.is_fire(p["type"]):
+			body.add_child(_flame(p["type"], size))
 	var body := root.get_node("Body") as StaticBody3D
+	var flame := body.get_node_or_null(^"Flame") as Node3D
+	if flame != null:
+		flame.visible = bool(p.get("lit", false)) and not Net.dedicated
 	if shape_of(p["type"]) == "door":
 		var along := Vector3.RIGHT if int(p["axis"]) == 0 else Vector3.BACK
 		var half := 0.48
@@ -364,6 +445,55 @@ func _show(p: Dictionary) -> void:
 
 static var _mesh_cache := {}
 
+static func _flame(type: StringName, size: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Flame"
+	root.visible = false
+	var base := Vector3(0, -size.y * 0.5 + 0.08, 0)
+	if type != &"campfire":
+		base = Vector3(0, -size.y * 0.5 + 0.18, size.z * 0.5 + 0.02)
+	var p := CPUParticles3D.new()
+	p.amount = 24
+	p.lifetime = 0.7
+	p.local_coords = true
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.1 if type == &"campfire" else 0.06
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.gravity = Vector3(0, 0.6, 0)
+	p.initial_velocity_min = 0.25
+	p.initial_velocity_max = 0.55
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1))
+	curve.add_point(Vector2(1, 0.1))
+	p.scale_amount_curve = curve
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 0.85, 0.35, 0.95))
+	grad.set_color(1, Color(0.9, 0.25, 0.05, 0.0))
+	p.color_ramp = grad
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.16, 0.22) if type == &"campfire" else Vector2(0.1, 0.14)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	quad.material = m
+	p.mesh = quad
+	p.position = base
+	root.add_child(p)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.62, 0.3)
+	light.light_energy = 1.6 if type == &"campfire" else 0.9
+	light.omni_range = 7.0 if type == &"campfire" else 4.0
+	light.position = base + Vector3.UP * 0.35
+	light.shadow_enabled = false
+	root.add_child(light)
+	return root
+
 static func _piece_mesh(type: StringName, size: Vector3) -> Mesh:
 	var key := "%s|%s" % [type, size]
 	if _mesh_cache.has(key):
@@ -374,11 +504,13 @@ static func _piece_mesh(type: StringName, size: Vector3) -> Mesh:
 		col = item_parts[0].get("color", col)
 	var parts := [{"shape": "box", "size": size, "color": col}]
 	match shape_of(type):
-		"station":
+		"station" when type == &"crude_workstation":
 			parts = [{"shape": "box", "size": Vector3(1.0, 0.12, 0.62), "at": Vector3(0, 0.33, 0),
 					"color": HazoItems.C_WOOD},
 				{"shape": "box", "size": Vector3(0.9, 0.66, 0.5), "at": Vector3(0, -0.06, 0),
 					"color": HazoItems.C_STONE_DARK}]
+		"station", "fire":
+			parts = item_parts
 		"bag":
 			parts = [{"shape": "box", "size": size, "color": col},
 				{"shape": "box", "size": Vector3(0.7, 0.18, 0.4), "at": Vector3(0, 0.02, -0.7),
@@ -427,7 +559,7 @@ func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
 				col = pt + n * 0.5
 				y = floori(pt.y) + 1
 			return {"type": type, "slot": Vector3i(floori(col.x), y, floori(col.z))}
-		"station", "bag":
+		"station", "fire", "bag":
 			if n.y < 0.7:
 				return {}
 			var yaw := atan2(-flat.x, -flat.z) + PI + rotate_steps * PI * 0.5
@@ -492,7 +624,9 @@ static func _ghost_mat(c: Color) -> StandardMaterial3D:
 	m.no_depth_test = false
 	return m
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
+		_tick_fires(delta)
 	if Net.dedicated:
 		return
 	var cam := get_viewport().get_camera_3d()
@@ -510,7 +644,8 @@ func _process(_delta: float) -> void:
 			var id := int((hit["collider"] as Node).get_meta(&"structure"))
 			if pieces.has(id) and shape_of(pieces[id]["type"]) == "door":
 				found = id
-			elif pieces.has(id) and not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty():
+			elif pieces.has(id) and (not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty()
+					or HazoFires.is_fire(pieces[id]["type"])):
 				station = id
 	if found != door_target:
 		door_target = found
@@ -524,5 +659,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Net.toggle_door(door_target)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"interact") and station_target >= 0 and not Chat.typing:
-		station_opened.emit(station_target)
+		if pieces.has(station_target) and HazoFires.is_fire(pieces[station_target]["type"]):
+			fire_opened.emit(station_target)
+		else:
+			station_opened.emit(station_target)
 		get_viewport().set_input_as_handled()

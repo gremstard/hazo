@@ -150,6 +150,10 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	if origin.distance_to(eye) > 1.5:
 		origin = eye
 	dir = dir.normalized() if dir.length_squared() > 0.01 else p.aim_direction()
+	if HazoItems.def(id).has("cells") and str(act["act"]) != "recharge":
+		if not _spend_charge(p, id):
+			Net.hit_fx(origin + dir * 0.6, -dir, "spark_dull")
+			return
 	match str(act["act"]):
 		"eat", "drink":
 			_consume(p, id, act)
@@ -157,6 +161,8 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 			_fill(p, id, origin, dir)
 		"spark":
 			_spark(act, origin, dir)
+		"recharge":
+			_recharge(p, id)
 		"throw":
 			_throw(p, id, act, origin, dir)
 		"draw":
@@ -272,7 +278,49 @@ func water_in_reach(p: HazoPlayer, origin: Vector3, dir: Vector3) -> Vector3:
 
 func _spark(act: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	var at := origin + dir * 0.55 + Vector3.DOWN * 0.15
-	Net.hit_fx(at, -dir, "spark" if randf() < float(act.get("chance", 0.3)) else "spark_dull")
+	var caught := randf() < float(act.get("chance", 0.3))
+	Net.hit_fx(at, -dir, "spark" if caught else "spark_dull")
+	if caught and HazoBuilding.current != null:
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 2.8)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			HazoBuilding.current.server_spark(hit["collider"])
+
+static func _held_slot(p: HazoPlayer, id: StringName) -> Dictionary:
+	var a := p.inventory.hotbar
+	if p.held_slot < 0 or p.held_slot >= a.size() or a[p.held_slot].is_empty() \
+			or a[p.held_slot]["id"] != id:
+		return {}
+	return a[p.held_slot]
+
+static func charge_of(s: Dictionary) -> int:
+	var full := int(HazoItems.def(s.get("id", &"")).get("cells", 0)) * HazoScrap.CELL
+	return int(s.get("e", full))
+
+func _spend_charge(p: HazoPlayer, id: StringName) -> bool:
+	var s := _held_slot(p, id)
+	if s.is_empty():
+		return false
+	var e := charge_of(s)
+	if e <= 0:
+		return false
+	s["e"] = e - 1
+	if (e - 1) % 4 == 0:
+		Net.items._push_inventory(p)
+	return true
+
+func _recharge(p: HazoPlayer, id: StringName) -> void:
+	var s := _held_slot(p, id)
+	if s.is_empty():
+		return
+	var full := int(HazoItems.def(id).get("cells", 0)) * HazoScrap.CELL
+	var e := charge_of(s)
+	if e + HazoScrap.CELL > full:
+		return
+	if HazoCrafting.remove(p.inventory, &"refit_battery", 1) <= 0:
+		return
+	s["e"] = e + HazoScrap.CELL
+	Net.items._push_inventory(p)
 
 func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
 		fan: Array, claim: Dictionary, vertical := false) -> bool:
@@ -573,14 +621,25 @@ func _throw(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir
 
 func _shoot(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
 		draw: float) -> void:
-	var ammo := StringName(str(act.get("ammo", "")))
+	var ammo := ammo_for(p.inventory, act.get("ammo", ""))
 	if ammo == &"" or HazoCrafting.remove(p.inventory, ammo, 1) <= 0:
 		return
 	Net.items._push_inventory(p)
 	var k := lerpf(float(act.get("draw_min", 0.3)), 1.0, draw)
 	var shot := act.duplicate()
-	shot["dmg"] = float(act.get("dmg", 30.0)) * k
-	_launch(p, ammo, shot, origin, dir, float(act.get("speed", 50.0)) * lerpf(0.4, 1.0, draw), 1.0)
+	var a := HazoItems.def(ammo)
+	shot["dmg"] = float(act.get("dmg", 30.0)) * k * float(a.get("ammo_dmg", 1.0))
+	_launch(p, ammo, shot, origin, dir, float(act.get("speed", 50.0)) * lerpf(0.4, 1.0, draw)
+			* float(a.get("ammo_speed", 1.0)), 1.0)
+
+static func ammo_for(inv: HazoInventory, ammo: Variant) -> StringName:
+	if ammo is String or ammo is StringName:
+		return StringName(str(ammo))
+	for a in [inv.hotbar, inv.bag]:
+		for s in a:
+			if not s.is_empty() and (ammo as Array).has(s["id"]):
+				return s["id"]
+	return &""
 
 func _launch(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
 		speed: float, _k: float) -> void:
@@ -729,6 +788,8 @@ func _e_is_free() -> bool:
 	if b != null and (b.door_target >= 0 or b.station_target >= 0):
 		return false
 	if Net.bodies != null and int(Net.bodies.get("target")) >= 0:
+		return false
+	if Net.loot != null and not Net.loot.target.is_empty():
 		return false
 	return true
 

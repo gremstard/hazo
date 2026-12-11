@@ -53,6 +53,14 @@ func _draw() -> void:
 		var initial := HazoItems.display_name(s["id"]).left(1)
 		draw_string(font, Vector2(0, size.y * 0.62), initial, HORIZONTAL_ALIGNMENT_CENTER,
 				size.x, int(size.y * 0.4), Color(1, 1, 1, 0.8))
+	var cells := int(HazoItems.def(s["id"]).get("cells", 0))
+	if cells > 0:
+		var full := float(cells * HazoScrap.CELL)
+		var k := clampf(float(HazoUse.charge_of(s)) / full, 0.0, 1.0)
+		var bar := Rect2(size.x * 0.12, size.y * 0.84, size.x * 0.76, maxf(2.0, size.y * 0.05))
+		draw_rect(bar, Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * k, bar.size.y)),
+				Color(0.95, 0.74, 0.14) if k > 0.15 else Color(0.9, 0.3, 0.2))
 	if int(s["n"]) > 1:
 		var fs := int(size.y * 0.24)
 		var text := HazoItems.count_text(int(s["n"]))

@@ -234,8 +234,10 @@ func layout(u: float, area: Rect2, sheet: Rect2) -> void:
 func busy() -> bool:
 	return not _busy.is_empty()
 
-func at_station() -> bool:
-	return station_id >= 0
+func at_station() -> int:
+	if station_id < 0 or Net.building == null:
+		return 0
+	return Net.building.station_tier(station_id)
 
 func _speed() -> float:
 	var p := hud.player if hud != null else null
@@ -356,7 +358,7 @@ func _fill_preview() -> void:
 		_needs.add_child(_need_row(need, "%s   %d / %d" % [HazoItems.display_name(need), have, want],
 				have >= want, fs))
 	for t in r.get("tools", []):
-		var have_t := inv != null and inv.count_of(t) > 0
+		var have_t := inv != null and HazoCrafting.has_tool(inv, t)
 		_needs.add_child(_need_row(t, HazoItems.display_name(t) + "  (kept)", have_t, fs))
 	_update_button()
 

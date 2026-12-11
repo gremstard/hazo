@@ -46,6 +46,9 @@ var _open_c := -1
 var _menu: PopupMenu
 var _menu_acts: Array[Callable] = []
 var body_id := -1
+var ext_kind := ""
+var ext_id: Variant = null
+var _ext_title := ""
 var _take_all: Button
 
 func _enter_tree() -> void:
@@ -316,6 +319,9 @@ func _show_info_area() -> void:
 		_sack_title.text = Net.bodies.bodies[body_id]["name"] \
 				if Net.bodies != null and Net.bodies.bodies.has(body_id) else ""
 		return
+	if sack and _open_c == HazoInventory.EXTERNAL:
+		_sack_title.text = _ext_title
+		return
 	if sack:
 		var sa := inv.slots(int(_sack_at[0])) if inv != null else []
 		var si := int(_sack_at[1])
@@ -396,37 +402,82 @@ func _show_container(c: int) -> void:
 	if c >= 0 and inv != null:
 		for i in inv.slots(c).size():
 			_sack_slots.append(_make_slot(c, i, _info))
+	if c == HazoInventory.EXTERNAL:
+		_ext_hints()
 	_last_vs = Vector2.ZERO
 	_show_info_area()
 	_redraw_slots()
 
-func open_body(id: int, slots: Array) -> void:
+func open_external(kind: String, id: Variant, slots: Array, title: String) -> void:
 	var inv := inventory()
 	if inv == null or player.is_dead():
 		return
 	_set_open(true)
 	if not _sack_at.is_empty():
 		_sack_at = []
-	body_id = id
+	ext_kind = kind
+	ext_id = id
+	_ext_title = title
+	body_id = int(id) if kind == "body" else -1
 	inv.external = slots
-	Net.loot_open(id)
+	inv.external_rule = Callable()
+	if kind == "fire" and Net.building != null and Net.building.pieces.has(int(id)):
+		var type: StringName = Net.building.pieces[int(id)]["type"]
+		inv.external_rule = func(i: int, item: StringName) -> bool:
+			return HazoFires.accepts(type, i, item)
+	elif kind == "loot":
+		inv.external_rule = func(_i: int, _item: StringName) -> bool: return false
+	Net.loot_open(id, kind)
 	_show_container(HazoInventory.EXTERNAL)
+	_ext_hints()
 
-func body_updated(slots: Array) -> void:
+func open_body(id: int, slots: Array) -> void:
+	open_external("body", id, slots, "")
+
+func open_fire(id: int) -> void:
+	if Net.building == null or not Net.building.pieces.has(id):
+		return
+	var p: Dictionary = Net.building.pieces[id]
+	open_external("fire", id, p.get("slots", []), HazoItems.display_name(p["type"]))
+
+func _ext_hints() -> void:
+	var hints := []
+	if ext_kind == "fire" and Net.building != null and Net.building.pieces.has(int(ext_id)):
+		hints = HazoFires.hints(Net.building.pieces[int(ext_id)]["type"])
+	for i in _sack_slots.size():
+		_sack_slots[i].hint = str(hints[i]) if i < hints.size() else ""
+
+func external_updated(kind: String, id: Variant, slots: Array) -> void:
 	var inv := inventory()
-	if inv == null or body_id < 0:
+	if inv == null or ext_kind != kind or ext_id == null or str(ext_id) != str(id):
 		return
 	inv.external = slots
 	inv.changed.emit()
 
+func body_updated(slots: Array) -> void:
+	external_updated("body", body_id, slots)
+
+func loot_updated(key: String, slots: Array) -> void:
+	external_updated("loot", key, slots)
+
+func _on_piece_changed(id: int) -> void:
+	if ext_kind == "fire" and ext_id != null and int(ext_id) == id and Net.building != null:
+		if Net.building.pieces.has(id):
+			external_updated("fire", id, Net.building.pieces[id].get("slots", []))
+		else:
+			close_body()
+
 func close_body() -> void:
-	if body_id < 0:
+	if ext_kind.is_empty():
 		return
+	ext_kind = ""
+	ext_id = null
 	body_id = -1
 	Net.loot_close()
 	var inv := inventory()
 	if inv != null:
 		inv.external = []
+		inv.external_rule = Callable()
 	if _open_c == HazoInventory.EXTERNAL:
 		_show_container(-1)
 
@@ -454,6 +505,8 @@ func _process(delta: float) -> void:
 		return
 	if Net.building != null and not Net.building.station_opened.is_connected(open_station):
 		Net.building.station_opened.connect(open_station)
+		Net.building.fire_opened.connect(open_fire)
+		Net.building.piece_changed.connect(_on_piece_changed)
 	var vs := _root.size
 	if vs != _last_vs:
 		_last_vs = vs
@@ -533,6 +586,9 @@ func _draw_prompt(vs: Vector2, u: float, font: Font) -> void:
 		return
 	if Net.items.target.is_empty() and Net.bodies != null and Net.bodies.target >= 0:
 		_draw_key(vs, u, font, Net.bodies.target_name())
+		return
+	if Net.items.target.is_empty() and Net.loot != null and not Net.loot.target.is_empty():
+		_draw_key(vs, u, font, Net.loot.target_name())
 		return
 	if Net.items.target.is_empty():
 		var bush := Net.use != null and not Net.use.bush_target.is_empty()
@@ -687,7 +743,7 @@ func quick_move(c: int, i: int) -> void:
 		order = [HazoInventory.Place.HOTBAR, HazoInventory.Place.BAG] \
 				if HazoItems.prefers_hotbar(s["id"]) \
 				else [HazoInventory.Place.BAG, HazoInventory.Place.HOTBAR]
-	elif body_id >= 0 and c <= HazoInventory.Place.GEAR:
+	elif _puts_external() and c <= HazoInventory.Place.GEAR:
 		order = [HazoInventory.EXTERNAL]
 	for to_c in order:
 		var j := _stack_with_room(inv.slots(to_c), s)
@@ -747,11 +803,14 @@ func use_label(c: int, s: Dictionary) -> String:
 		return "Use"
 	return ""
 
+func _puts_external() -> bool:
+	return ext_kind == "body" or ext_kind == "fire"
+
 func move_label(c: int) -> String:
 	if c == HazoInventory.EXTERNAL:
 		return "Take"
-	if body_id >= 0 and c <= HazoInventory.Place.GEAR:
-		return "Move to body"
+	if _puts_external() and c <= HazoInventory.Place.GEAR:
+		return "Move to body" if ext_kind == "body" else "Move to " + _ext_title.to_lower()
 	if c == HazoInventory.Place.GEAR:
 		return "Take off"
 	return "Move to bag" if c != HazoInventory.Place.BAG else "Move to hotbar"

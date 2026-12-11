@@ -297,6 +297,8 @@ static var DEFS := {
 }
 
 static func _static_init() -> void:
+	DEFS.merge(HazoScrap.defs())
+	DESC.merge(HazoScrap.DESC)
 	var fill := {"act": "fill", "cd": 0.9}
 	DEFS[&"pitcher"] = {"name": "Pitcher", "kind": Kind.USABLE, "stack": 1, "size": 0.3,
 			"parts": _pitcher_parts(0, C_WATER), "use": {"secondary": fill}}

@@ -183,10 +183,11 @@ func _end_draw(shot := false) -> void:
 		_play("lower")
 
 func _ammo(act: Dictionary) -> int:
-	var id := StringName(str(act.get("ammo", "")))
+	var ammo: Variant = act.get("ammo", "")
+	var ids: Array = ammo if ammo is Array else [StringName(str(ammo))]
 	var n := 0
 	for sl in player.inventory.hotbar + player.inventory.bag:
-		if not sl.is_empty() and sl["id"] == id:
+		if not sl.is_empty() and ids.has(sl["id"]):
 			n += int(sl["n"])
 	return n
 

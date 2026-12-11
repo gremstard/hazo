@@ -12,7 +12,6 @@ var bodies := {}
 var _next := 1
 var _nodes := {}
 var target := -1
-var _open := {}
 var _tick := 0.0
 var _model: PackedScene
 var _pose_lib: AnimationLibrary
@@ -56,25 +55,18 @@ func server_open(peer: int, id: int) -> void:
 		return
 	if p.global_position.distance_to(bodies[id]["pos"]) > SERVER_REACH:
 		return
-	_open[peer] = id
-	p.inventory.external = bodies[id]["slots"]
+	Net.ext_open(peer, self, id)
 
-func server_close(peer: int) -> void:
-	_open.erase(peer)
-	var p := Session.get_player(peer) as HazoPlayer
-	if p != null:
-		p.inventory.external = []
+func ext_slots(id: Variant) -> Array:
+	return bodies[id]["slots"] if bodies.has(id) else []
 
-func server_check(p: HazoPlayer) -> bool:
-	var id := int(_open.get(p.owner_peer, -1))
-	if id >= 0 and bodies.has(id) and not p.is_dead() \
-			and p.global_position.distance_to(bodies[id]["pos"]) <= SERVER_REACH:
-		return true
-	server_close(p.owner_peer)
-	return false
+func ext_reach(id: Variant, p: HazoPlayer) -> bool:
+	return bodies.has(id) and p.global_position.distance_to(bodies[id]["pos"]) <= SERVER_REACH
 
-func server_changed(p: HazoPlayer) -> void:
-	var id := int(_open.get(p.owner_peer, -1))
+func ext_accepts(_id: Variant, _i: int, _item: StringName) -> bool:
+	return true
+
+func ext_changed(id: Variant) -> void:
 	if not bodies.has(id):
 		return
 	var b: Dictionary = bodies[id]
@@ -87,7 +79,7 @@ func server_take_all(peer: int, c: int) -> void:
 	if p == null or p.is_dead():
 		return
 	if c == HazoInventory.EXTERNAL:
-		if not server_check(p):
+		if not Net.ext_check(p):
 			return
 	elif HazoInventory.sack_of(c).is_empty():
 		return
@@ -119,7 +111,7 @@ func server_take_all(peer: int, c: int) -> void:
 	for id in got:
 		Net.notify_picked(peer, str(id), int(got[id]))
 	if c == HazoInventory.EXTERNAL:
-		server_changed(p)
+		Net.ext_changed(p)
 
 func _process(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
@@ -144,9 +136,7 @@ func _age(dt: float) -> void:
 				Net.items.drop_slot(s, (b["pos"] as Vector3)
 						+ Vector3(cos(a), 0.0, sin(a)) * (0.4 + 0.25 * sqrt(float(k))))
 				k += 1
-		for peer in _open.keys():
-			if int(_open[peer]) == int(id):
-				server_close(int(peer))
+		Net.ext_close_all(self, int(id))
 		_remove(int(id))
 		Net.send_body_gone(int(id))
 
