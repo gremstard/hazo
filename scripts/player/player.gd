@@ -536,25 +536,31 @@ func stuck_for(seconds: float) -> void:
 func is_stuck() -> bool:
 	return HazoCombat.now() < _stuck_until
 
-func embed(id: StringName, point: Vector3, dir: Vector3) -> void:
+func embed(id: StringName, point: Vector3, dir: Vector3, state := {}) -> void:
 	var local := to_local(point)
 	local = Vector3(clampf(local.x, -0.22, 0.22), clampf(local.y, 0.3, 1.75),
 			clampf(local.z, -0.2, 0.2))
 	var e := net_embedded.duplicate()
-	e.append([str(id), local, (global_basis.inverse() * dir).normalized()])
+	e.append([str(id), local, (global_basis.inverse() * dir).normalized(), state])
 	net_embedded = e
 	if vitals != null:
 		vitals.add_status(HazoVitals.Status.EMBEDDED, INF)
 
 func unembed() -> StringName:
+	return unembed_slot().get("id", &"")
+
+func unembed_slot() -> Dictionary:
 	if net_embedded.is_empty():
-		return &""
+		return {}
 	var e := net_embedded.duplicate()
 	var last: Array = e.pop_back()
 	net_embedded = e
 	if e.is_empty() and vitals != null:
 		vitals.clear_status(HazoVitals.Status.EMBEDDED)
-	return StringName(last[0])
+	var slot := {"id": StringName(last[0]), "n": 1}
+	if last.size() > 3 and last[3] is Dictionary:
+		slot.merge(HazoInventory.state_of(last[3]))
+	return slot
 
 func _draw_embedded() -> void:
 	if _embedded_drawn == net_embedded:
@@ -1251,7 +1257,10 @@ func die(cause: String) -> void:
 	net_status = 0
 	velocity = Vector3.ZERO
 	for e in net_embedded:
-		inventory.add(StringName(e[0]), 1)
+		var slot := {"id": StringName(e[0]), "n": 1}
+		if e.size() > 3 and e[3] is Dictionary:
+			slot.merge(HazoInventory.state_of(e[3]))
+		inventory.put(slot)
 	net_embedded = []
 	if Net.bodies != null:
 		Net.bodies.server_make(self)

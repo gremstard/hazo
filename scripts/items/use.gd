@@ -359,8 +359,10 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 	var point: Vector3 = hit["position"]
 	var normal: Vector3 = hit["normal"]
 	if body is HazoPlayer:
-		HazoCombat.strike_player(body as HazoPlayer, blow(p, p.held_id(), act), p.global_position,
+		var victim := body as HazoPlayer
+		var r := HazoCombat.strike_player(victim, blow(p, p.held_id(), act), p.global_position,
 				point, "killed by " + Net.display_name(p.owner_peer), p.owner_peer)
+		_wear_next = HazoWear.on_player(r, p.held_id(), victim.held_id(), victim.inventory.armor())
 		return true
 	var target := target_of(body)
 	if target != null:
@@ -421,7 +423,11 @@ func _resolve_claim(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector
 			claim.get("normal", -dir), dir)
 	_confirm(p, act, null, point)
 
+var _wear_next := HazoWear.HIT
+
 func _confirm(p: HazoPlayer, act: Dictionary, body: Object, point: Vector3) -> void:
+	_wear(p, _wear_next, point)
+	_wear_next = HazoWear.HIT
 	var d := HazoItems.def(p.held_id())
 	var cls := str(d.get("class", ""))
 	var weight := 0.3
@@ -436,6 +442,23 @@ func _confirm(p: HazoPlayer, act: Dictionary, body: Object, point: Vector3) -> v
 		if t == null or not t.has_method(&"hazo_hit_sound"):
 			sound = HazoSfx.weapon(cls, str(act.get("act", "")))
 	Net.hit_confirm(p.owner_peer, weight, sound, point)
+
+func _wear(p: HazoPlayer, amount: float, point: Vector3) -> void:
+	var id := p.held_id()
+	if amount <= 0.0 or not HazoWear.wears(id):
+		return
+	var s := _held_slot(p, id)
+	if s.is_empty():
+		return
+	var d := HazoWear.left(s) - amount
+	if d <= 0.0:
+		p.inventory.hotbar[p.held_slot] = {}
+		p.inventory.changed.emit()
+		Net.items._push_inventory(p)
+		Net.weapon_broke(p.owner_peer, str(id), point)
+		return
+	s["d"] = d
+	Net.items._push_inventory(p)
 
 func _is_terrain(body: Object) -> bool:
 	var w := HazoWorld.current
@@ -584,10 +607,17 @@ func server_pull(puller: int, peer: int) -> void:
 		return
 	if by != from and by.global_position.distance_to(from.global_position) > PULL_REACH:
 		return
-	var id := from.unembed()
-	if id == &"":
+	var slot := from.unembed_slot()
+	if slot.is_empty():
 		return
-	give_item(by, id, 1)
+	if HazoInventory.state_of(slot).is_empty():
+		give_item(by, slot["id"], 1)
+	elif by.inventory.put(slot):
+		Net.items._push_inventory(by)
+		Net.notify_picked(by.owner_peer, str(slot["id"]), 1)
+	else:
+		Net.items.drop_at(slot["id"], 1, by.global_position + by.global_transform.basis.z * -0.6,
+				[], slot)
 	if not from.is_dead() and from.vitals != null:
 		from.vitals.damage(from.survival.pull_out_damage, "bled out")
 		from.vitals.wound("cut")
@@ -619,6 +649,8 @@ func _hit_target(p: HazoPlayer, target: Node, act: Dictionary, point: Vector3,
 			"class": b["class"], "charge": b["charge"]}
 	target.call(&"hazo_hit", info)
 	Net.target_fx(target.get_path(), info)
+	var armour := float(target.call(&"hazo_armor")) if target.has_method(&"hazo_armor") else 0.0
+	_wear_next = HazoWear.HIT * (1.0 + HazoWear.ARMOURED * armour)
 
 func give_item(p: HazoPlayer, id: StringName, n: int) -> void:
 	if n <= 0:
@@ -634,10 +666,13 @@ var _darts := []
 const GRAVITY := 9.8
 
 func _throw(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
-	if HazoCrafting.remove(p.inventory, id, 1) <= 0:
+	var state := HazoInventory.state_of(_held_slot(p, id))
+	if not _held_slot(p, id).is_empty():
+		p.inventory.take(HazoInventory.Place.HOTBAR, p.held_slot, 1)
+	elif HazoCrafting.remove(p.inventory, id, 1) <= 0:
 		return
 	Net.items._push_inventory(p)
-	_launch(p, id, act, origin, dir, float(act.get("speed", 24.0)), 1.0)
+	_launch(p, id, act, origin, dir, float(act.get("speed", 24.0)), 1.0, state)
 
 func _shoot(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
 		draw: float) -> void:
@@ -662,12 +697,13 @@ static func ammo_for(inv: HazoInventory, ammo: Variant) -> StringName:
 	return &""
 
 func _launch(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
-		speed: float, _k: float) -> void:
+		speed: float, _k: float, state := {}) -> void:
 	var vel := dir * speed
 	var from := origin + dir * 0.4
 	var b := HazoCombat.blow_of(p.held_id(), act)
 	_darts.append({"p": p, "pos": from, "start": from, "vel": vel, "id": id, "t": 0.0,
 			"dmg": float(act.get("dmg", 30.0)), "blow": b, "far": float(act.get("far", 0.0)),
+			"state": state,
 			"embeds": bool(HazoItems.def(id).get("embeds", false))})
 	Net.dart_fx(from, vel, str(id))
 
@@ -701,7 +737,7 @@ func _physics_process(delta: float) -> void:
 				var r := _hurt(thrower, victim, b, at, hit["normal"], false)
 				if d["embeds"] and r in [HazoCombat.Result.HIT, HazoCombat.Result.BREAK] \
 						and not victim.is_dead():
-					victim.embed(d["id"], at, fly)
+					victim.embed(d["id"], at, fly, d.get("state", {}))
 					kept = true
 			elif tgt != null and is_instance_valid(thrower):
 				var head := tgt.has_method(&"hazo_is_head") and bool(tgt.call(&"hazo_is_head", at))
@@ -718,7 +754,7 @@ func _physics_process(delta: float) -> void:
 					and HazoBuilding.current != null:
 				HazoBuilding.current.server_damage(int((hit["collider"] as Node).get_meta(&"structure")), 2.0)
 			if not kept:
-				Net.items.drop_at(d["id"], 1, at)
+				Net.items.drop_at(d["id"], 1, at, [], d.get("state", {}))
 		else:
 			d["pos"] = to
 

@@ -778,6 +778,20 @@ func _hit_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 		if not snd.is_empty():
 			HazoSfx.play_at(use, snd, point, -6.0 if kind.ends_with("_dull") else -1.0)
 
+func weapon_broke(peer: int, id: String, point: Vector3) -> void:
+	_weapon_broke.rpc(peer, id, point)
+
+@rpc("authority", "call_local", "reliable")
+func _weapon_broke(peer: int, _id: String, point: Vector3) -> void:
+	if dedicated or use == null:
+		return
+	HazoSfx.play_at(use, "snap", point)
+	use.show_fx(point, Vector3.UP, "steel")
+	if peer == multiplayer.get_unique_id():
+		var p := Session.get_player(peer) as HazoPlayer
+		if p != null:
+			p.camera_kick(Vector2(-2.5, randf_range(-2.0, 2.0)))
+
 func hit_confirm(peer: int, weight: float, sound: String, point: Vector3) -> void:
 	if peer == multiplayer.get_unique_id() or multiplayer.multiplayer_peer == null:
 		_hit_confirm(weight, sound, point)

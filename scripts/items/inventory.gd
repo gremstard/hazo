@@ -114,10 +114,19 @@ func add(id: StringName, count: int) -> int:
 		changed.emit()
 	return left
 
+const STATE := ["e", "d"]
+
+static func state_of(s: Dictionary) -> Dictionary:
+	var out := {}
+	for k in STATE:
+		if s.has(k):
+			out[k] = int(s[k]) if k == "e" else float(s[k])
+	return out
+
 func put(s: Dictionary) -> bool:
 	if s.is_empty():
 		return true
-	if not s.has("c") and not s.has("e"):
+	if not s.has("c") and state_of(s).is_empty():
 		return add(s["id"], int(s["n"])) == 0
 	var first := Place.HOTBAR if HazoItems.prefers_hotbar(s["id"]) else Place.BAG
 	for c in [first, Place.BAG if first == Place.HOTBAR else Place.HOTBAR]:
@@ -252,8 +261,8 @@ static func _pack(a: Array) -> Array:
 			out.append([])
 		elif s.has("c"):
 			out.append([str(s["id"]), int(s["n"]), _pack(s["c"])])
-		elif s.has("e"):
-			out.append([str(s["id"]), int(s["n"]), {"e": int(s["e"])}])
+		elif not state_of(s).is_empty():
+			out.append([str(s["id"]), int(s["n"]), state_of(s)])
 		else:
 			out.append([str(s["id"]), int(s["n"])])
 	return out
@@ -278,7 +287,7 @@ static func _unpack(a: Array) -> Array:
 		var slot := {"id": StringName(arr[0]), "n": int(arr[1])}
 		if arr.size() > 2 and arr[2] is Array:
 			slot["c"] = _unpack(arr[2])
-		elif arr.size() > 2 and arr[2] is Dictionary and (arr[2] as Dictionary).has("e"):
-			slot["e"] = int(arr[2]["e"])
+		elif arr.size() > 2 and arr[2] is Dictionary:
+			slot.merge(state_of(arr[2]))
 		out.append(slot)
 	return out

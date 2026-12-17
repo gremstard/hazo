@@ -61,6 +61,12 @@ func _draw() -> void:
 		draw_rect(bar, Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * k, bar.size.y)),
 				Color(0.95, 0.74, 0.14) if k > 0.15 else Color(0.9, 0.3, 0.2))
+	elif HazoWear.wears(s["id"]) and HazoWear.left(s) < HazoWear.max_of(s["id"]):
+		var w := clampf(HazoWear.left(s) / HazoWear.max_of(s["id"]), 0.0, 1.0)
+		var wb := Rect2(size.x * 0.12, size.y * 0.84, size.x * 0.76, maxf(2.0, size.y * 0.05))
+		draw_rect(wb, Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(wb.position, Vector2(wb.size.x * w, wb.size.y)),
+				Color(0.92, 0.92, 0.9).lerp(Color(0.9, 0.3, 0.2), 1.0 - w))
 	if int(s["n"]) > 1:
 		var fs := int(size.y * 0.24)
 		var text := HazoItems.count_text(int(s["n"]))

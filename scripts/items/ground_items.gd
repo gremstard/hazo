@@ -157,8 +157,11 @@ func server_pickup(peer: int, key: String) -> void:
 		if Net.use != null:
 			Net.use.give_item(p, h[0], int(h[1]))
 		return
-	if it.has("e"):
-		if not p.inventory.put({"id": it["id"], "n": int(it["n"]), "e": int(it["e"])}):
+	var state := HazoInventory.state_of(it)
+	if not state.is_empty():
+		var slot := {"id": it["id"], "n": int(it["n"])}
+		slot.merge(state)
+		if not p.inventory.put(slot):
 			return
 		_push_inventory(p)
 		Net.notify_picked(peer, str(it["id"]), int(it["n"]))
@@ -246,7 +249,7 @@ func loose_on_ray(origin: Vector3, dir: Vector3, reach: float, ids: Array) -> St
 			best = it["key"]
 	return best
 
-func drop_at(id: StringName, n: int, at: Vector3, contents: Array = [], charge := -1) -> void:
+func drop_at(id: StringName, n: int, at: Vector3, contents: Array = [], state := {}) -> void:
 	var key := "d:%d" % _next_drop
 	_next_drop += 1
 	var ground := biomes.height(at.x, at.z)
@@ -255,15 +258,14 @@ func drop_at(id: StringName, n: int, at: Vector3, contents: Array = [], charge :
 			"yaw": randf() * TAU}
 	if not contents.is_empty():
 		it["c"] = HazoInventory._pack(contents)
-	if charge >= 0:
-		it["e"] = charge
+	it.merge(HazoInventory.state_of(state))
 	dropped[key] = it
 	_show_drop(it)
 	Net.broadcast_drop(key, it)
 
 func drop_slot(s: Dictionary, at: Vector3) -> void:
 	if not s.is_empty():
-		drop_at(s["id"], int(s["n"]), at, s.get("c", []), int(s.get("e", -1)))
+		drop_at(s["id"], int(s["n"]), at, s.get("c", []), HazoInventory.state_of(s))
 
 func drop_everything(p: HazoPlayer) -> void:
 	var at := p.global_position

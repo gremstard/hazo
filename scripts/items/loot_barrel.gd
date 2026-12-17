@@ -1,6 +1,9 @@
 class_name HazoLootBarrel
 extends Node3D
 
+func hazo_armor() -> float:
+	return 0.5
+
 func hazo_hit_sound() -> String:
 	return "metal"
 
