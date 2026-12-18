@@ -132,7 +132,7 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	if p == null or p.is_dead():
 		return
 	var id := p.held_id()
-	var act := HazoItems.action(id, primary)
+	var act := crawl_act(id, HazoItems.action(id, primary), p.is_crawling())
 	if act.is_empty():
 		return
 	var now := _now()
@@ -180,6 +180,16 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 				Net.stuck(peer, float(act["stuck"]))
 	if _pools.size() > 4000:
 		_forget_old()
+
+static func crawl_act(id: StringName, act: Dictionary, crawling: bool) -> Dictionary:
+	if not crawling or act.is_empty() or HazoCombat.class_of(id).is_empty():
+		return act
+	if not str(act.get("act", "")) in HazoCombat.MELEE:
+		return {}
+	var out := act.duplicate()
+	out["act"] = "jab"
+	out.erase("stuck")
+	return out
 
 func server_use_slot(peer: int, c: int, i: int) -> void:
 	var p := Session.get_player(peer) as HazoPlayer
@@ -476,7 +486,7 @@ func _dig(p: HazoPlayer, act: Dictionary, point: Vector3, normal: Vector3) -> bo
 	var inside := point - normal * 0.3
 	var mat := HazoSoil.material_at(biomes, inside)
 	var need := int(HazoSoil.HITS.get(tool, {}).get(mat, 0))
-	if need <= 0:
+	if need <= 0 or HazoWorld.protected(point):
 		Net.hit_fx(point, normal, HazoSoil.fx(mat) + "_dull")
 		return true
 	var now := _now()

@@ -49,6 +49,11 @@ var _veg_base_density: Dictionary = {}
 
 static var current: HazoWorld
 
+static func protected(at: Vector3) -> bool:
+	if current == null or current.biomes == null or current.biomes.roads == null:
+		return false
+	return current.biomes.roads.protected_site(at.x, at.z) >= 0
+
 func _ready() -> void:
 	current = self
 	players = Session.players

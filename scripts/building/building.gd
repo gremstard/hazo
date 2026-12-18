@@ -115,6 +115,9 @@ static func box_for(p: Dictionary) -> Dictionary:
 func check(p: Dictionary) -> String:
 	if not PIECES.has(p.get("type", &"")):
 		return "not buildable"
+	var box := box_for(p)
+	if not box.is_empty() and HazoWorld.protected((box["xform"] as Transform3D).origin):
+		return "monument ground"
 	for k in keys_for(p):
 		if _slots.has(k):
 			return "taken"

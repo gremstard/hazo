@@ -1,0 +1,2631 @@
+{
+ "version": "delta.23.6",
+ "weapons": [
+  {
+   "id": "cast_sword",
+   "name": "Cast Sword",
+   "class": "technical",
+   "tier": "cast",
+   "actions": [
+    {
+     "button": "left",
+     "act": "swing",
+     "dmg": 32.0,
+     "cd": 0.72,
+     "stamina": 6.5,
+     "reach": 2.6,
+     "wound": "cut",
+     "knock": 1.5
+    },
+    {
+     "button": "right",
+     "act": "jab",
+     "dmg": 36.0,
+     "cd": 0.82,
+     "stamina": 7.5,
+     "reach": 2.7,
+     "wound": "deep",
+     "knock": 3.0
+    }
+   ],
+   "block": 0.75,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "salvage_machete",
+   "name": "Salvage Machete",
+   "class": "technical",
+   "tier": "salvage",
+   "actions": [
+    {
+     "button": "left",
+     "act": "swing",
+     "dmg": 22.0,
+     "cd": 0.62,
+     "stamina": 5.0,
+     "reach": 2.3,
+     "wound": "cut",
+     "knock": 1.0
+    },
+    {
+     "button": "right",
+     "act": "overhead",
+     "dmg": 30.0,
+     "cd": 0.9,
+     "stamina": 7.0,
+     "reach": 2.3,
+     "wound": "deep",
+     "knock": 2.0
+    }
+   ],
+   "block": 0.55,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "scrap_dagger",
+   "name": "Scrap Dagger",
+   "class": "technical",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "swipe",
+     "dmg": 13.0,
+     "cd": 0.35,
+     "stamina": 3.0,
+     "reach": 1.9,
+     "wound": "cut",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "jab",
+     "dmg": 21.0,
+     "cd": 0.55,
+     "stamina": 4.0,
+     "reach": 2.0,
+     "wound": "deep",
+     "knock": 2.5
+    }
+   ],
+   "block": 0.4,
+   "passive_block": 0.0,
+   "hardness": 1.0,
+   "durability": 120.0
+  },
+  {
+   "id": "scrap_sword",
+   "name": "Scrap Sword",
+   "class": "technical",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "swing",
+     "dmg": 26.0,
+     "cd": 0.75,
+     "stamina": 6.0,
+     "reach": 2.5,
+     "wound": "cut",
+     "knock": 1.0
+    },
+    {
+     "button": "right",
+     "act": "jab",
+     "dmg": 30.0,
+     "cd": 0.85,
+     "stamina": 7.0,
+     "reach": 2.6,
+     "wound": "deep",
+     "knock": 3.0
+    }
+   ],
+   "block": 0.65,
+   "passive_block": 0.0,
+   "hardness": 1.0,
+   "durability": 120.0
+  },
+  {
+   "id": "cast_sledgehammer",
+   "name": "Cast Sledgehammer",
+   "class": "heavy",
+   "tier": "cast",
+   "actions": [
+    {
+     "button": "left",
+     "act": "swing",
+     "dmg": 38.0,
+     "cd": 1.3,
+     "stamina": 13.0,
+     "reach": 2.6,
+     "wound": "none",
+     "knock": 9.0
+    },
+    {
+     "button": "right",
+     "act": "overhead",
+     "dmg": 78.0,
+     "cd": 1.9,
+     "stamina": 26.0,
+     "reach": 2.5,
+     "wound": "none",
+     "knock": 4.0
+    }
+   ],
+   "block": 0.6,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "salvage_cleaver",
+   "name": "Salvage Cleaver",
+   "class": "heavy",
+   "tier": "salvage",
+   "actions": [
+    {
+     "button": "left",
+     "act": "overhead",
+     "dmg": 44.0,
+     "cd": 1.1,
+     "stamina": 11.0,
+     "reach": 2.4,
+     "wound": "deep",
+     "knock": 3.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 30.0,
+     "cd": 0.95,
+     "stamina": 9.0,
+     "reach": 2.5,
+     "wound": "cut",
+     "knock": 5.0
+    }
+   ],
+   "block": 0.55,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "cast_spear",
+   "name": "Cast Spear",
+   "class": "ranged",
+   "tier": "cast",
+   "actions": [
+    {
+     "button": "left",
+     "act": "jab",
+     "dmg": 30.0,
+     "cd": 0.9,
+     "stamina": 6.0,
+     "reach": 3.6,
+     "wound": "medium",
+     "knock": 4.0
+    },
+    {
+     "button": "right",
+     "act": "throw",
+     "dmg": 40.0,
+     "cd": 1.2,
+     "stamina": 8.0,
+     "reach": 0.0,
+     "wound": "medium",
+     "knock": 0.0
+    }
+   ],
+   "block": 0.45,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "refit_bow",
+   "name": "Refit Bow",
+   "class": "ranged",
+   "tier": "refit",
+   "actions": [
+    {
+     "button": "left",
+     "act": "draw",
+     "dmg": 42.0,
+     "cd": 0.4,
+     "stamina": 6.0,
+     "reach": 0.0,
+     "wound": "medium",
+     "knock": 1.0
+    }
+   ],
+   "block": 0.0,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "refit_crossbow",
+   "name": "Refit Crossbow",
+   "class": "ranged",
+   "tier": "refit",
+   "actions": [
+    {
+     "button": "left",
+     "act": "draw",
+     "dmg": 64.0,
+     "cd": 0.4,
+     "stamina": 4.0,
+     "reach": 0.0,
+     "wound": "medium",
+     "knock": 1.0
+    }
+   ],
+   "block": 0.0,
+   "passive_block": 0.0,
+   "hardness": 2.0,
+   "durability": 260.0
+  },
+  {
+   "id": "bow",
+   "name": "Bow",
+   "class": "ranged",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "draw",
+     "dmg": 32.0,
+     "cd": 0.4,
+     "stamina": 5.0,
+     "reach": 0.0,
+     "wound": "medium",
+     "knock": 1.0
+    }
+   ],
+   "block": 0.0,
+   "passive_block": 0.0,
+   "hardness": 1.0,
+   "durability": 120.0
+  },
+  {
+   "id": "crossbow",
+   "name": "Crossbow",
+   "class": "ranged",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "draw",
+     "dmg": 52.0,
+     "cd": 0.4,
+     "stamina": 4.0,
+     "reach": 0.0,
+     "wound": "medium",
+     "knock": 1.0
+    }
+   ],
+   "block": 0.0,
+   "passive_block": 0.0,
+   "hardness": 1.0,
+   "durability": 120.0
+  }
+ ],
+ "tools": [
+  {
+   "id": "rock",
+   "name": "Rock",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 8.0,
+     "cd": 0.9,
+     "stamina": -1.0,
+     "reach": 2.3,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "hammer",
+   "name": "Hammer",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 10.0,
+     "cd": 0.8,
+     "stamina": -1.0,
+     "reach": 2.4,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "hit",
+     "dmg": 18.0,
+     "cd": 1.4,
+     "stamina": -1.0,
+     "reach": 2.4,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "sharpener",
+   "name": "Sharpener",
+   "tier": "natural",
+   "actions": []
+  },
+  {
+   "id": "large_hammer",
+   "name": "Large Hammer",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 15.6,
+     "cd": 1.05,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 26.0,
+     "cd": 1.3125,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "crude_pick",
+   "name": "Crude Pick",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 12.0,
+     "cd": 1.0,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 20.0,
+     "cd": 1.25,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "doublehammer",
+   "name": "Doublehammer",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 19.2,
+     "cd": 1.3,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 32.0,
+     "cd": 1.625,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "cutter_axe",
+   "name": "Cutter Axe",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 14.4,
+     "cd": 1.05,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 24.0,
+     "cd": 1.3125,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "crude_axe",
+   "name": "Crude Axe",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 13.2,
+     "cd": 1.0,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 22.0,
+     "cd": 1.25,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "mini_pick",
+   "name": "Mini Pick",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 9.0,
+     "cd": 0.45,
+     "stamina": -1.0,
+     "reach": 2.2,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "crude_hoe",
+   "name": "Crude Hoe",
+   "tier": "natural",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 7.0,
+     "cd": 0.85,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "flint_and_pyrite",
+   "name": "Flint and Pyrite",
+   "tier": "natural",
+   "actions": []
+  },
+  {
+   "id": "scrap_sharpener",
+   "name": "Scrap Sharpener",
+   "tier": "scrap",
+   "actions": []
+  },
+  {
+   "id": "scrap_pickaxe",
+   "name": "Scrap Pickaxe",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 15.6,
+     "cd": 0.95,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 26.0,
+     "cd": 1.1875,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "scrap_axe",
+   "name": "Scrap Axe",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 18.0,
+     "cd": 0.95,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 30.0,
+     "cd": 1.1875,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "scrap_shovel",
+   "name": "Scrap Shovel",
+   "tier": "scrap",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 12.0,
+     "cd": 0.7,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "cast_hammer",
+   "name": "Cast Hammer",
+   "tier": "cast",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 16.0,
+     "cd": 0.75,
+     "stamina": -1.0,
+     "reach": 2.4,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "hit",
+     "dmg": 28.0,
+     "cd": 1.3,
+     "stamina": -1.0,
+     "reach": 2.4,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "refit_saw",
+   "name": "Refit Saw",
+   "tier": "refit",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 12.0,
+     "cd": 0.45,
+     "stamina": -1.0,
+     "reach": 2.3,
+     "wound": "cut",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 20.0,
+     "cd": 0.8,
+     "stamina": -1.0,
+     "reach": 2.3,
+     "wound": "cut",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "refit_drill",
+   "name": "Refit Drill",
+   "tier": "refit",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 14.0,
+     "cd": 0.4,
+     "stamina": -1.0,
+     "reach": 2.3,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "refit_jackhammer",
+   "name": "Refit Jackhammer",
+   "tier": "refit",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 18.0,
+     "cd": 0.5,
+     "stamina": -1.0,
+     "reach": 2.4,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "salvage_pickaxe",
+   "name": "Salvage Pickaxe",
+   "tier": "salvage",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 19.2,
+     "cd": 1.0,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 32.0,
+     "cd": 1.25,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  },
+  {
+   "id": "cast_axe",
+   "name": "Cast Axe",
+   "tier": "cast",
+   "actions": [
+    {
+     "button": "left",
+     "act": "hit",
+     "dmg": 22.8,
+     "cd": 0.9,
+     "stamina": -1.0,
+     "reach": 2.5,
+     "wound": "",
+     "knock": 0.0
+    },
+    {
+     "button": "right",
+     "act": "swing",
+     "dmg": 38.0,
+     "cd": 1.125,
+     "stamina": -1.0,
+     "reach": 2.6,
+     "wound": "",
+     "knock": 0.0
+    }
+   ]
+  }
+ ],
+ "armour": [
+  {
+   "name": "Wood Chestplate",
+   "slot": "body",
+   "armour": 0.2
+  }
+ ],
+ "recipes": [
+  {
+   "out": "String",
+   "n": 1,
+   "in": [
+    [
+     "Fiber",
+     3
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.5,
+   "tier": "natural"
+  },
+  {
+   "out": "Weave Patch",
+   "n": 1,
+   "in": [
+    [
+     "Fiber",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Large Weave",
+   "n": 1,
+   "in": [
+    [
+     "Weave Patch",
+     12
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Stick",
+   "n": 1,
+   "in": [
+    [
+     "Twig",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Stick",
+   "n": 1,
+   "in": [
+    [
+     "Branch",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Stick",
+   "n": 1,
+   "in": [
+    [
+     "Wood",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Shaft",
+   "n": 1,
+   "in": [
+    [
+     "Branch",
+     3
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Shaft",
+   "n": 1,
+   "in": [
+    [
+     "Stick",
+     8
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Shaft",
+   "n": 1,
+   "in": [
+    [
+     "Wood",
+     5
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Pole",
+   "n": 1,
+   "in": [
+    [
+     "Wood",
+     8
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 3.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Cobble",
+   "n": 5,
+   "in": [
+    [
+     "Stone",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.5,
+   "tier": "natural"
+  },
+  {
+   "out": "Stone",
+   "n": 1,
+   "in": [
+    [
+     "Cobble",
+     7
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.5,
+   "tier": "natural"
+  },
+  {
+   "out": "Hammer",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "Wood",
+     10
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Crude Workstation",
+   "n": 1,
+   "in": [
+    [
+     "Stone",
+     20
+    ],
+    [
+     "String",
+     4
+    ],
+    [
+     "Pole",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Knife",
+   "n": 1,
+   "in": [
+    [
+     "Sharpened Pebble",
+     1
+    ],
+    [
+     "String",
+     2
+    ],
+    [
+     "Stick",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 3.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Large Hammer",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     2
+    ],
+    [
+     "Flattened Cobble",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Crude Pick",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     2
+    ],
+    [
+     "Sharpened Cobble",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Doublehammer",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     3
+    ],
+    [
+     "Flattened Cobble",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Cutter Axe",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     3
+    ],
+    [
+     "Sharpened Cobble",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Crude Axe",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     3
+    ],
+    [
+     "Sharpened Cobble",
+     1
+    ],
+    [
+     "Flattened Cobble",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Crude Pike",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     1
+    ],
+    [
+     "String",
+     2
+    ],
+    [
+     "Sharpened Pebble",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Crude Dart",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     2
+    ],
+    [
+     "Sharpened Pebble",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Mini Pick",
+   "n": 1,
+   "in": [
+    [
+     "Stick",
+     1
+    ],
+    [
+     "String",
+     1
+    ],
+    [
+     "Sharpened Pebble",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Pole",
+   "n": 1,
+   "in": [
+    [
+     "Branch",
+     2
+    ]
+   ],
+   "tools": [
+    "Hammer"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 3.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Cobble",
+   "n": 1,
+   "in": [
+    [
+     "Pebble",
+     3
+    ]
+   ],
+   "tools": [
+    "Hammer"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Sharpened Cobble",
+   "n": 1,
+   "in": [
+    [
+     "Cobble",
+     1
+    ]
+   ],
+   "tools": [
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 3.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Sharpened Pebble",
+   "n": 1,
+   "in": [
+    [
+     "Pebble",
+     1
+    ]
+   ],
+   "tools": [
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 2.5,
+   "tier": "natural"
+  },
+  {
+   "out": "Sharpener",
+   "n": 1,
+   "in": [
+    [
+     "Quartz Shard",
+     2
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Rock"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Flattened Cobble",
+   "n": 1,
+   "in": [
+    [
+     "Cobble",
+     1
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 3.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Wall",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     4
+    ],
+    [
+     "Large Weave",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Foundation",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     8
+    ],
+    [
+     "Shaft",
+     8
+    ],
+    [
+     "String",
+     10
+    ],
+    [
+     "Large Weave",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 10.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Ceiling / Floor",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     4
+    ],
+    [
+     "Shaft",
+     6
+    ],
+    [
+     "String",
+     5
+    ],
+    [
+     "Large Weave",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Door",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     1
+    ],
+    [
+     "Shaft",
+     4
+    ],
+    [
+     "String",
+     6
+    ],
+    [
+     "Large Weave",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Wooden Wall",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     8
+    ],
+    [
+     "String",
+     4
+    ],
+    [
+     "Wood",
+     16
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Wooden Foundation",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     12
+    ],
+    [
+     "String",
+     6
+    ],
+    [
+     "Wood",
+     22
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 12.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Wooden Ceiling / Floor",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     4
+    ],
+    [
+     "Wood",
+     12
+    ],
+    [
+     "Large Weave",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 9.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Wooden Door",
+   "n": 1,
+   "in": [
+    [
+     "Wood",
+     18
+    ],
+    [
+     "Pole",
+     2
+    ],
+    [
+     "String",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 9.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Sleeping Bag",
+   "n": 1,
+   "in": [
+    [
+     "String",
+     5
+    ],
+    [
+     "Large Weave",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Pitcher",
+   "n": 1,
+   "in": [
+    [
+     "Large Weave",
+     1
+    ],
+    [
+     "String",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Sack",
+   "n": 1,
+   "in": [
+    [
+     "Large Weave",
+     3
+    ],
+    [
+     "String",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Beanie",
+   "n": 1,
+   "in": [
+    [
+     "Large Weave",
+     1
+    ],
+    [
+     "String",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Pack",
+   "n": 1,
+   "in": [
+    [
+     "String",
+     12
+    ],
+    [
+     "Large Weave",
+     2
+    ],
+    [
+     "Wood",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 8.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Dress",
+   "n": 1,
+   "in": [
+    [
+     "Large Weave",
+     3
+    ],
+    [
+     "Weave Patch",
+     4
+    ],
+    [
+     "String",
+     8
+    ]
+   ],
+   "tools": [
+    "Hammer"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 8.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Fiber Belt",
+   "n": 1,
+   "in": [
+    [
+     "Fiber",
+     4
+    ],
+    [
+     "String",
+     6
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Wood Chestplate",
+   "n": 1,
+   "in": [
+    [
+     "Wood",
+     8
+    ],
+    [
+     "String",
+     4
+    ]
+   ],
+   "tools": [
+    "Hammer"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 7.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Crude Hoe",
+   "n": 1,
+   "in": [
+    [
+     "Sharpened Pebble",
+     3
+    ],
+    [
+     "String",
+     6
+    ],
+    [
+     "Shaft",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Flint and Pyrite",
+   "n": 1,
+   "in": [
+    [
+     "Pyrite Nugget",
+     1
+    ],
+    [
+     "Flint",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Adobe Block",
+   "n": 1,
+   "in": [
+    [
+     "Dirt",
+     8
+    ],
+    [
+     "Water",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Clay",
+   "n": 1,
+   "in": [
+    [
+     "Dirt",
+     5
+    ],
+    [
+     "Water",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Bowl",
+   "n": 1,
+   "in": [
+    [
+     "Clay",
+     6
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 5.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Cup",
+   "n": 1,
+   "in": [
+    [
+     "Clay",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 4.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Bowl of Berries",
+   "n": 1,
+   "in": [
+    [
+     "Bowl",
+     1
+    ],
+    [
+     "Berries",
+     8
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Cup of Water",
+   "n": 1,
+   "in": [
+    [
+     "Cup",
+     1
+    ],
+    [
+     "Fresh Water",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 1.5,
+   "tier": "natural"
+  },
+  {
+   "out": "Berry Juice",
+   "n": 1,
+   "in": [
+    [
+     "Cup",
+     1
+    ],
+    [
+     "Berries",
+     6
+    ],
+    [
+     "Fresh Water",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.5,
+   "tier": "natural"
+  },
+  {
+   "out": "Berry Juice",
+   "n": 1,
+   "in": [
+    [
+     "Cup of Water",
+     1
+    ],
+    [
+     "Berries",
+     6
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "natural"
+  },
+  {
+   "out": "Scrap Blade",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Sheet",
+     4
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 5.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Sword",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Blade",
+     3
+    ],
+    [
+     "Stick",
+     1
+    ],
+    [
+     "String",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Axe",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Blade",
+     2
+    ],
+    [
+     "String",
+     3
+    ],
+    [
+     "Shaft",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Pickaxe",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Blade",
+     2
+    ],
+    [
+     "String",
+     2
+    ],
+    [
+     "Shaft",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Shovel",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Blade",
+     2
+    ],
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "Pipe",
+     1
+    ],
+    [
+     "Scrap Sheet",
+     2
+    ],
+    [
+     "String",
+     2
+    ]
+   ],
+   "tools": [
+    "Hammer"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 7.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Dagger",
+   "n": 1,
+   "in": [
+    [
+     "Blade",
+     1
+    ],
+    [
+     "Twig",
+     1
+    ],
+    [
+     "String",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Kindling",
+   "n": 1,
+   "in": [
+    [
+     "Twig",
+     7
+    ],
+    [
+     "String",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Campfire",
+   "n": 1,
+   "in": [
+    [
+     "Kindling",
+     1
+    ],
+    [
+     "Pebble",
+     5
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 3.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Crucible",
+   "n": 1,
+   "in": [
+    [
+     "Clay",
+     10
+    ]
+   ],
+   "tools": [],
+   "station": "Crude Workstation",
+   "seconds": 6.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Crude Stove",
+   "n": 1,
+   "in": [
+    [
+     "Clay",
+     30
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 12.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Sharpener",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Ingot",
+     1
+    ]
+   ],
+   "tools": [
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 5.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Workbench",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Ingot",
+     4
+    ],
+    [
+     "Shaft",
+     4
+    ],
+    [
+     "Blade",
+     1
+    ],
+    [
+     "Rope",
+     5
+    ],
+    [
+     "Nails",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 12.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Cast Sword",
+   "n": 1,
+   "in": [
+    [
+     "Pipe",
+     2
+    ],
+    [
+     "Rope",
+     1
+    ],
+    [
+     "Scrap Ingot",
+     3
+    ]
+   ],
+   "tools": [
+    "Scrap Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 8.0,
+   "tier": "cast"
+  },
+  {
+   "out": "Cast Axe",
+   "n": 1,
+   "in": [
+    [
+     "Pipe",
+     3
+    ],
+    [
+     "Rope",
+     1
+    ],
+    [
+     "Scrap Ingot",
+     2
+    ]
+   ],
+   "tools": [
+    "Scrap Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 8.0,
+   "tier": "cast"
+  },
+  {
+   "out": "Cast Hammer",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Ingot",
+     4
+    ],
+    [
+     "Pipe",
+     1
+    ],
+    [
+     "Rope",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 7.0,
+   "tier": "cast"
+  },
+  {
+   "out": "Cast Head",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Ingot",
+     1
+    ]
+   ],
+   "tools": [
+    "Scrap Sharpener",
+    "Hammer"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 4.0,
+   "tier": "cast"
+  },
+  {
+   "out": "Cast Spear",
+   "n": 1,
+   "in": [
+    [
+     "Pipe",
+     4
+    ],
+    [
+     "Rope",
+     1
+    ],
+    [
+     "Cast Head",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 7.0,
+   "tier": "cast"
+  },
+  {
+   "out": "Cast Sledgehammer",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Ingot",
+     8
+    ],
+    [
+     "Rope",
+     2
+    ],
+    [
+     "Pipe",
+     5
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 10.0,
+   "tier": "cast"
+  },
+  {
+   "out": "Scrap Foundation",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Sheet",
+     6
+    ],
+    [
+     "Pipe",
+     4
+    ],
+    [
+     "Scrap Ingot",
+     6
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 12.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Wall",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Sheet",
+     2
+    ],
+    [
+     "Pipe",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Roof / Floor",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Sheet",
+     1
+    ],
+    [
+     "Pipe",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Door",
+   "n": 1,
+   "in": [
+    [
+     "Pipe",
+     1
+    ],
+    [
+     "Scrap Sheet",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 8.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Scrap Stove",
+   "n": 1,
+   "in": [
+    [
+     "Scrap Sheet",
+     1
+    ],
+    [
+     "Scrap Ingot",
+     8
+    ],
+    [
+     "Pipe",
+     4
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 10.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Refit Saw",
+   "n": 1,
+   "in": [
+    [
+     "Blade",
+     1
+    ],
+    [
+     "Wood",
+     4
+    ]
+   ],
+   "tools": [
+    "Scrap Sharpener",
+    "Hammer"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 7.0,
+   "tier": "refit"
+  },
+  {
+   "out": "Motor",
+   "n": 1,
+   "in": [
+    [
+     "Electrical Component",
+     3
+    ],
+    [
+     "Scrap Ingot",
+     1
+    ],
+    [
+     "Gear",
+     2
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 6.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Refit Battery",
+   "n": 1,
+   "in": [
+    [
+     "Battery",
+     4
+    ],
+    [
+     "Electrical Component",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 4.0,
+   "tier": "refit"
+  },
+  {
+   "out": "Refit Drill",
+   "n": 1,
+   "in": [
+    [
+     "Refit Battery",
+     3
+    ],
+    [
+     "Motor",
+     2
+    ],
+    [
+     "Gear",
+     3
+    ],
+    [
+     "Scrap Sheet",
+     4
+    ],
+    [
+     "Nails",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "Scrap Workbench",
+   "seconds": 12.0,
+   "tier": "refit"
+  },
+  {
+   "out": "Refit Jackhammer",
+   "n": 1,
+   "in": [
+    [
+     "Refit Battery",
+     3
+    ],
+    [
+     "Motor",
+     2
+    ],
+    [
+     "Gear",
+     2
+    ],
+    [
+     "Scrap Sheet",
+     5
+    ],
+    [
+     "Cast Head",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "Scrap Workbench",
+   "seconds": 12.0,
+   "tier": "refit"
+  },
+  {
+   "out": "Salvage Pickaxe",
+   "n": 1,
+   "in": [
+    [
+     "Blade",
+     3
+    ],
+    [
+     "Pipe",
+     2
+    ],
+    [
+     "String",
+     1
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Scrap Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 8.0,
+   "tier": "salvage"
+  },
+  {
+   "out": "Salvage Machete",
+   "n": 1,
+   "in": [
+    [
+     "Blade",
+     4
+    ],
+    [
+     "Pipe",
+     1
+    ],
+    [
+     "String",
+     2
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Scrap Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 8.0,
+   "tier": "salvage"
+  },
+  {
+   "out": "Salvage Cleaver",
+   "n": 1,
+   "in": [
+    [
+     "Blade",
+     2
+    ],
+    [
+     "Pipe",
+     3
+    ],
+    [
+     "String",
+     3
+    ]
+   ],
+   "tools": [
+    "Scrap Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 8.0,
+   "tier": "salvage"
+  },
+  {
+   "out": "Bow",
+   "n": 1,
+   "in": [
+    [
+     "Pole",
+     1
+    ],
+    [
+     "String",
+     4
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 6.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Refit Bow",
+   "n": 1,
+   "in": [
+    [
+     "Pipe",
+     5
+    ],
+    [
+     "Rope",
+     1
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Scrap Sharpener"
+   ],
+   "station": "Scrap Workbench",
+   "seconds": 8.0,
+   "tier": "refit"
+  },
+  {
+   "out": "Crossbow",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     2
+    ],
+    [
+     "Wood",
+     4
+    ],
+    [
+     "Rope",
+     1
+    ]
+   ],
+   "tools": [
+    "Hammer",
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 8.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Refit Crossbow",
+   "n": 1,
+   "in": [
+    [
+     "Rope",
+     3
+    ],
+    [
+     "Pipe",
+     6
+    ],
+    [
+     "Rusty Parts",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 10.0,
+   "tier": "refit"
+  },
+  {
+   "out": "Wood Arrow",
+   "n": 1,
+   "in": [
+    [
+     "Shaft",
+     1
+    ]
+   ],
+   "tools": [
+    "Sharpener"
+   ],
+   "station": "Crude Workstation",
+   "seconds": 1.5,
+   "tier": "scrap"
+  },
+  {
+   "out": "Arrow",
+   "n": 1,
+   "in": [
+    [
+     "Cast Head",
+     1
+    ],
+    [
+     "Shaft",
+     1
+    ],
+    [
+     "String",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 2.0,
+   "tier": "scrap"
+  },
+  {
+   "out": "Heavy Arrow",
+   "n": 1,
+   "in": [
+    [
+     "Pipe",
+     3
+    ],
+    [
+     "Cast Head",
+     1
+    ],
+    [
+     "Rope",
+     1
+    ]
+   ],
+   "tools": [],
+   "station": "",
+   "seconds": 3.0,
+   "tier": "scrap"
+  }
+ ],
+ "wear": {
+  "hit": 1.0,
+  "armoured": 3.0,
+  "blocked": 4.0,
+  "parried": 6.0,
+  "ratio_min": 0.5,
+  "ratio_max": 2.0
+ }
+}

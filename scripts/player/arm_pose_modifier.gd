@@ -305,6 +305,16 @@ func _process_modification_with_delta(delta: float) -> void:
 		_clip = {}
 		_clip_name = ""
 		return
+	if player.is_crawling():
+		_clip = {}
+		_clip_name = ""
+		if item != null and holding:
+			var hand_xf := sk.get_bone_global_pose(_hand) * (_grip if _grip_ok else Transform3D.IDENTITY)
+			var world := sk.global_transform * hand_xf
+			var wb := world.basis.orthonormalized()
+			item.global_transform = Transform3D(wb.scaled_local(Vector3.ONE * item_scale),
+					world.origin + wb * item_offset)
+		return
 
 	var to_skel := sk.global_transform.affine_inverse() * player.global_transform
 	var up := (to_skel.basis * Vector3.UP).normalized()

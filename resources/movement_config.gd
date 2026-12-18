@@ -32,6 +32,9 @@ extends Resource
 @export var crouch_height: float = 1.0
 @export var eye_height_stand: float = 1.60
 @export var eye_height_crouch: float = 0.85
+@export var crawl_height: float = 0.72
+@export var eye_height_crawl: float = 0.38
+@export var crawl_speed: float = 0.9
 @export var crouch_transition_speed: float = 10.0
 
 @export_group("Slide")

@@ -21,6 +21,17 @@ const TYPES := {
 		"table": {&"electrical_component": [3, 1, 2], &"battery": [3, 1, 4], &"nails": [3, 3, 8],
 			&"gear": [2, 1, 1], &"rope": [2, 1, 1]}},
 }
+const SPECIFIC := {
+	&"workshop": {&"gear": [4, 1, 3], &"pipe": [3, 1, 3], &"blade": [3, 1, 1], &"rusty_parts": [3, 2, 4],
+		&"nails": [2, 6, 14]},
+	&"electrical": {&"electrical_component": [5, 1, 3], &"battery": [4, 2, 5],
+		&"assorted_metals": [2, 1, 3]},
+	&"stores": {&"rope": [4, 1, 3], &"scrap_sheet": [4, 2, 4], &"nails": [3, 6, 14],
+		&"assorted_metals": [3, 2, 4]},
+}
+static func kind_of(site: Dictionary) -> StringName:
+	return SPECIFIC.keys()[int(site.get("kind_roll", 0)) % SPECIFIC.size()]
+
 const SLOTS := 6
 
 var biomes: HazoBiomes
@@ -71,6 +82,24 @@ func _place(roads: HazoRoads) -> void:
 					continue
 				_cluster(rng, at, seg / l, half, weights, "l%d_%d" % [ri, step_i])
 			walked += l
+	for si in roads.sites.size():
+		var site: Dictionary = roads.sites[si]
+		var t: Dictionary = HazoRoads.TIERS[int(site["tier"])]
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([biomes.seed, "site", si])
+		var n := rng.randi_range(int(t["loot"][0]), int(t["loot"][1]))
+		var c: Vector3 = site["pos"]
+		for k in n:
+			var a := rng.randf() * TAU
+			var d := sqrt(rng.randf()) * float(site["radius"]) * 0.8
+			var p := Vector2(c.x + cos(a) * d, c.z + sin(a) * d)
+			var key := "s%d_%d" % [si, k]
+			var spot := {"key": key, "type": _pick(rng, weights), "pos": Vector3(p.x, biomes.column(p.x, p.y).x, p.y),
+					"yaw": rng.randf() * TAU}
+			if rng.randf() < float(t["specific"]):
+				spot["type"] = &"crate"
+				spot["kind"] = kind_of(site)
+			spots[key] = spot
 
 func _cluster(rng: RandomNumberGenerator, at: Vector2, along: Vector2, half: float,
 		weights: Dictionary, key: String) -> void:
@@ -97,9 +126,9 @@ static func _pick(rng: RandomNumberGenerator, weights: Dictionary) -> StringName
 			return k
 	return weights.keys()[0]
 
-static func roll(type: StringName, rng: RandomNumberGenerator) -> Array:
+static func roll(type: StringName, rng: RandomNumberGenerator, kind: StringName = &"") -> Array:
 	var t: Dictionary = TYPES[type]
-	var table: Dictionary = t["table"]
+	var table: Dictionary = SPECIFIC[kind] if SPECIFIC.has(kind) else t["table"]
 	var weights := {}
 	for id in table:
 		weights[id] = float(table[id][0])
@@ -145,7 +174,7 @@ func server_open(peer: int, key: String) -> void:
 	if not contents.has(key):
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
-		var slots := roll(spots[key]["type"], rng)
+		var slots := roll(spots[key]["type"], rng, spots[key].get("kind", &""))
 		while slots.size() < SLOTS:
 			slots.append({})
 		contents[key] = slots

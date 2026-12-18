@@ -98,7 +98,7 @@ func _build_frame() -> void:
 	made.size_flags_stretch_ratio = 1.0
 	made.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bottom.add_child(made)
-	var ver := UiKit.title(HazoVersion.pretty(), 26)
+	var ver := UiKit.title(HazoVersion.pretty() + ("  ·  offline" if HazoOffline.on() else ""), 26)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.add_child(ver)
 	var right := Control.new()
@@ -180,11 +180,14 @@ func _show_main() -> void:
 	(row.get_child(0) as Button).grab_focus.call_deferred()
 
 func _show_play() -> void:
+	if HazoOffline.on():
+		_list(["play"], [["Singleplayer", _show_singleplayer]], _show_main)
+		return
 	_list(["play"], [["Singleplayer", _show_singleplayer], ["Servers", null],
 			["My Servers", _show_my_servers]], _show_main)
 
 func _show_other() -> void:
-	var entries := [["Mods", _show_mods]]
+	var entries := [] if HazoOffline.on() else [["Mods", _show_mods]]
 	for w in HazoMods.worlds:
 		entries.append([str(w["name"]), func():
 			HazoCodex.recording = true
@@ -566,8 +569,22 @@ func _mod_row(it: Dictionary) -> Control:
 	row.add_child(line)
 	return row
 
-func _show_codex() -> void:
+func _show_codex(record := false) -> void:
 	_page(["other", "codex"], _show_other)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 10)
+	for t in [["Wiki", false], ["Record", true]]:
+		var b := UiKit.button(t[0], _show_codex.bind(t[1]), 150)
+		b.disabled = t[1] == record
+		tabs.add_child(b)
+	_root_box.add_child(tabs)
+	if not record:
+		_root_box.add_child(HazoCodexWiki.new())
+		var back := HBoxContainer.new()
+		back.alignment = BoxContainer.ALIGNMENT_END
+		back.add_child(UiKit.button("Back", _show_other, 140))
+		_root_box.add_child(back)
+		return
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 40)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -89,6 +89,7 @@ func _init() -> void:
 func _ready() -> void:
 	DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name", "HAZO")))
 	get_tree().root.theme = UiKit.theme()
+	HazoKeys.apply()
 	ThemeDB.get_default_theme().default_font = UiKit.font()
 	ThemeDB.fallback_font = UiKit.font()
 	load_settings()

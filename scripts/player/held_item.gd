@@ -96,7 +96,7 @@ func _local(delta: float) -> void:
 		var action := &"use_primary" if primary else &"use_secondary"
 		if not _armed[primary] or not Input.is_action_pressed(action):
 			continue
-		var act := HazoItems.action(id, primary)
+		var act := HazoUse.crawl_act(id, HazoItems.action(id, primary), player.is_crawling())
 		if act.is_empty():
 			continue
 		var kind := str(act["act"])
@@ -167,7 +167,8 @@ func _tick_draw(delta: float) -> void:
 	var act := HazoItems.action(_shown, _draw_primary)
 	var action := &"use_primary" if _draw_primary else &"use_secondary"
 	var now := Time.get_ticks_msec() / 1000.0
-	if str(act.get("act", "")) != "draw" or player.is_dead() or player.guarding or now < _ready_at:
+	if str(act.get("act", "")) != "draw" or player.is_dead() or player.guarding or player.is_crawling() \
+			or now < _ready_at:
 		_end_draw()
 		return
 	_draw_t += delta

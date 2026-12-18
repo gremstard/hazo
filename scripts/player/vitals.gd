@@ -37,6 +37,7 @@ func tick(delta: float) -> void:
 	since_hurt += delta
 	_tick_stamina(delta)
 	_tick_needs(delta)
+	_tick_pollution(delta)
 	_tick_statuses(delta)
 	_tick_air(delta)
 
@@ -86,7 +87,7 @@ func _tick_needs(delta: float) -> void:
 		hurt += cfg.poison_damage
 		cause = "poison"
 	if has(Status.RADIATION):
-		hurt += cfg.radiation_damage
+		hurt += cfg.radiation_damage * _rad_level
 		cause = "radiation"
 	if has(Status.BROKEN_LEG):
 		hurt += cfg.broken_leg_drain
@@ -213,6 +214,27 @@ func add_status(bit: int, seconds: float) -> void:
 func clear_status(bit: int) -> void:
 	p.net_status &= ~bit
 	_timers.erase(bit)
+	if bit == Status.RADIATION:
+		_rad_level = 1.0
+
+var _rad_level := 1.0
+var _pollute_tick := 0.0
+
+func _tick_pollution(delta: float) -> void:
+	_pollute_tick -= delta
+	if _pollute_tick > 0.0:
+		return
+	_pollute_tick = 1.0
+	var w := HazoWorld.current
+	if w == null or w.biomes == null or w.biomes.roads == null:
+		return
+	var k := w.biomes.roads.pollution_at(p.global_position.x, p.global_position.z)
+	if k <= 0.0:
+		return
+	_rad_level = maxf(_rad_level, k) if has(Status.RADIATION) else k
+	add_status(Status.RADIATION, RADIATION_LINGER)
+
+const RADIATION_LINGER := 4.0
 
 func reset(respawn: bool) -> void:
 	_timers.clear()

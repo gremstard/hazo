@@ -27,6 +27,9 @@ func _ready() -> void:
 		inner.add_theme_constant_override("separation", 12)
 		for key in GameSettings.SCHEMA[section]:
 			inner.add_child(_build_row(section, key))
+		if section == "controls":
+			inner.add_child(UiKit.spacer(6))
+			inner.add_child(HazoKeysPanel.new())
 		inner.add_child(UiKit.spacer(6))
 		inner.add_child(UiKit.button("Reset %s to defaults"
 				% SECTION_TITLES.get(section, section),

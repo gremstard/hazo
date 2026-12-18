@@ -671,7 +671,7 @@ func _input(event: InputEvent) -> void:
 		_last_vs = Vector2.ZERO
 		get_viewport().set_input_as_handled()
 	elif open and _open_c >= 0 and not _craft.busy() and event is InputEventKey \
-			and event.pressed and not event.echo and event.physical_keycode == KEY_F:
+			and event.pressed and not event.echo and event.is_action(&"block"):
 		_on_take_all()
 		get_viewport().set_input_as_handled()
 	elif open and event.is_action_pressed(&"ui_cancel"):

@@ -6,7 +6,7 @@ const UAL2 := "res://assets/UniversalAnimationLibrary/2/UAL2_Standard.glb"
 const KI := "res://assets/packs/kevin-iglesias/ki_human.res"
 
 enum State { GROUNDED, AIRBORNE, SLIDING, ROLLING, MANTLING, SWIMMING }
-enum Gear { CROUCH, WALK, JOG, RUN, SPRINT }
+enum Gear { CROUCH, WALK, JOG, RUN, SPRINT, CRAWL }
 
 @export var config: MovementConfig
 
@@ -29,6 +29,7 @@ signal gear_changed(from: Gear, to: Gear)
 @export var net_protect_for: float = 0.0
 @export var net_speed: float = 0.0
 @export var net_crouching: bool = false
+@export var net_crawling: bool = false
 @export var net_health: float = 100.0
 @export var net_food: float = 100.0
 @export var net_water: float = 100.0
@@ -430,6 +431,7 @@ const BTN_ROLL := 16
 const BTN_UP := 32
 const BTN_DOWN := 64
 const BTN_BLOCK := 128
+const BTN_CRAWL := 256
 
 func _sample_device_input() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
@@ -451,6 +453,8 @@ func _sample_device_input() -> void:
 		buttons |= BTN_TOGGLE
 	if Input.is_action_pressed(&"roll"):
 		buttons |= BTN_ROLL
+	if Input.is_action_pressed(&"crawl"):
+		buttons |= BTN_CRAWL
 	var inv := HazoInventoryHud.current
 	if Input.is_action_pressed(&"block") and (inv == null or not inv.open):
 		buttons |= BTN_BLOCK
@@ -501,14 +505,43 @@ func _gather_input() -> void:
 		_crouch_buffer = config.jump_buffer
 
 	_crouching = hold_now or _crouch_toggled
+	_update_crawl((buttons & BTN_CRAWL) != 0)
 	_update_guard((buttons & BTN_BLOCK) != 0)
 	if not _crouching and _current_height < config.stand_height - 0.05 \
 			and _blocked_above(config.stand_height):
 		_crouching = true
 
+var _crawling := false
+var _crawl_was_held := false
+
+func _update_crawl(held: bool) -> void:
+	var pressed := held and not _crawl_was_held
+	_crawl_was_held = held
+	if _crawling and (state != State.GROUNDED or is_dead()):
+		_crawling = false
+	elif pressed and _crawling:
+		if not _blocked_above(config.stand_height):
+			_crawling = false
+		elif not _blocked_above(config.crouch_height):
+			_crawling = false
+			_crouch_toggled = true
+	elif pressed and state == State.GROUNDED and not is_dead():
+		_crawling = true
+		_crouch_toggled = false
+	if _crawling:
+		_crouching = false
+
+func is_crawling() -> bool:
+	return _crawling
+
+func _stance_height() -> float:
+	if _crawling:
+		return config.crawl_height
+	return config.crouch_height if _crouching else config.stand_height
+
 func _update_guard(want: bool) -> void:
 	var now := HazoCombat.now()
-	var can := want and not is_dead() and HazoCombat.block_of(held_id()) > 0.0 \
+	var can := want and not is_dead() and not _crawling and HazoCombat.block_of(held_id()) > 0.0 \
 			and state in [State.GROUNDED, State.AIRBORNE] and not is_stuck()
 	if can and not guarding and now >= _guard_locked_until:
 		guarding = true
@@ -668,6 +701,7 @@ func _publish() -> void:
 		net_protect_for = maxf(0.0, net_protect_for - get_physics_process_delta_time())
 	net_speed = _prev_speed
 	net_crouching = _crouching
+	net_crawling = _crawling
 	net_guard = guarding
 	var h := str(held_id())
 	if net_held != h:
@@ -693,8 +727,9 @@ func _apply_remote(delta: float) -> void:
 	state = net_state as State
 	gear = net_gear as Gear
 	_crouching = net_crouching
+	_crawling = net_crawling
 	guarding = net_guard
-	_target_height = config.crouch_height if _crouching else config.stand_height
+	_target_height = _stance_height()
 	_apply_height(delta)
 
 func _tick_timers(delta: float) -> void:
@@ -729,12 +764,20 @@ func _process_grounded(delta: float) -> void:
 	if not is_on_floor() and _coyote <= 0.0:
 		_set_state(State.AIRBORNE)
 		return
+	if _crawling:
+		_set_gear(Gear.CRAWL)
+		_accelerate_ground(_wish_dir(), config.crawl_speed, delta)
+		_target_height = _stance_height()
+		_jump_buffer = 0.0
+		_roll_buffer = 0.0
+		velocity.y = minf(velocity.y, 0.0)
+		return
 	if _try_roll() or _try_slide() or _try_mantle():
 		return
 
 	_set_gear(_resolve_gear())
 	_accelerate_ground(_wish_dir(), _speed_for_gear(gear), delta)
-	_target_height = config.crouch_height if _crouching else config.stand_height
+	_target_height = _stance_height()
 
 	if _consume_jump() or _hop():
 		_do_jump()
@@ -742,6 +785,8 @@ func _process_grounded(delta: float) -> void:
 	velocity.y = minf(velocity.y, 0.0)
 
 func _resolve_gear() -> Gear:
+	if _crawling:
+		return Gear.CRAWL
 	if _crouching:
 		return Gear.CROUCH
 	if not _has_move:
@@ -759,6 +804,7 @@ func _resolve_gear() -> Gear:
 func _speed_for_gear(g: Gear) -> float:
 	match g:
 		Gear.CROUCH: return config.crouch_speed
+		Gear.CRAWL: return config.crawl_speed
 		Gear.JOG: return config.jog_speed
 		Gear.RUN: return config.run_speed
 		Gear.SPRINT: return config.sprint_speed
@@ -831,7 +877,7 @@ func _process_airborne(delta: float) -> void:
 				1.0 - exp(-config.ground_accel * config.air_control * delta))
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
-	_target_height = config.crouch_height if _crouching else config.stand_height
+	_target_height = _stance_height()
 
 func _process_flying(delta: float) -> void:
 	var buttons: int = _remote_input["buttons"]
@@ -968,7 +1014,7 @@ func _process_sliding(delta: float) -> void:
 		return
 	if speed < config.slide_exit_speed or _slide_time > config.slide_max_time or not _crouching:
 		_slide_cooldown = config.slide_cooldown
-		_target_height = config.crouch_height if _crouching else config.stand_height
+		_target_height = _stance_height()
 		_set_state(State.GROUNDED if is_on_floor() else State.AIRBORNE)
 
 func _try_roll() -> bool:
@@ -994,7 +1040,7 @@ func _process_rolling(delta: float) -> void:
 	velocity.y = minf(velocity.y, 0.0) if is_on_floor() else velocity.y - config.gravity * delta
 	if _roll_time >= config.roll_time:
 		_roll_cooldown = config.roll_cooldown
-		_target_height = config.crouch_height if _crouching else config.stand_height
+		_target_height = _stance_height()
 		_set_state(State.GROUNDED if is_on_floor() else State.AIRBORNE)
 
 func _try_mantle() -> bool:
@@ -1119,6 +1165,8 @@ func _apply_height(delta: float) -> void:
 	var eye_target := config.eye_height_stand
 	if state == State.SLIDING or state == State.ROLLING:
 		eye_target = config.eye_height_crouch * 0.8
+	elif _crawling:
+		eye_target = config.eye_height_crawl
 	elif _crouching:
 		eye_target = config.eye_height_crouch
 	_eye_height = lerpf(_eye_height, eye_target,
@@ -1157,6 +1205,54 @@ func _push_camera_state() -> void:
 	head_camera.pitch = _pitch + sway.x + _kick.x
 	head_camera.yaw = rad_to_deg(_yaw) + sway.y + _kick.y
 
+const CRAWL_HANDS_GAP := 0.15
+const CRAWL_HEAD_UP := 70.0
+const CRAWL_LIFT := 0.16
+var _root_rest := Transform3D.IDENTITY
+var _root_rest_set := false
+var _crawl_posed := false
+
+func _pose_crawl(on: bool) -> void:
+	if character_root == null or skeleton == null:
+		return
+	if not _root_rest_set:
+		_root_rest = character_root.transform
+		_root_rest_set = true
+	if not on:
+		if _crawl_posed:
+			_crawl_posed = false
+			character_root.transform = _root_rest
+			animation_tree.active = true
+			_anim_state = &""
+		return
+	_crawl_posed = true
+	animation_tree.active = false
+	skeleton.reset_bone_poses()
+	var hips := skeleton.find_bone("Hips")
+	var hip_h := skeleton.get_bone_global_rest(hips).origin.y if hips >= 0 else 0.95
+	var lay := Basis(Vector3.RIGHT, PI * 0.5)
+	character_root.transform = Transform3D(_root_rest.basis * lay,
+			_root_rest.origin + _root_rest.basis * (lay * Vector3(0, -hip_h, 0) + Vector3(0, CRAWL_LIFT, 0)))
+	var holding := held_id() != &""
+	for side in ["LeftUpperArm", "RightUpperArm"]:
+		var b := skeleton.find_bone(side)
+		var hand := skeleton.find_bone(side.replace("UpperArm", "Hand"))
+		if b < 0 or hand < 0:
+			continue
+		var g := skeleton.get_bone_global_rest(b)
+		var arm := skeleton.get_bone_global_rest(hand).origin - g.origin
+		var reach := arm.length()
+		var dx := absf(g.origin.x) * (CRAWL_HANDS_GAP - 1.0) * signf(g.origin.x) if holding else 0.0
+		var want := Vector3(dx, sqrt(maxf(reach * reach - dx * dx, 0.0001)), 0.0).normalized()
+		var turned := Quaternion(arm.normalized(), want) * g.basis.get_rotation_quaternion()
+		var parent := skeleton.get_bone_global_rest(skeleton.get_bone_parent(b)).basis.get_rotation_quaternion()
+		skeleton.set_bone_pose_rotation(b, parent.inverse() * turned)
+	for n in ["Neck", "Head"]:
+		var b := skeleton.find_bone(n)
+		if b >= 0:
+			skeleton.set_bone_pose_rotation(b, skeleton.get_bone_rest(b).basis.get_rotation_quaternion()
+					* Quaternion(Vector3.RIGHT, -deg_to_rad(CRAWL_HEAD_UP) * 0.5))
+
 func _travel(to: StringName) -> void:
 	if _playback == null or _anim_state == to:
 		return
@@ -1171,6 +1267,9 @@ const HOP_ANIM_AIR := 0.85
 
 func _update_animation(delta: float) -> void:
 	if animation_tree == null or _playback == null:
+		return
+	_pose_crawl(_crawling)
+	if _crawling:
 		return
 	_anim_air = _anim_air + delta if state == State.AIRBORNE else 0.0
 	var raw: float = Vector3(velocity.x, 0.0, velocity.z).length() if is_local() else net_speed
@@ -1326,6 +1425,7 @@ func _has_real_ground() -> bool:
 
 func teleported() -> void:
 	velocity = Vector3.ZERO
+	_crawling = false
 	_jump_buffer = 0.0
 	_roll_buffer = 0.0
 	_crouch_buffer = 0.0

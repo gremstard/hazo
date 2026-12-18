@@ -396,6 +396,8 @@ func _server_edit(from: int, position: Vector3, radius: float, add: bool) -> voi
 		var who: Node3D = session.call("get_player", from)
 		if who != null and who.global_position.distance_to(position) > EDIT_REACH:
 			return
+	if HazoWorld.protected(position):
+		return
 	apply_edit.rpc(position, clampf(radius, 0.1, EDIT_RADIUS_MAX), add)
 
 @rpc("authority", "call_local", "reliable")
@@ -405,6 +407,8 @@ func apply_edit(position: Vector3, radius: float, add: bool) -> void:
 		_terrain_edit.call(position, radius, add)
 
 func server_edit(position: Vector3, radius: float, add: bool) -> void:
+	if HazoWorld.protected(position):
+		return
 	apply_edit.rpc(position, clampf(radius, 0.1, EDIT_RADIUS_MAX), add)
 
 func send_terrain_state(peer: int) -> void:

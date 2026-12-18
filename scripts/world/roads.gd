@@ -3,6 +3,24 @@ extends RefCounted
 
 enum Paint { NONE, PAVED, DIRT }
 
+enum Tier { MINI, SMALL, MEDIUM, LARGE }
+const TIERS := {
+	Tier.MINI: {"name": "Mini", "radius": 7.0, "shoulder": 6.0, "margin": 0.0, "raiders": [0, 1],
+		"specific": 0.0, "pollution": 0.0, "loot": [2, 3], "events": false},
+	Tier.SMALL: {"name": "Small", "radius": 13.0, "shoulder": 10.0, "margin": 0.0, "raiders": [0, 5],
+		"specific": 0.25, "pollution": 0.0, "loot": [4, 6], "events": false},
+	Tier.MEDIUM: {"name": "Medium", "radius": 20.0, "shoulder": 22.0, "margin": 40.0, "raiders": [4, 20],
+		"specific": 0.5, "pollution": 0.35, "loot": [8, 12], "events": false},
+	Tier.LARGE: {"name": "Large", "radius": 40.0, "shoulder": 22.0, "margin": 80.0, "raiders": [15, 30],
+		"specific": 0.75, "pollution": 1.0, "loot": [14, 20], "events": true},
+}
+const SMALL_STEP := 240.0
+const SMALL_CHANCE := 0.7
+const SMALL_SPACING := 150.0
+const MINI_PER_LARGE := 4
+const MINI_SPACING := 160.0
+const MINI_ROAD_GAP := 45.0
+
 const CELL := 24.0
 const EDGE_MARGIN := 120.0
 const PAVED_HALF := 4.0
@@ -137,6 +155,9 @@ static func build(b: HazoBiomes) -> HazoRoads:
 	var g := _Grid.new(b)
 	net._place_sites(b, g)
 	net._connect(b, g)
+	net._index()
+	net._place_small(b)
+	net._place_mini(b, g)
 	net._index()
 	print_verbose("HazoRoads: %d sites, %d routes in %d ms" % [net.sites.size(), net.routes.size(),
 			Time.get_ticks_msec() - t0])
@@ -283,6 +304,8 @@ func _place_sites(b: HazoBiomes, g: _Grid) -> void:
 		cand[j] = tmp
 	var area := float(g.land_cells) * CELL * CELL
 	var majors := clampi(int(area / MAJOR_PER_AREA), MAJOR_MIN, MAJOR_MAX)
+	_cand = cand
+	_minis = majors * MINI_PER_LARGE
 	var minors := int(round(majors * MINOR_PER_MAJOR))
 	var quota := {}
 	for id in g.land_size.size():
@@ -316,11 +339,94 @@ func _place_sites(b: HazoBiomes, g: _Grid) -> void:
 					n += 1
 			var radius: float = MAJOR_RADIUS if pass_major else MINOR_RADIUS
 			var pad_h := maxf(sum / n, b.sea_level + 2.0)
-			sites.append({"pos": Vector3(p.x, pad_h, p.y), "major": pass_major,
-					"radius": radius, "land": id})
-			_add_capsule(p, p, pad_h, pad_h, radius, PAD_SHOULDER, Paint.NONE)
+			_add_site(Vector3(p.x, pad_h, p.y), Tier.LARGE if pass_major else Tier.MEDIUM, id, rng)
 			g.mark_road(p, radius)
 			quota[id][slot] -= 1
+
+func _add_site(pos: Vector3, tier: Tier, land: int, rng: RandomNumberGenerator) -> void:
+	var t: Dictionary = TIERS[tier]
+	var radius := float(t["radius"])
+	sites.append({"pos": pos, "tier": tier, "major": tier == Tier.LARGE, "radius": radius,
+			"land": land, "protect": radius + float(t["margin"]),
+			"raiders": rng.randi_range(int(t["raiders"][0]), int(t["raiders"][1])),
+			"kind_roll": rng.randi()})
+	_add_capsule(Vector2(pos.x, pos.z), Vector2(pos.x, pos.z), pos.y, pos.y, radius,
+			float(t["shoulder"]), Paint.NONE)
+
+var _cand: Array[Vector2i] = []
+var _minis := 0
+
+func _far_from_sites(p: Vector2, spacing: float) -> bool:
+	for s in sites:
+		var q: Vector3 = s["pos"]
+		if Vector2(q.x, q.z).distance_to(p) < spacing + float(s["radius"]):
+			return false
+	return true
+
+func _place_small(b: HazoBiomes) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = b.seed * 4241 + 91
+	var radius := float(TIERS[Tier.SMALL]["radius"])
+	for r in routes:
+		var pts: PackedVector3Array = r["points"]
+		var half := PAVED_HALF if int(r["paint"]) == Paint.PAVED else DIRT_HALF
+		var walked := 0.0
+		var next := SMALL_STEP * 0.5
+		for i in range(1, pts.size()):
+			var a := pts[i - 1]
+			var c := pts[i]
+			var seg := Vector2(c.x - a.x, c.z - a.z)
+			var l := seg.length()
+			while next <= walked + l and l > 0.01:
+				var f := (next - walked) / l
+				next += SMALL_STEP
+				if rng.randf() >= SMALL_CHANCE:
+					continue
+				var along := seg / l
+				var side := Vector2(-along.y, along.x) * (1.0 if rng.randf() < 0.5 else -1.0)
+				var at := Vector2(lerpf(a.x, c.x, f), lerpf(a.z, c.z, f))
+				var p := at + side * (half + radius + 3.0)
+				var h := lerpf(a.y, c.y, f)
+				if h < b.sea_level + 1.5 or absf(b.height(p.x, p.y) - h) > 6.0:
+					continue
+				if not _far_from_sites(p, SMALL_SPACING) or nearest_road(p.x, p.y).w < radius + 1.0:
+					continue
+				_add_site(Vector3(p.x, h, p.y), Tier.SMALL, -1, rng)
+			walked += l
+
+func _place_mini(b: HazoBiomes, g: _Grid) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = b.seed * 4241 + 103
+	var left := _minis
+	for cell in _cand:
+		if left <= 0:
+			break
+		var p := g.centre(cell.x, cell.y) + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8))
+		if not _far_from_sites(p, MINI_SPACING) or nearest_road(p.x, p.y).w < MINI_ROAD_GAP:
+			continue
+		var h := maxf(b.height(p.x, p.y), b.sea_level + 2.0)
+		_add_site(Vector3(p.x, h, p.y), Tier.MINI, g.land[g.at(cell)], rng)
+		left -= 1
+	_cand = []
+
+func protected_site(x: float, z: float) -> int:
+	for i in sites.size():
+		var q: Vector3 = sites[i]["pos"]
+		var r := float(sites[i]["protect"])
+		if absf(q.x - x) < r and absf(q.z - z) < r and Vector2(q.x, q.z).distance_to(Vector2(x, z)) < r:
+			return i
+	return -1
+
+func pollution_at(x: float, z: float) -> float:
+	var out := 0.0
+	for s in sites:
+		var k := float(TIERS[int(s["tier"])]["pollution"])
+		if k <= 0.0:
+			continue
+		var q: Vector3 = s["pos"]
+		if Vector2(q.x, q.z).distance_to(Vector2(x, z)) < float(s["radius"]):
+			out = maxf(out, k)
+	return out
 
 func _connect(b: HazoBiomes, g: _Grid) -> void:
 	var majors := []
@@ -499,6 +605,7 @@ func _index() -> void:
 	_origin = lo
 	_cols = int(ceil((hi.x - lo.x) / INDEX_CELL)) + 1
 	_rows = int(ceil((hi.y - lo.y) / INDEX_CELL)) + 1
+	_cells.clear()
 	_cells.resize(_cols * _rows)
 	for i in _ax.size():
 		var reach := _half[i] + _shoulder[i] + 1.0
