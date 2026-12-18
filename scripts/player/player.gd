@@ -206,11 +206,17 @@ func _toon_character() -> void:
 	if character_root != null:
 		toon_model(character_root)
 
+static var _smoothed := {}
+
 static func toon_model(root: Node) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null:
 			continue
+		var key := mi.mesh.get_instance_id()
+		if not _smoothed.has(key):
+			_smoothed[key] = _PackImport.smooth_normals(mi.mesh, 180.0)
+		mi.mesh = _smoothed[key]
 		for s in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(s)
 			if not (src is StandardMaterial3D):
@@ -219,6 +225,7 @@ static func toon_model(root: Node) -> void:
 			var toon := _PackImport.toon_material(sm.albedo_color, sm.albedo_texture,
 					sm.vertex_color_use_as_albedo,
 					sm.cull_mode == BaseMaterial3D.CULL_DISABLED)
+			_PackImport.outline(toon, true)
 			mi.set_surface_override_material(s, toon)
 
 func _build_head_shadow() -> StringName:

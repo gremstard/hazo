@@ -31,6 +31,7 @@ func _apply_paint() -> void:
 	var mat: Material = paint_material(paint_color, paint_texture, paint_scale) if is_painted() else null
 	for n in find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).material_override = mat
+		HazoPackImport.add_outlines((n as MeshInstance3D).mesh, true)
 
 static func paint_material(color: Color, texture: Texture2D, scale: float) -> ShaderMaterial:
 	var key := "%s|%s|%s" % [color.to_html(false), texture.resource_path if texture else "", scale]
@@ -42,5 +43,6 @@ static func paint_material(color: Color, texture: Texture2D, scale: float) -> Sh
 		if texture != null:
 			m.set_shader_parameter("albedo_texture", texture)
 		m.set_shader_parameter("paint_scale", scale)
+		m.next_pass = HazoPackImport.outline_material()
 		_materials[key] = m
 	return m

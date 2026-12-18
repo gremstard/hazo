@@ -2,6 +2,9 @@ class_name HazoLoading
 extends CanvasLayer
 
 const GIVE_UP_AFTER := 25.0
+const SETTLED_FRAMES := 20
+const SETTLED_TASKS := 2
+const GROUND_WAIT_MAX := 12.0
 
 var _bar: ColorRect
 var _track: ColorRect
@@ -98,8 +101,33 @@ func _wait_for_ground() -> void:
 	else:
 		while hw.player == null and not _done:
 			await get_tree().process_frame
-		await get_tree().create_timer(2.0).timeout
+	await _preload(hw)
 	_finish()
+
+func _preload(hw: HazoWorld) -> void:
+	var map: Node = null
+	for n in hw.find_children("*", "CanvasLayer", true, false):
+		if n.has_method(&"prebake"):
+			map = n
+			break
+	if map != null:
+		map.call(&"prebake")
+	var engine: Object = Engine.get_singleton(&"VoxelEngine") \
+			if Engine.has_singleton(&"VoxelEngine") else null
+	var started := _t
+	var quiet := 0
+	while not _done and _t - started < GROUND_WAIT_MAX:
+		await get_tree().process_frame
+		var busy := 0
+		if engine != null:
+			var tasks: Dictionary = engine.call(&"get_stats").get("tasks", {})
+			for k in [&"streaming", &"generation", &"meshing", &"main_thread"]:
+				busy += int(tasks.get(String(k), 0))
+		quiet = quiet + 1 if busy <= SETTLED_TASKS else 0
+		var map_ready := map == null or bool(map.call(&"is_baked"))
+		if quiet >= SETTLED_FRAMES and map_ready:
+			break
+	print("HazoLoading: ground settled %.1fs after the spawn" % (_t - started))
 
 func _finish() -> void:
 	if _done:

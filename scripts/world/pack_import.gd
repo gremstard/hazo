@@ -35,6 +35,8 @@ static func gamma_error(mesh: Mesh) -> float:
 const TOON := "res://shaders/toon_prop.gdshader"
 const TOON_2SIDED := "res://shaders/toon_prop_2sided.gdshader"
 const TOON_CUTOUT := "res://shaders/toon_prop_cutout.gdshader"
+const OUTLINE := "res://shaders/toon_outline.gdshader"
+static var _outline_mat: ShaderMaterial
 const SMOOTH_ANGLE_DEG := 80.0
 
 static func prepare(mesh: Mesh, force_double_sided := false, linear_kd := true) -> Mesh:
@@ -84,17 +86,24 @@ static func _copy_mesh(mesh: Mesh) -> Mesh:
 		out.surface_set_material(s, src.duplicate() if src != null else null)
 	return out
 
-static func smooth_normals(mesh: Mesh) -> Mesh:
+static func smooth_normals(mesh: Mesh, angle := SMOOTH_ANGLE_DEG) -> Mesh:
 	if mesh == null:
 		return null
-	var cos_limit := cos(deg_to_rad(SMOOTH_ANGLE_DEG))
+	var cos_limit := cos(deg_to_rad(angle)) - 0.0001
 	var out := ArrayMesh.new()
+	var am := mesh as ArrayMesh
+	if am != null:
+		out.blend_shape_mode = am.blend_shape_mode
+		for b in am.get_blend_shape_count():
+			out.add_blend_shape(am.get_blend_shape_name(b))
 	for s in mesh.get_surface_count():
 		var arrays: Array = mesh.surface_get_arrays(s)
+		var blends: Array = mesh.surface_get_blend_shape_arrays(s)
+		var flags: int = mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals = arrays[Mesh.ARRAY_NORMAL]
 		if normals == null or (normals as PackedVector3Array).size() != verts.size():
-			out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays)
+			out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays, blends, {}, flags)
 			out.surface_set_material(s, mesh.surface_get_material(s))
 			continue
 		var orig: PackedVector3Array = normals
@@ -133,9 +142,31 @@ static func smooth_normals(mesh: Mesh) -> Mesh:
 			smooth[v] = sum.normalized() if sum.length_squared() > 1e-14 else own
 		arrays[Mesh.ARRAY_NORMAL] = smooth
 		arrays[Mesh.ARRAY_TANGENT] = null
-		out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays)
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays, blends, {}, flags)
 		out.surface_set_material(s, mesh.surface_get_material(s))
 	return out
+
+static func outline_material() -> ShaderMaterial:
+	if _outline_mat == null:
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = load(OUTLINE)
+	return _outline_mat
+
+static func outline(m: Material, closed := false) -> void:
+	var sm := m as ShaderMaterial
+	if sm == null or sm.shader == null or sm.next_pass != null:
+		return
+	if sm.has_meta(&"no_outline"):
+		return
+	var path := sm.shader.resource_path
+	if path == TOON or (closed and path == TOON_2SIDED):
+		sm.next_pass = outline_material()
+
+static func add_outlines(mesh: Mesh, closed := false) -> void:
+	if mesh == null:
+		return
+	for s in mesh.get_surface_count():
+		outline(mesh.surface_get_material(s), closed)
 
 static func toonify(mesh: Mesh, force_double_sided := false) -> Mesh:
 	if mesh == null:
@@ -167,6 +198,7 @@ static func toon_material(color: Color, texture: Texture2D = null,
 	if texture != null:
 		m.set_shader_parameter("albedo_texture", texture)
 	m.set_shader_parameter("use_vertex_color", vertex_color)
+	outline(m)
 	return m
 
 static func cutout_material(color: Color, texture: Texture2D, cut := 0.5) -> ShaderMaterial:

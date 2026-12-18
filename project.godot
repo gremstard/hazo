@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="HAZO"
 config/description="The survival game"
-config/version="delta.27.6"
+config/version="delta.28.6"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="HAZO"
@@ -250,4 +250,12 @@ toon_rim_amount={
 toon_rim_smoothness={
 "type": "float",
 "value": 0.2
+}
+toon_prop_steps={
+"type": "float",
+"value": 2.0
+}
+toon_prop_ambient={
+"type": "float",
+"value": 0.6
 }

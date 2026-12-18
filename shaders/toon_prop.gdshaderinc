@@ -57,6 +57,8 @@ void fragment() {
 		c *= COLOR.rgb;
 	}
 	ALBEDO = c;
+
+	AO = toon_prop_ambient;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 #ifdef ORE_VEINS
@@ -78,6 +80,6 @@ void fragment() {
 }
 
 void light() {
-	DIFFUSE_LIGHT += toon_diffuse(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION,
-			ALBEDO, brightness, rim_blend);
+	DIFFUSE_LIGHT += toon_diffuse_n(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION,
+			ALBEDO, brightness, rim_blend, toon_prop_steps);
 }

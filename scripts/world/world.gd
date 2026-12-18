@@ -120,6 +120,7 @@ func _ready() -> void:
 	use.name = "Use"
 	use.biomes = biomes
 	use.instancer = terrain.get_node_or_null(^"Vegetation") as Node3D
+	_outline_vegetation(use.instancer)
 	add_child(use)
 	var building := HazoBuilding.new()
 	building.name = "Building"
@@ -595,6 +596,22 @@ func _sync_terrain_material() -> void:
 		return
 	terrain_material.set_shader_parameter("map_extent", biomes.map_extent())
 	terrain_material.set_shader_parameter("sea_level", biomes.sea_level)
+
+static func _outline_vegetation(instancer: Node) -> void:
+	var lib: Resource = instancer.get("library") if instancer != null else null
+	if lib == null or not lib.has_method("get_all_item_ids"):
+		return
+	for id: int in lib.call("get_all_item_ids"):
+		var item: Resource = lib.call("get_item", id)
+		if item == null:
+			continue
+		for prop in [&"mesh", &"_mesh_lod1", &"_mesh_lod2", &"_mesh_lod3"]:
+			var m = item.get(prop)
+			if m is Mesh:
+				HazoPackImport.add_outlines(m)
+		var mo = item.get(&"material_override")
+		if mo is Material:
+			HazoPackImport.outline(mo)
 
 func _place_water() -> void:
 	if water == null:

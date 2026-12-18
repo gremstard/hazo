@@ -79,5 +79,6 @@ static func material(color: Color, emit: float = 0.0) -> Material:
 	m.set_shader_parameter("albedo_color", color)
 	if emit > 0.0:
 		m.set_shader_parameter("brightness", 1.0 + emit * 1.6)
+	HazoPackImport.outline(m)
 	_mats[key] = m
 	return m

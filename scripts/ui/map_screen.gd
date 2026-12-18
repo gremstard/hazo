@@ -15,6 +15,7 @@ var _open := false
 var _baked := false
 var _texture: ImageTexture
 var _map_rect: TextureRect
+var _overlay: Control
 var _marker: Control
 var _status: Label
 var _coords: Label
@@ -51,6 +52,13 @@ func _ready() -> void:
 	_map_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	frame.add_child(_map_rect)
 
+	_overlay = Control.new()
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.draw.connect(_draw_overlay)
+	_overlay.resized.connect(_overlay.queue_redraw)
+	frame.add_child(_overlay)
+
 	_marker = Control.new()
 	_marker.custom_minimum_size = Vector2(14, 14)
 	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -86,27 +94,49 @@ func _toggle() -> void:
 	if _open and not _baked:
 		_bake.call_deferred()
 
+func prebake() -> void:
+	if not _baked:
+		_bake()
+
+func is_baked() -> bool:
+	return _baked
+
+var _baking := false
+
 func _bake() -> void:
+	if _baking or _baked:
+		return
 	var biomes: Resource = _biomes()
 	if biomes == null:
 		_status.text = "No world loaded."
 		return
+	_baking = true
 	_status.text = "Drawing map..."
-	await get_tree().process_frame
-
 	var ext: Vector2 = _playable(biomes)
 	var h_res := MAP_RESOLUTION
 	var v_res := int(round(float(MAP_RESOLUTION) * (ext.y / ext.x)))
 	var img := Image.create_empty(h_res, v_res, false, Image.FORMAT_RGB8)
+	var task := WorkerThreadPool.add_task(_paint.bind(img, biomes, ext), false, "map bake")
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_baking = false
+	if not is_inside_tree():
+		return
+	_texture = ImageTexture.create_from_image(img)
+	_map_rect.texture = _texture
+	_baked = true
+	_overlay.queue_redraw()
+	_status.text = "%.0f x %.0f m   seed %d" % [biomes.map_size.x, biomes.map_size.y, biomes.seed]
+
+func _paint(img: Image, biomes: Resource, ext: Vector2) -> void:
+	var h_res := img.get_width()
+	var v_res := img.get_height()
 	for py in v_res:
 		var z: float = -ext.y + (float(py) + 0.5) * (ext.y * 2.0 / v_res)
 		for px in h_res:
 			var x: float = -ext.x + (float(px) + 0.5) * (ext.x * 2.0 / h_res)
 			img.set_pixel(px, py, _colour_at(biomes, x, z))
-	_texture = ImageTexture.create_from_image(img)
-	_map_rect.texture = _texture
-	_baked = true
-	_status.text = "%.0f x %.0f m   seed %d" % [biomes.map_size.x, biomes.map_size.y, biomes.seed]
 
 func _colour_at(biomes: Resource, x: float, z: float) -> Color:
 	var h: float = biomes.height(x, z)
@@ -155,6 +185,69 @@ func _draw_marker() -> void:
 	var fwd := -p.global_basis.z
 	var facing := Vector2(fwd.x, fwd.z).normalized() * 12.0
 	_marker.draw_line(at, at + facing, Color(1.0, 0.95, 0.4), 2.0)
+
+func _map_area() -> Rect2:
+	var frame_size: Vector2 = _marker.get_parent_control().size
+	var tex_size: Vector2 = _texture.get_size()
+	var scale: float = minf(frame_size.x / tex_size.x, frame_size.y / tex_size.y)
+	var drawn: Vector2 = tex_size * scale
+	return Rect2((frame_size - drawn) * 0.5, drawn)
+
+const ROAD_PAVED := Color(0.20, 0.20, 0.22)
+const ROAD_PAVED_EDGE := Color(0.85, 0.82, 0.72, 0.9)
+const ROAD_DIRT := Color(0.62, 0.45, 0.27)
+const SITE_FONT := {HazoRoads.Tier.LARGE: 20, HazoRoads.Tier.MEDIUM: 15, HazoRoads.Tier.SMALL: 11}
+
+func _draw_overlay() -> void:
+	var biomes: Resource = _biomes()
+	if biomes == null or _texture == null or biomes.get("roads") == null:
+		return
+	var roads: HazoRoads = biomes.roads
+	var area := _map_area()
+	var ext: Vector2 = _playable(biomes)
+	var px := func(pos: Vector3) -> Vector2:
+		return area.position + Vector2(pos.x / (ext.x * 2.0) + 0.5, pos.z / (ext.y * 2.0) + 0.5) * area.size
+	for paint in [HazoRoads.Paint.DIRT, HazoRoads.Paint.PAVED]:
+		for r: Dictionary in roads.routes:
+			if int(r["paint"]) != paint:
+				continue
+			var pts := PackedVector2Array()
+			for p: Vector3 in r["points"]:
+				pts.append(px.call(p))
+			if pts.size() < 2:
+				continue
+			if paint == HazoRoads.Paint.PAVED:
+				_overlay.draw_polyline(pts, ROAD_PAVED_EDGE, 3.6, true)
+				_overlay.draw_polyline(pts, ROAD_PAVED, 2.2, true)
+			else:
+				_overlay.draw_polyline(pts, ROAD_DIRT, 2.0, true)
+	var font := UiKit.font()
+	var order: Array = roads.sites.filter(func(s): return SITE_FONT.has(int(s["tier"])))
+	order.sort_custom(func(a, b): return int(a["tier"]) > int(b["tier"]))
+	var taken: Array[Rect2] = []
+	for s: Dictionary in order:
+		var size: int = SITE_FONT[int(s["tier"])]
+		var text := String(HazoLoot.kind_of(s)).capitalize()
+		var at: Vector2 = px.call(s["pos"])
+		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+		var placed := Rect2()
+		for above: bool in [true, false]:
+			var top := at.y - tw.y - 3.0 if above else at.y + 4.0
+			var r := Rect2(Vector2(at.x - tw.x * 0.5, top), tw)
+			r.position.x = clampf(r.position.x, area.position.x + 2.0, area.end.x - tw.x - 2.0)
+			r.position.y = clampf(r.position.y, area.position.y + 2.0, area.end.y - tw.y - 2.0)
+			if not taken.any(func(t: Rect2): return t.grow(2.0).intersects(r)):
+				placed = r
+				break
+		_overlay.draw_circle(at, 2.5 + size * 0.12, Color(0, 0, 0, 0.75))
+		if placed.size == Vector2.ZERO:
+			continue
+		taken.append(placed)
+		var base := placed.position + Vector2(0, font.get_ascent(size))
+		_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+				maxi(3, size / 4), Color(0, 0, 0, 0.85))
+		_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+				Color(1.0, 0.93, 0.62))
 
 func _draw_skull(at: Vector2) -> void:
 	var red := Color(0.78, 0.12, 0.10)
