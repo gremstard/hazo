@@ -102,6 +102,7 @@ func _ready() -> void:
 	ground_items = HazoGroundItems.new()
 	ground_items.name = "GroundItems"
 	ground_items.biomes = biomes
+	ground_items.terrain = terrain
 	add_child(ground_items)
 	var cracks := HazoCracks.new()
 	cracks.name = "Cracks"
@@ -245,6 +246,11 @@ func _apply_settings() -> void:
 		var roads_img := biomes.roads.bake_map(biomes.map_extent()) if biomes.roads != null else null
 		terrain_material.set_shader_parameter("road_map",
 				ImageTexture.create_from_image(roads_img) if roads_img != null else null)
+	var water_mat := water.material_override as ShaderMaterial if water != null else null
+	if water_mat != null:
+		water_mat.set_shader_parameter("land_map", ImageTexture.create_from_image(biomes.bake_land_map()))
+		water_mat.set_shader_parameter("land_extent", biomes.map_extent())
+		water_mat.set_shader_parameter("land_dry_above", HazoBiomes.DRY_ABOVE)
 	_setup_climate()
 
 	for light in find_children("*", "DirectionalLight3D", true, false):
@@ -658,6 +664,8 @@ func _apply_terrain_edit(position: Vector3, radius: float, add: bool) -> void:
 	tool_.set("channel", VoxelBuffer.CHANNEL_SDF)
 	tool_.set("mode", VoxelTool.MODE_ADD if add else VoxelTool.MODE_REMOVE)
 	tool_.call("do_sphere", position, radius)
+	if ground_items != null:
+		ground_items.resettle_near(position, radius + 1.0)
 
 func _paint_dug(tool_: Object, at: Vector3, radius: float) -> void:
 	if biomes == null or HazoSoil.family(int(biomes.height_and_zone(at.x, at.z).y)) \

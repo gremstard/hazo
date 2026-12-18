@@ -23,6 +23,12 @@ static var _font: Font
 static var _title_font: Font
 static var _theme: Theme
 
+static func typing(n: Node) -> bool:
+	if Chat.typing:
+		return true
+	var f := n.get_viewport().gui_get_focus_owner() if n.is_inside_tree() else null
+	return f is LineEdit or f is TextEdit or f is SpinBox
+
 static func font() -> Font:
 	if _font == null:
 		_font = _pixel(BODY_FONT)

@@ -696,7 +696,8 @@ func _on_picked(id: StringName, n: int) -> void:
 	_toasts.append({"id": id, "n": n, "age": 0.0})
 
 func _input(event: InputEvent) -> void:
-	if Chat.typing or player == null or not is_instance_valid(player) or player.is_dead():
+	var f := get_viewport().gui_get_focus_owner()
+	if UiKit.typing(self) and not (f != null and is_ancestor_of(f)) or player == null or not is_instance_valid(player) or player.is_dead():
 		return
 	if event.is_action_pressed(&"inventory") or event.is_action_pressed(&"crafting"):
 		var want := "inv" if event.is_action_pressed(&"inventory") else "craft"

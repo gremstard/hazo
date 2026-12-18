@@ -580,7 +580,7 @@ func _strike_loose(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3
 	if key.is_empty():
 		return false
 	var it := Net.items.lookup(key)
-	if it.is_empty() or p.global_position.distance_to(it["pos"]) > HazoGroundItems.PICK_SERVER_REACH:
+	if it.is_empty() or not HazoGroundItems.in_reach(p.global_position, it["pos"]):
 		return false
 	var n := 1 if it["id"] == &"pebble" else 3
 	Net.items.server_remove(key)

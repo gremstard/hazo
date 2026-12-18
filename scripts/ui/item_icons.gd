@@ -33,8 +33,17 @@ func _render_next() -> void:
 		_cache[id] = null
 		_render_next()
 		return
+	var img: Image = await render_image(id, SIZE)
+	_cache[id] = ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+	ready_icon.emit(id)
+	_render_next()
+
+func render_image(id: StringName, px: int) -> Image:
+	var look := HazoItems.look(id)
+	if look.is_empty():
+		return null
 	var vp := SubViewport.new()
-	vp.size = Vector2i(SIZE, SIZE)
+	vp.size = Vector2i(px, px)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
@@ -67,7 +76,5 @@ func _render_next() -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
-	_cache[id] = ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
 	vp.queue_free()
-	ready_icon.emit(id)
-	_render_next()
+	return img

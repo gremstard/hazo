@@ -2,9 +2,9 @@
 class_name HazoMonument
 extends Node3D
 
-enum Size { MAJOR, MINOR }
+enum Size { LARGE, MEDIUM, SMALL, MINI }
 
-@export var size := Size.MAJOR:
+@export var size := Size.LARGE:
 	set(v):
 		size = v
 		_refresh_preview()
@@ -19,7 +19,13 @@ static func helpers_on() -> bool:
 	return Engine.is_editor_hint() or show_helpers
 
 func pad_radius() -> float:
-	return HazoRoads.MAJOR_RADIUS if size == Size.MAJOR else HazoRoads.MINOR_RADIUS
+	return float(HazoRoads.TIERS[tier()]["radius"])
+
+func tier() -> HazoRoads.Tier:
+	return tier_of(size)
+
+static func tier_of(s: int) -> HazoRoads.Tier:
+	return [HazoRoads.Tier.LARGE, HazoRoads.Tier.MEDIUM, HazoRoads.Tier.SMALL, HazoRoads.Tier.MINI][s]
 
 func _ready() -> void:
 	_refresh_preview()

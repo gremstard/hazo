@@ -179,7 +179,8 @@ func impact(before: Vector3, after: Vector3) -> void:
 		return
 	var world := p.get_tree().current_scene as HazoWorld
 	if world != null and world.biomes != null \
-			and p.global_position.y < world.biomes.sea_level - cfg.water_cushion_depth:
+			and p.global_position.y < world.biomes.sea_level - cfg.water_cushion_depth \
+			and world.biomes.in_sea(p.global_position):
 		return
 	var v_hurt := _curve(vertical, cfg.vertical_safe, cfg.vertical_lethal)
 	var h_hurt := _curve(horizontal, cfg.horizontal_safe, cfg.horizontal_lethal)

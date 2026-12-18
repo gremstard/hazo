@@ -28,10 +28,7 @@ float soil_coast_patch(vec2 xz) {
 	return 0.5 + (n - 0.5) * c;
 }
 
+const float SOIL_FADE = 0.11;
 float soil_blend(float cut, float n) {
-	return smoothstep(cut - 0.045, cut + 0.045, n);
-}
-
-float soil_step(float cut, float n) {
-	return smoothstep(cut - 0.006, cut + 0.006, n);
+	return smoothstep(cut - SOIL_FADE, cut + SOIL_FADE, n);
 }

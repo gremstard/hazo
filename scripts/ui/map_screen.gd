@@ -71,7 +71,7 @@ func _input(event: InputEvent) -> void:
 		_teleport_to(event.position)
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed(&"open_map"):
+	if event.is_action_pressed(&"open_map") and not UiKit.typing(self):
 		_toggle()
 		get_viewport().set_input_as_handled()
 	elif _open and event.is_action_pressed(&"ui_cancel"):

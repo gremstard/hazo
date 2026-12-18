@@ -657,6 +657,38 @@ func bake_climate_map(resolution: int = 512) -> Image:
 			img.set_pixel(px, py, Color(snow, ice, clampf((temp + 40.0) / 80.0, 0.0, 1.0), 1.0))
 	return img
 
+const DRY_ABOVE := 4.0
+
+func water_at(x: float, z: float) -> bool:
+	return height(x, z) < sea_level + DRY_ABOVE
+
+func in_sea(at: Vector3) -> bool:
+	var h := height(at.x, at.z)
+	return h < sea_level + DRY_ABOVE and at.y > h - DRY_ABOVE
+
+func bake_land_map(resolution: int = 256) -> Image:
+	_setup()
+	var ext := map_extent()
+	var w := resolution
+	var v_res := int(round(float(resolution) * (ext.y / ext.x)))
+	var raw := PackedFloat32Array()
+	raw.resize(w * v_res)
+	for py in v_res:
+		var z: float = -ext.y + (float(py) + 0.5) * (ext.y * 2.0 / v_res)
+		for px in w:
+			var x: float = -ext.x + (float(px) + 0.5) * (ext.x * 2.0 / w)
+			raw[py * w + px] = height(x, z) - sea_level
+	var low := PackedFloat32Array()
+	low.resize(raw.size())
+	for py in v_res:
+		for px in w:
+			var m := raw[py * w + px]
+			for dy in range(maxi(py - 1, 0), mini(py + 2, v_res)):
+				for dx in range(maxi(px - 1, 0), mini(px + 2, w)):
+					m = minf(m, raw[dy * w + dx])
+			low[py * w + px] = m
+	return Image.create_from_data(w, v_res, false, Image.FORMAT_RF, low.to_byte_array())
+
 func bake_biome_map(resolution: int = 512) -> Image:
 	_setup()
 	var ext := map_extent()

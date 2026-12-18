@@ -25,7 +25,9 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or world == null or world.biomes == null:
 		return
-	var under := cam.global_position.y < world.biomes.sea_level + HazoPlayer.WATER_LINE
+	var c := cam.global_position
+	var under := c.y < world.biomes.sea_level + HazoPlayer.WATER_LINE \
+			and world.biomes.in_sea(c)
 	if under != _under:
 		_under = under
 		_switch(under)

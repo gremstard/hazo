@@ -33,11 +33,16 @@ var _volume: MeshInstance3D
 func weight_at(world: Vector3) -> float:
 	var p := global_transform.affine_inverse() * world
 	var inside: float
+	var column := kind == Kind.NO_BUILD
 	if shape == Shape.BOX:
 		var h := size * 0.5
-		inside = minf(minf(h.x - absf(p.x), h.z - absf(p.z)), h.y - absf(p.y - h.y))
+		inside = minf(h.x - absf(p.x), h.z - absf(p.z))
+		if not column:
+			inside = minf(inside, h.y - absf(p.y - h.y))
 	else:
-		inside = minf(size.x * 0.5 - Vector2(p.x, p.z).length(), size.y * 0.5 - absf(p.y - size.y * 0.5))
+		inside = size.x * 0.5 - Vector2(p.x, p.z).length()
+		if not column:
+			inside = minf(inside, size.y * 0.5 - absf(p.y - size.y * 0.5))
 	if inside <= 0.0:
 		return 0.0
 	return 1.0 if falloff <= 0.0 else clampf(inside / falloff, 0.0, 1.0)
@@ -52,6 +57,22 @@ func _refresh_preview() -> void:
 		_volume = MeshInstance3D.new()
 		_volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_volume, false, Node.INTERNAL_MODE_FRONT)
+	if kind == Kind.NO_BUILD:
+		var c: Color = COLOURS[kind]
+		_volume.material_override = HazoMonumentFloor.sheet_material(Color(c, 0.4), true)
+		if shape == Shape.BOX:
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(size.x, size.z)
+			_volume.mesh = plane
+		else:
+			var disc := CylinderMesh.new()
+			disc.top_radius = size.x * 0.5
+			disc.bottom_radius = size.x * 0.5
+			disc.height = 0.001
+			disc.radial_segments = 48
+			_volume.mesh = disc
+		_volume.position = Vector3(0, HazoMonumentFloor.SHEET_LIFT, 0)
+		return
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = COLOURS[kind]
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

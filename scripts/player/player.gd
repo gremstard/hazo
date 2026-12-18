@@ -924,8 +924,11 @@ const SURFACE_EYE := 0.42
 func sea_level() -> float:
 	var w := HazoWorld.current
 	if w != null and w.biomes != null:
+		if not w.biomes.in_sea(global_position):
+			return NO_WATER
 		return w.biomes.sea_level
 	return 0.0
+const NO_WATER := -1.0e6
 
 func eyes_under_water() -> bool:
 	return eye_position().y < sea_level() + WATER_LINE

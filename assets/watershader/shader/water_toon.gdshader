@@ -81,6 +81,10 @@ uniform float specular_smoothness : hint_range(0.0, 1.0, 0.01) = 0.2;
 #endif
 
 uniform sampler2D screen_texture : hint_screen_texture;
+
+uniform sampler2D land_map : hint_default_black, filter_linear;
+uniform vec2 land_extent = vec2(1.0);
+uniform float land_dry_above = 4.0;
 varying vec3 world_pos;
 
 #if USE_CAUSTICS
@@ -128,6 +132,11 @@ void vertex(){
 }
 
 void fragment() {
+	vec2 land_uv = world_pos.xz / (land_extent * 2.0) + 0.5;
+	if (all(greaterThan(land_uv, vec2(0.0))) && all(lessThan(land_uv, vec2(1.0)))
+			&& texture(land_map, land_uv).r > land_dry_above) {
+		discard;
+	}
 	float wave = sample_wave(wave_texture, world_pos.xz, wave_velocity, wave_softness).r;
 	wave = smoothstep(0.0,1.0,wave);
 	if (!FRONT_FACING) {

@@ -34,6 +34,7 @@ const PLANT_ZONES := {
 const HARVEST := {&"yellow_grass": [&"fiber", 4]}
 
 var biomes: HazoBiomes
+var terrain: Node3D
 
 var taken := {}
 var dropped := {}
@@ -141,6 +142,13 @@ func lookup(key: String) -> Dictionary:
 			return it
 	return {}
 
+static func in_reach(body: Vector3, pos: Vector3) -> bool:
+	var flat := Vector2(body.x - pos.x, body.z - pos.z).length()
+	var below := pos.y - body.y
+	if below > 0.0:
+		return flat <= PICK_SERVER_REACH and below <= SETTLE_DEEP
+	return body.distance_to(pos) <= PICK_SERVER_REACH
+
 func server_pickup(peer: int, key: String) -> void:
 	var p := Session.get_player(peer) as HazoPlayer
 	if p == null or p.is_dead():
@@ -148,7 +156,7 @@ func server_pickup(peer: int, key: String) -> void:
 	var it := lookup(key)
 	if it.is_empty():
 		return
-	if p.global_position.distance_to(it["pos"]) > PICK_SERVER_REACH:
+	if not in_reach(p.global_position, it["pos"]):
 		return
 	if HARVEST.has(it["id"]):
 		var h: Array = HARVEST[it["id"]]
@@ -226,6 +234,13 @@ func server_remove(key: String) -> void:
 	_remove(key)
 	Net.broadcast_gone(key)
 
+func _on_ground(pos: Vector3) -> Vector3:
+	if not is_inside_tree():
+		return pos
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * SETTLE_DEEP))
+	return pos if hit.is_empty() else hit["position"]
+
 func loose_on_ray(origin: Vector3, dir: Vector3, reach: float, ids: Array) -> String:
 	var pool := []
 	var c := Vector2i(floori(origin.x / CELL), floori(origin.z / CELL))
@@ -238,7 +253,10 @@ func loose_on_ray(origin: Vector3, dir: Vector3, reach: float, ids: Array) -> St
 	for it in pool:
 		if not ids.has(it["id"]):
 			continue
-		var to: Vector3 = (it["pos"] as Vector3) + Vector3.UP * 0.06 - origin
+		var at: Vector3 = it["pos"]
+		if Vector2(at.x - origin.x, at.z - origin.z).length() > reach + 1.0:
+			continue
+		var to: Vector3 = _on_ground(at) + Vector3.UP * 0.06 - origin
 		var along := to.dot(dir)
 		if along < 0.2 or along > reach + 0.3:
 			continue
@@ -347,10 +365,28 @@ func _refresh_cells(at: Vector3) -> void:
 			for n in _cells[cell].values():
 				n.queue_free()
 			_cells.erase(cell)
+	var now := Time.get_ticks_msec()
 	for cell in _cells:
 		for n in _cells[cell].values():
-			if not n.get_meta("settled", false):
+			if not n.get_meta("settled", false) or int(n.get_meta("resettle", 0)) > now:
 				_settle(n)
+	for n in _drop_nodes.values():
+		if is_instance_valid(n) and (not n.get_meta("settled", false) \
+				or int(n.get_meta("resettle", 0)) > now):
+			_settle(n)
+
+func resettle_near(at: Vector3, radius: float) -> void:
+	var until := Time.get_ticks_msec() + 2000
+	var r2 := radius * radius
+	var nodes: Array = _drop_nodes.values()
+	for cell in _cells:
+		nodes.append_array(_cells[cell].values())
+	for n: Node3D in nodes:
+		if not is_instance_valid(n):
+			continue
+		var p := n.global_position
+		if Vector2(p.x - at.x, p.z - at.z).length_squared() <= r2:
+			n.set_meta("resettle", until)
 
 func _show_drop(it: Dictionary) -> void:
 	if Net.dedicated or not is_inside_tree():
@@ -380,14 +416,27 @@ func _make_node(it: Dictionary) -> MeshInstance3D:
 	_settle(n)
 	return n
 
+const SETTLE_DEEP := 60.0
 func _settle(n: MeshInstance3D) -> void:
 	var at := n.global_position
-	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.0, at + Vector3.DOWN * 3.0)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var space := get_world_3d().direct_space_state
+	var top := at + Vector3.UP * 2.0
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, at + Vector3.DOWN * 3.0))
 	if hit.is_empty():
-		return
+		if not _loaded(at):
+			return
+		hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(top, at + Vector3.DOWN * SETTLE_DEEP))
+		if hit.is_empty():
+			return
 	n.global_position.y = (hit["position"] as Vector3).y + float(n.get_meta("lift")) - 0.02
 	n.set_meta("settled", true)
+
+func _loaded(at: Vector3) -> bool:
+	if terrain == null or not terrain.has_method("get_voxel_tool"):
+		return true
+	var tool_: Object = terrain.call("get_voxel_tool")
+	return tool_ == null or bool(tool_.call("is_area_editable",
+			AABB(at - Vector3(2.0, 4.0, 2.0), Vector3(4.0, 6.0, 4.0))))
 
 func _aim(cam: Camera3D) -> void:
 	var from := cam.global_position
