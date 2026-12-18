@@ -71,6 +71,13 @@ const SCHEMA := {
 			"hint": "What other players see above your head and in chat.",
 		},
 	},
+	"developer": {
+		"stats_frame_time": {"label": "Frame time", "type": "bool", "default": false},
+		"stats_draw_calls": {"label": "Draw calls", "type": "bool", "default": false},
+		"stats_position": {"label": "Position", "type": "bool", "default": false},
+		"stats_biome": {"label": "Biome", "type": "bool", "default": false},
+		"stats_view": {"label": "View distance", "type": "bool", "default": false},
+	},
 }
 const INT_MIN := -2147483648
 const INT_MAX := 2147483647

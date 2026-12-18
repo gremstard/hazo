@@ -17,6 +17,7 @@ var since_hurt := 0.0
 var god := false
 var impact_damage := true
 var frozen := false
+var _drain_fx := 0.0
 
 func _init(player: HazoPlayer, config: SurvivalConfig) -> void:
 	p = player
@@ -35,6 +36,7 @@ func tick(delta: float) -> void:
 		_timers.clear()
 		return
 	since_hurt += delta
+	_drain_fx -= delta
 	_tick_stamina(delta)
 	_tick_needs(delta)
 	_tick_statuses(delta)
@@ -106,7 +108,7 @@ func _tick_needs(delta: float) -> void:
 		cause = "bled out"
 	if hurt > 0.0 or stuck:
 		if hurt > 0.0:
-			damage(hurt * delta, cause)
+			damage(hurt * delta, cause, true)
 	elif since_hurt >= cfg.heal_delay:
 		p.net_health = minf(cfg.max_health,
 				p.net_health + cfg.regen_per_second * heal_factor(p.net_water, cfg) * delta)
@@ -153,10 +155,15 @@ func spend(amount: float) -> void:
 	if p.net_stamina <= 0.0:
 		p.net_status |= EXHAUSTED
 
-func damage(amount: float, cause: String) -> void:
+func damage(amount: float, cause: String, drain := false) -> void:
 	if amount <= 0.0 or p.is_dead() or p.is_protected() or god:
 		return
 	since_hurt = 0.0
+	if not drain:
+		Net.hurt_fx(p.owner_peer, false)
+	elif _drain_fx <= 0.0:
+		_drain_fx = HazoHurtFlash.FLASH
+		Net.hurt_fx(p.owner_peer, true)
 	if p.net_health - amount <= 0.0:
 		p.die(cause)
 	else:

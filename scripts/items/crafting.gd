@@ -147,7 +147,14 @@ static func recipe(id: String) -> Dictionary:
 			return r
 	return {}
 
-static func missing(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1) -> Dictionary:
+static func in_bench(bench: Array, t: StringName) -> bool:
+	for s in bench:
+		if not s.is_empty() and (TOOL_ALIASES.get(t, [t]) as Array).has(s["id"]):
+			return true
+	return false
+
+static func missing(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1,
+		bench: Variant = null) -> Dictionary:
 	var out := {}
 	var short := {}
 	for id in r["in"]:
@@ -159,7 +166,10 @@ static func missing(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1)
 		out["items"] = short
 	var tools := []
 	for t in r.get("tools", []):
-		if not has_tool(inv, t):
+		var ok := has_tool(inv, t)
+		if bench is Array:
+			ok = in_bench(bench, t) or (needs_tier(r) == 0 and ok)
+		if not ok:
 			tools.append(t)
 	if not tools.is_empty():
 		out["tools"] = tools
@@ -174,10 +184,10 @@ static func how_many(inv: HazoInventory, r: Dictionary, cap: int = 99) -> int:
 	return n
 
 static func craft(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1,
-		spill: Variant = null) -> int:
+		spill: Variant = null, bench: Variant = null) -> int:
 	var made := 0
 	for _i in times:
-		if not missing(inv, r, tier).is_empty():
+		if not missing(inv, r, tier, 1, bench).is_empty():
 			break
 		if spill == null and not _fits_after(inv, r):
 			break

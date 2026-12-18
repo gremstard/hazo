@@ -6,6 +6,7 @@ var container := 0
 var index := 0
 var selected := false
 var hint := ""
+var ghost: StringName = &""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -32,6 +33,13 @@ func _draw() -> void:
 	var s := slot()
 	var font := get_theme_default_font()
 	if s.is_empty():
+		if ghost != &"":
+			var gt: Texture2D = hud.icons.icon(ghost)
+			if gt != null:
+				var m := size.x * 0.16
+				draw_texture_rect(gt, Rect2(Vector2(m, m), size - Vector2(m, m) * 2.0), false,
+						Color(0, 0, 0, 0.55))
+			return
 		if hint != "":
 			var hs := int(size.y * 0.2)
 			while hs > 6 and font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hs).x \

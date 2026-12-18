@@ -846,6 +846,23 @@ func _target_fx(path: NodePath, info: Dictionary) -> void:
 		if n != null and n.has_method(&"hazo_hit_sound"):
 			HazoSfx.play_at(use, str(n.call(&"hazo_hit_sound")), info.get("point", Vector3.ZERO), -2.0)
 
+func hurt_fx(peer: int, drain: bool) -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	_hurt_fx.rpc(peer, drain)
+
+@rpc("authority", "call_local", "unreliable")
+func _hurt_fx(peer: int, drain: bool) -> void:
+	if dedicated:
+		return
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.hurt == null:
+		return
+	if drain:
+		pl.hurt.drain()
+	else:
+		pl.hurt.hit()
+
 func combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, result: int,
 		taken: float, stagger: float, head := false) -> void:
 	_combat_fx.rpc(victim, attacker, point, normal, result, taken, stagger, head)
@@ -1049,7 +1066,7 @@ func _server_craft(peer: int, id: String, times: int, station: int) -> void:
 	times = clampi(times, 1, 50)
 	var at := _station_tier(station, p)
 	var speed := building.station_speed(p.global_position) if at > 0 else 1.0
-	if not HazoCrafting.missing(p.inventory, r, at, times).is_empty():
+	if not HazoCrafting.missing(p.inventory, r, at, times, _bench(station, at)).is_empty():
 		_tell_craft_finished(peer, id, 0)
 		return
 	var secs := HazoCrafting.seconds(r, times, speed)
@@ -1097,13 +1114,19 @@ func _tick_crafts() -> void:
 			continue
 		var at := _station_tier(int(job["station"]), p)
 		var spill := []
-		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]), spill)
+		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]), spill,
+				_bench(int(job["station"]), at))
 		for d in spill:
 			items.drop_at(d[0], int(d[1]), p.global_position + p.global_transform.basis.z * -0.6)
 		if made > 0:
 			items._push_inventory(p)
 			notify_picked(peer, str(r["out"]), made * int(r["n"]))
 		_tell_craft_finished(peer, job["id"], made)
+
+func _bench(station: int, at: int) -> Variant:
+	if at <= 0 or building == null:
+		return null
+	return building.ext_slots(station)
 
 func _station_tier(station: int, p: HazoPlayer) -> int:
 	if station < 0 or building == null or not building.station_in_reach(station, p.global_position):

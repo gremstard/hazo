@@ -33,6 +33,7 @@ var _char: HazoCharacterView
 var _hot_slots: Array[HazoSlot] = []
 var _bag_slots: Array[HazoSlot] = []
 var _gear_slots: Array[HazoSlot] = []
+var mode := "inv"
 var _sack_slots: Array[HazoSlot] = []
 var _toasts: Array = []
 var _last_vs := Vector2.ZERO
@@ -133,10 +134,6 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	_root.add_child(_overlay)
-	for i in HazoInventory.GEAR_SLOTS.size():
-		var g := _make_slot(HazoInventory.Place.GEAR, i, _sheet)
-		g.hint = HazoInventory.GEAR_SLOTS[i]
-		_gear_slots.append(g)
 	if player != null:
 		player.inventory.changed.connect(_on_changed)
 	Net.picked_up.connect(_on_picked)
@@ -152,6 +149,8 @@ func _on_changed() -> void:
 		return
 	if _hot_slots.size() != inv.hotbar.size() or _bag_slots.size() != inv.bag.size():
 		_rebuild(inv)
+	if _gear_slots.size() != inv.gear.size():
+		_rebuild_gear(inv)
 	if not _sack_at.is_empty() and inv.slots(HazoInventory.sack_container(_sack_at[0], _sack_at[1])).is_empty():
 		_set_sack([])
 	elif _open_c >= 0 and inv.slots(_open_c).size() != _sack_slots.size():
@@ -173,6 +172,17 @@ func _rebuild(inv: HazoInventory) -> void:
 		_bag_slots.append(_make_slot(HazoInventory.Place.BAG, i, _panel))
 	_last_vs = Vector2.ZERO
 	_root.move_child(_overlay, -1)
+
+func _rebuild_gear(inv: HazoInventory) -> void:
+	for g in _gear_slots:
+		g.queue_free()
+	_gear_slots.clear()
+	for i in inv.gear.size():
+		var g := _make_slot(HazoInventory.Place.GEAR, i, _sheet)
+		g.hint = "wear" if i == inv.gear.size() - 1 else ""
+		g.visible = open and not _was_busy
+		_gear_slots.append(g)
+	_last_vs = Vector2.ZERO
 
 func _make_slot(c: int, i: int, parent: Control) -> HazoSlot:
 	var s := HazoSlot.new()
@@ -207,34 +217,48 @@ func _layout(vs: Vector2) -> void:
 	var rows := maxi(1, ceili(float(_bag_slots.size()) / BAG_COLUMNS))
 	var mid_h := info_h + col + bs + col + rows * bs + (rows - 1) * gap
 	var gear_h := _gear_slots.size() * gs + (_gear_slots.size() - 1) * roundf(6.0 * u)
-	var inner_h := maxf(maxf(mid_h, gear_h), roundf(560.0 * u))
-	var w := pad + cw + col + mid_w + col + char_w + roundf(8.0 * u) + gs + pad
+	var show_craft := mode != "inv"
+	var show_mid := mode != "craft"
+	var show_right := mode == "inv"
+	var inner_h := maxf(maxf(mid_h if show_mid else 0.0, gear_h if show_right else 0.0), roundf(560.0 * u))
+	var right_w := col + char_w + roundf(8.0 * u) + gs
+	var w := pad + (cw + (col if show_mid else 0.0) if show_craft else 0.0) \
+			+ (mid_w if show_mid else 0.0) + (right_w if show_right else 0.0) + pad
 	var h := top_bar + inner_h + pad
 	var left_edge := roundf(84.0 * u)
 	var room := vs.x - left_edge - margin
-	if w > room:
+	if w > room and show_craft:
+		var was := cw
 		cw = maxf(cw - (w - room), roundf(380.0 * u))
-		w = pad + cw + col + mid_w + col + char_w + roundf(8.0 * u) + gs + pad
+		w -= was - cw
 	_sheet.size = Vector2(w, h)
 	_sheet.position = Vector2(left_edge + maxf(0.0, (room - w) * 0.5), maxf(margin, (vs.y - h) * 0.5 + roundf(30.0 * u)))
 	var x := pad
 	var y := top_bar
-	_craft.layout(u, Rect2(_sheet.position + Vector2(x, y), Vector2(cw, inner_h)),
-			Rect2(_sheet.position, _sheet.size))
-	x += cw + col
+	if show_craft:
+		_craft.layout(u, Rect2(_sheet.position + Vector2(x, y), Vector2(cw, inner_h)),
+				Rect2(_sheet.position, _sheet.size))
+		x += cw + col
+	if not show_mid:
+		for i in _hot_slots.size():
+			_hot_slots[i].position = Vector2(vs.x - margin - hs, margin + i * (hs + gap))
+			_hot_slots[i].size = Vector2(hs, hs)
 	_info.position = Vector2(x, y)
 	_info.size = Vector2(mid_w, info_h)
 	_layout_info(u, Vector2(mid_w, info_h), bs, gap)
 	var hot_y := y + info_h + col
-	for i in _hot_slots.size():
-		_hot_slots[i].position = _sheet.position + Vector2(x + i * (bs + gap), hot_y)
-		_hot_slots[i].size = Vector2(bs, bs)
+	if show_mid:
+		for i in _hot_slots.size():
+			_hot_slots[i].position = _sheet.position + Vector2(x + i * (bs + gap), hot_y)
+			_hot_slots[i].size = Vector2(bs, bs)
 	_panel.position = Vector2(x, hot_y + bs + col)
 	_panel.size = Vector2(mid_w, rows * bs + (rows - 1) * gap)
 	for i in _bag_slots.size():
 		_bag_slots[i].position = Vector2((i % BAG_COLUMNS) * (bs + gap), (i / BAG_COLUMNS) * (bs + gap))
 		_bag_slots[i].size = Vector2(bs, bs)
 	x += mid_w + col
+	if not show_right:
+		x -= col
 	_char.position = Vector2(x, y)
 	_char.size = Vector2(char_w, inner_h)
 	var gx := x + char_w + roundf(8.0 * u)
@@ -352,7 +376,8 @@ static func info_lines(id: StringName) -> PackedStringArray:
 			gives.append("+%d hotbar" % int(def["hotbar"]))
 		if float(def.get("armor", 0.0)) > 0.0:
 			gives.append("-%d%% from hits" % roundi(float(def["armor"]) * 100.0))
-		out.append("Worn: %s%s" % [wear, ("  (" + ", ".join(gives) + ")") if not gives.is_empty() else ""])
+		out.append("Worn: %s, %s%s" % [wear, HazoItems.LAYERS[HazoItems.layer(id)],
+				("  (" + ", ".join(gives) + ")") if not gives.is_empty() else ""])
 	if HazoItems.holds(id) > 0:
 		out.append("Holds %d slots" % HazoItems.holds(id))
 	var use: Dictionary = def.get("use", {}).get("primary", {})
@@ -412,6 +437,8 @@ func open_external(kind: String, id: Variant, slots: Array, title: String) -> vo
 	var inv := inventory()
 	if inv == null or player.is_dead():
 		return
+	if mode == "craft":
+		set_mode("inv")
 	_set_open(true)
 	if not _sack_at.is_empty():
 		_sack_at = []
@@ -424,7 +451,7 @@ func open_external(kind: String, id: Variant, slots: Array, title: String) -> vo
 	if kind == "fire" and Net.building != null and Net.building.pieces.has(int(id)):
 		var type: StringName = Net.building.pieces[int(id)]["type"]
 		inv.external_rule = func(i: int, item: StringName) -> bool:
-			return HazoFires.accepts(type, i, item)
+			return HazoBuilding.container_accepts(type, i, item)
 	elif kind == "loot":
 		inv.external_rule = func(_i: int, _item: StringName) -> bool: return false
 	Net.loot_open(id, kind)
@@ -442,10 +469,14 @@ func open_fire(id: int) -> void:
 
 func _ext_hints() -> void:
 	var hints := []
+	var ghosts := []
 	if ext_kind == "fire" and Net.building != null and Net.building.pieces.has(int(ext_id)):
-		hints = HazoFires.hints(Net.building.pieces[int(ext_id)]["type"])
+		var type: StringName = Net.building.pieces[int(ext_id)]["type"]
+		hints = HazoBuilding.container_hints(type)
+		ghosts = HazoBuilding.container_ghosts(type)
 	for i in _sack_slots.size():
 		_sack_slots[i].hint = str(hints[i]) if i < hints.size() else ""
+		_sack_slots[i].ghost = StringName(ghosts[i]) if i < ghosts.size() else &""
 
 func external_updated(kind: String, id: Variant, slots: Array) -> void:
 	var inv := inventory()
@@ -528,11 +559,13 @@ func _process(delta: float) -> void:
 
 func _apply_busy() -> void:
 	var show := open and not _was_busy
-	_info.visible = show
-	_panel.visible = show
-	_char.visible = show
+	_info.visible = show and mode != "craft"
+	_panel.visible = show and mode != "craft"
+	_char.visible = show and mode == "inv"
 	for s in _gear_slots:
-		s.visible = show
+		s.visible = show and mode == "inv"
+	if _craft != null:
+		_craft.visible = open and mode != "inv"
 	for s in _hot_slots:
 		s.visible = not open or show
 
@@ -665,9 +698,18 @@ func _on_picked(id: StringName, n: int) -> void:
 func _input(event: InputEvent) -> void:
 	if Chat.typing or player == null or not is_instance_valid(player) or player.is_dead():
 		return
-	if event.is_action_pressed(&"inventory"):
-		_craft.station_id = -1
-		_set_open(not open)
+	if event.is_action_pressed(&"inventory") or event.is_action_pressed(&"crafting"):
+		var want := "inv" if event.is_action_pressed(&"inventory") else "craft"
+		if open and mode == want:
+			_set_open(false)
+		elif not _craft.busy() or not open:
+			if open:
+				close_body()
+				if not _sack_at.is_empty():
+					_set_sack([])
+			_craft.station_id = -1
+			set_mode(want)
+			_set_open(true)
 		_last_vs = Vector2.ZERO
 		get_viewport().set_input_as_handled()
 	elif open and _open_c >= 0 and not _craft.busy() and event is InputEventKey \
@@ -692,10 +734,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_station(id: int) -> void:
 	if player == null or not is_instance_valid(player) or player.is_dead():
 		return
+	set_mode("station")
 	_craft.station_id = id
+	open_fire(id)
 	_last_vs = Vector2.ZERO
 	_set_open(true)
 	_craft.refresh()
+
+func set_mode(m: String) -> void:
+	mode = m
+	_last_vs = Vector2.ZERO
+	_apply_busy()
 
 func close() -> void:
 	_set_open(false)
@@ -711,6 +760,7 @@ func _set_open(v: bool) -> void:
 		_menu.hide()
 	if not v:
 		_craft.station_id = -1
+		mode = "inv"
 		_hover = null
 		_sack_from_hand = false
 		if not _sack_at.is_empty():
@@ -719,7 +769,7 @@ func _set_open(v: bool) -> void:
 	_backdrop.visible = v
 	_sheet.visible = v
 	_close.visible = v
-	_craft.visible = v
+	_craft.visible = v and mode != "inv"
 	if v:
 		_craft.refresh()
 	for s in _hot_slots + _bag_slots + _gear_slots:

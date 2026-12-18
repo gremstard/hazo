@@ -380,8 +380,18 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 		return true
 	if body is Node and (body as Node).has_meta(&"structure"):
 		var b := HazoBuilding.current
+		var sid := int((body as Node).get_meta(&"structure"))
+		if b != null and b.pieces.has(sid) and HazoBench.is_anvil(b.pieces[sid]["type"]) \
+				and p.held_id() == &"smithing_hammer":
+			if HazoAnvil.strike(b.pieces[sid], p.held_id()):
+				b.ext_changed(sid)
+				Net.hit_fx(point, normal, "spark")
+				Net.hit_fx(point, normal, "steel")
+			else:
+				Net.hit_fx(point, normal, "steel_dull")
+			return true
 		if b != null:
-			b.server_damage(int((body as Node).get_meta(&"structure")), float(act.get("build", 0.0)))
+			b.server_damage(sid, float(act.get("build", 0.0)))
 		Net.hit_fx(point, normal, "wood_dull")
 		return true
 	if body is Node and (body as Node).has_meta(&"worked") and Net.worked != null:

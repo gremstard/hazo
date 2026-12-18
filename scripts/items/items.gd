@@ -284,7 +284,7 @@ static var DEFS := {
 			"parts": [{"shape": "ring", "r": 0.16, "t": 0.022, "color": C_FIBER * 0.85},
 				{"shape": "box", "size": Vector3(0.06, 0.06, 0.03), "at": Vector3(0, 0, 0.16), "color": C_STRING}]},
 	&"fiber_pack": {"name": "Fiber Pack", "kind": Kind.WEARABLE, "stack": 1, "size": 0.55,
-			"wear": "shoulders", "bag": 12,
+			"wear": "shoulders", "layer": "outer", "bag": 12,
 			"parts": [{"shape": "box", "size": Vector3(0.36, 0.48, 0.2), "color": C_FIBER * 0.72},
 				{"shape": "box", "size": Vector3(0.34, 0.16, 0.06), "at": Vector3(0, -0.1, 0.12), "color": C_FIBER * 0.6},
 				{"shape": "box", "size": Vector3(0.04, 0.44, 0.03), "at": Vector3(0.1, 0, -0.11), "color": C_WOOD},
@@ -437,6 +437,26 @@ static func prefers_hotbar(id: StringName) -> bool:
 
 static func wear(id: StringName) -> String:
 	return str(def(id).get("wear", ""))
+
+const RARITIES := ["Common", "Rare", "Epic", "Ultra", "Insane", "Legendary"]
+
+static func rarity(id: StringName) -> int:
+	var d := def(id)
+	if d.has("rarity"):
+		return clampi(int(d["rarity"]), 1, RARITIES.size())
+	var s := str(id)
+	for pre in ["cast_", "salvage_", "refit_"]:
+		if s.begins_with(pre):
+			return 2
+	return 1
+
+const LAYERS := ["under", "mid", "outer", "armour"]
+
+static func layer(id: StringName) -> int:
+	var d := def(id)
+	if d.has("layer"):
+		return maxi(0, LAYERS.find(str(d["layer"])))
+	return 3 if d.has("armor") else 0
 
 static func holds(id: StringName) -> int:
 	return int(def(id).get("holds", 0))

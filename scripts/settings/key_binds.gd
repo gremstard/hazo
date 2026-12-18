@@ -11,7 +11,7 @@ const ACTIONS := [
 	[&"crawl", "Crawl (toggle)"], [&"roll", "Roll"],
 	[&"use_primary", "Use"], [&"use_secondary", "Use (other)"],
 	[&"block", "Guard / take all"], [&"interact", "Interact"],
-	[&"inventory", "Inventory"], [&"open_map", "Map"],
+	[&"inventory", "Inventory"], [&"crafting", "Crafting"], [&"open_map", "Map"],
 	[&"chat_open", "Chat"], [&"show_roster", "Players"],
 ]
 const FIXED := [["Hotbar slot", "1 - 9"], ["Menu / back", "Esc"]]

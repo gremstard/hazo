@@ -16,14 +16,15 @@ const TYPES := {
 	&"crate": {"name": "Crate", "weight": 3, "size": Vector3(0.9, 0.65, 0.65), "rolls": [3, 4],
 		"table": {&"scrap_sheet": [3, 1, 3], &"pipe": [3, 1, 2], &"gear": [3, 1, 2],
 			&"blade": [2, 1, 1], &"electrical_component": [2, 1, 2], &"battery": [2, 1, 3],
-			&"rope": [2, 1, 2], &"nails": [2, 4, 10]}},
+			&"rope": [2, 1, 2], &"nails": [2, 4, 10], &"blower": [1, 1, 1], &"screwdriver": [1, 1, 1]}},
 	&"box": {"name": "Box", "weight": 2, "size": Vector3(0.55, 0.35, 0.4), "rolls": [2, 3],
 		"table": {&"electrical_component": [3, 1, 2], &"battery": [3, 1, 4], &"nails": [3, 3, 8],
-			&"gear": [2, 1, 1], &"rope": [2, 1, 1]}},
+			&"gear": [2, 1, 1], &"rope": [2, 1, 1], &"screwdriver": [1, 1, 1]}},
 }
 const SPECIFIC := {
 	&"industrial": {&"gear": [4, 1, 3], &"pipe": [4, 1, 3], &"rusty_parts": [3, 2, 4],
-		&"scrap_sheet": [3, 2, 4], &"assorted_metals": [3, 2, 4], &"motor": [1, 1, 1]},
+		&"scrap_sheet": [3, 2, 4], &"assorted_metals": [3, 2, 4], &"motor": [1, 1, 1],
+		&"blower": [2, 1, 1], &"coke": [3, 3, 8], &"screwdriver": [2, 1, 1], &"filer": [1, 1, 1]},
 	&"chemical": {&"battery": [4, 1, 3], &"pipe": [3, 1, 2], &"crucible": [2, 1, 1],
 		&"assorted_metals": [2, 1, 3], &"cup": [2, 1, 2]},
 	&"electrical": {&"electrical_component": [5, 1, 3], &"battery": [4, 2, 5], &"motor": [2, 1, 1],

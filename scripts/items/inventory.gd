@@ -19,9 +19,30 @@ var external_rule := Callable()
 signal changed
 
 func _init() -> void:
-	for _i in GEAR_SLOTS.size():
-		gear.append({})
+	gear.append({})
 	resize(BASE_HOTBAR, BASE_BAG)
+
+func tidy_gear() -> void:
+	var worn := gear.filter(func(g): return not g.is_empty())
+	worn.sort_custom(func(a, b):
+		var ka := [GEAR_SLOTS.find(HazoItems.wear(a["id"])), HazoItems.layer(a["id"])]
+		var kb := [GEAR_SLOTS.find(HazoItems.wear(b["id"])), HazoItems.layer(b["id"])]
+		return ka < kb)
+	gear.clear()
+	gear.append_array(worn)
+	gear.append({})
+
+func rating() -> float:
+	var total := 0.0
+	var n := hotbar.size() + bag.size()
+	for s in hotbar + bag:
+		if not s.is_empty():
+			total += HazoItems.rarity(s["id"])
+	for g in gear:
+		if not g.is_empty():
+			total += HazoItems.rarity(g["id"])
+			n += 1
+	return total / n if n > 0 else 0.0
 
 static func sack_container(place: int, index: int) -> int:
 	return SACK_BASE + place * 64 + index
@@ -91,6 +112,7 @@ func resize(hotbar_size: int, bag_size: int) -> Array:
 	return spilled
 
 func fit_to_gear() -> Array:
+	tidy_gear()
 	var sz := sizes()
 	if sz == Vector2i(hotbar.size(), bag.size()):
 		return []
@@ -114,7 +136,7 @@ func add(id: StringName, count: int) -> int:
 		changed.emit()
 	return left
 
-const STATE := ["e", "d"]
+const STATE := ["e", "d", "m"]
 
 static func state_of(s: Dictionary) -> Dictionary:
 	var out := {}
@@ -175,7 +197,15 @@ func accepts(c: int, i: int, s: Dictionary) -> bool:
 	if s.is_empty():
 		return true
 	if c == Place.GEAR:
-		return i < GEAR_SLOTS.size() and HazoItems.wear(s["id"]) == GEAR_SLOTS[i]
+		var part := HazoItems.wear(s["id"])
+		if part == "" or i < 0 or i >= gear.size():
+			return false
+		var lay := HazoItems.layer(s["id"])
+		for j in gear.size():
+			if j != i and not gear[j].is_empty() and HazoItems.wear(gear[j]["id"]) == part \
+					and HazoItems.layer(gear[j]["id"]) == lay:
+				return false
+		return true
 	if c == EXTERNAL and external_rule.is_valid():
 		return bool(external_rule.call(i, s["id"]))
 	if c >= SACK_BASE:
@@ -218,6 +248,8 @@ func move(fc: int, fi: int, tc: int, ti: int, count: int = 0) -> bool:
 			return false
 		fa[fi] = dst
 		ta[ti] = src
+	if fc == Place.GEAR or tc == Place.GEAR:
+		tidy_gear()
 	changed.emit()
 	return true
 
@@ -229,6 +261,8 @@ func take(c: int, i: int, count: int = 0) -> Dictionary:
 	var n: int = int(s["n"]) if count <= 0 else mini(count, int(s["n"]))
 	if n == int(s["n"]):
 		a[i] = {}
+		if c == Place.GEAR:
+			tidy_gear()
 		changed.emit()
 		return s
 	_take_from(a, i, n)
@@ -273,8 +307,7 @@ func from_wire(w: Array) -> void:
 	hotbar = _unpack(w[0])
 	bag = _unpack(w[1])
 	gear = _unpack(w[2]) if w.size() > 2 else []
-	while gear.size() < GEAR_SLOTS.size():
-		gear.append({})
+	tidy_gear()
 	changed.emit()
 
 static func _unpack(a: Array) -> Array:

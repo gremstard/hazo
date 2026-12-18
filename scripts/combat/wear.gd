@@ -75,7 +75,7 @@ static func wear_out(p: HazoPlayer, slots: Array, i: int, amount: float, point: 
 		return false
 	var id: StringName = s["id"]
 	slots[i] = {}
-	if slots == p.inventory.gear:
+	if is_same(slots, p.inventory.gear):
 		for spilled in p.inventory.fit_to_gear():
 			Net.items.drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)
 	p.inventory.changed.emit()

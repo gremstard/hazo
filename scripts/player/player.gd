@@ -72,6 +72,10 @@ var _yaw: float = 0.0
 var _pitch: float = 0.0
 var _nameplate: Label3D
 var _third_person: bool = false
+var hurt: HazoHurtFlash
+
+func is_third_person() -> bool:
+	return _third_person
 var dev_fly := false
 const FLY_SPEED := 14.0
 const FLY_FAST := 3.5
@@ -130,6 +134,9 @@ func is_server() -> bool:
 	return multiplayer.is_server()
 
 func _ready() -> void:
+	hurt = HazoHurtFlash.new()
+	hurt.player = self
+	add_child(hurt)
 	if config == null:
 		config = MovementConfig.new()
 	if survival == null:

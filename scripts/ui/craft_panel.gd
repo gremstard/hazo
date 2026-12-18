@@ -239,6 +239,12 @@ func at_station() -> int:
 		return 0
 	return Net.building.station_tier(station_id)
 
+func bench() -> Variant:
+	if station_id < 0 or Net.building == null or not Net.building.pieces.has(station_id):
+		return null
+	var sl: Variant = Net.building.pieces[station_id].get("slots")
+	return sl if sl is Array else []
+
 func _speed() -> float:
 	var p := hud.player if hud != null else null
 	if station_id < 0 or Net.building == null or p == null or not is_instance_valid(p):
@@ -253,7 +259,7 @@ func _entries() -> Array:
 	for r in HazoCrafting.RECIPES:
 		if not HazoCrafting.listed(inv, r, at_station()):
 			continue
-		out.append({"r": r, "ok": HazoCrafting.missing(inv, r, at_station()).is_empty()})
+		out.append({"r": r, "ok": HazoCrafting.missing(inv, r, at_station(), 1, bench()).is_empty()})
 	out.sort_custom(func(a, b):
 		if a["ok"] != b["ok"]:
 			return a["ok"]
@@ -357,9 +363,15 @@ func _fill_preview() -> void:
 		var have := HazoCrafting.have(inv, need) if inv != null else 0
 		_needs.add_child(_need_row(need, "%s   %d / %d" % [HazoItems.display_name(need), have, want],
 				have >= want, fs))
+	var b: Variant = bench()
 	for t in r.get("tools", []):
 		var have_t := inv != null and HazoCrafting.has_tool(inv, t)
-		_needs.add_child(_need_row(t, HazoItems.display_name(t) + "  (kept)", have_t, fs))
+		var where := "  (kept)"
+		if b is Array:
+			have_t = HazoCrafting.in_bench(b, t) or (HazoCrafting.needs_tier(r) == 0 and have_t)
+			if HazoCrafting.needs_tier(r) > 0:
+				where = "  (in the bench)"
+		_needs.add_child(_need_row(t, HazoItems.display_name(t) + where, have_t, fs))
 	_update_button()
 
 func _need_row(id: StringName, text: String, ok: bool, fs: int) -> Control:
@@ -384,7 +396,7 @@ func _times() -> int:
 func _update_button() -> void:
 	var inv := hud.inventory() if hud != null else null
 	var ok := inv != null and not _selected.is_empty() and _busy.is_empty() \
-			and HazoCrafting.missing(inv, _selected, at_station(), _times()).is_empty()
+			and HazoCrafting.missing(inv, _selected, at_station(), _times(), bench()).is_empty()
 	_craft_btn.disabled = not ok
 
 func _on_craft_input(event: InputEvent) -> void:

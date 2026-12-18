@@ -10,6 +10,7 @@ const SECTION_TITLES := {
 	"controls": "Controls",
 	"audio": "Audio",
 	"multiplayer": "Profile",
+	"developer": "Developer",
 }
 
 func _ready() -> void:
@@ -54,6 +55,8 @@ func _ready() -> void:
 static func sections() -> Array:
 	var out := []
 	for section in GameSettings.SCHEMA:
+		if section == "developer" and not HazoDev.is_dev():
+			continue
 		if section == "multiplayer" and not OS.get_environment("HAZO_ACCOUNT_NAME").strip_edges().is_empty():
 			continue
 		out.append(section)

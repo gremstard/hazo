@@ -2,9 +2,14 @@ class_name HazoFires
 extends RefCounted
 
 const FUEL := {
-	&"wood": {"burn": 30.0, "heat": 1.0},
+	&"wood": {"burn": 30.0, "heat": 1.0, "then": &"charcoal"},
 	&"fiber": {"burn": 8.0, "heat": 0.5},
+	&"coke": {"burn": 90.0, "heat": 2.5, "cast": true},
 }
+const CHARCOAL := {"burn": 40.0, "heat": 1.5, "cast": true}
+
+const COOK := {&"clay": &"baked_clay", &"water": &"fresh_water"}
+const COOK_SECONDS := 12.0
 
 const METAL := {
 	&"scrap_sheet": 1.0, &"rusty_parts": 1.0, &"gear": 1.0, &"pipe": 1.0,
@@ -14,15 +19,21 @@ const METAL := {
 const MELT_SECONDS := 20.0
 
 const TYPES := {
-	&"campfire": {"heat": 1.0, "crucible": true,
+	&"campfire": {"heat": 0.6, "cook": 0.0, "crucible": true,
 			"slots": ["fuel", "fuel", "crucible", "metal", "metal", "metal", "out", "out", "out"]},
-	&"crude_stove": {"heat": 2.0, "crucible": false,
-			"slots": ["fuel", "fuel", "fuel", "metal", "metal", "metal", "out", "out", "out"]},
-	&"scrap_stove": {"heat": 0.0, "crucible": false,
-			"slots": ["fuel", "fuel", "fuel"]},
+	&"crude_stove": {"heat": 1.5, "cook": 1.0, "crucible": false,
+			"slots": ["fuel", "fuel", "fuel", "metal", "metal", "metal", "out", "out", "out",
+				"cook", "cook", "cooked", "cooked"]},
+	&"scrap_stove": {"heat": 0.0, "cook": 1.2, "crucible": false,
+			"slots": ["fuel", "fuel", "fuel", "cook", "cook", "cooked", "cooked"]},
+	&"fire_table": {"heat": 3.0, "cook": 0.0, "crucible": false,
+			"slots": ["fuel", "fuel", "fuel", "metal", "metal", "metal", "metal", "out", "out", "out", "out"]},
+	&"furnace": {"heat": 0.0, "cook": 2.5, "crucible": false,
+			"slots": ["fuel", "fuel", "fuel", "cook", "cook", "cook", "cooked", "cooked", "cooked"]},
 }
 
-const HINTS := {"fuel": "fuel", "crucible": "crucible", "metal": "metal", "out": "ingots"}
+const HINTS := {"fuel": "fuel", "crucible": "crucible", "metal": "metal", "out": "ingots",
+	"cook": "to cook", "cooked": "cooked"}
 
 static func is_fire(type: StringName) -> bool:
 	return TYPES.has(type)
@@ -31,7 +42,15 @@ static func fresh(type: StringName) -> Dictionary:
 	var slots := []
 	for _r in TYPES[type]["slots"]:
 		slots.append({})
-	return {"slots": slots, "lit": false, "burn": 0.0, "fuel_heat": 0.0, "melt": 0.0, "pool": 0.0}
+	return {"slots": slots, "lit": false, "burn": 0.0, "fuel_heat": 0.0, "melt": 0.0, "pool": 0.0,
+			"fuel": &"", "cooking": 0.0}
+
+static func pad(p: Dictionary) -> void:
+	var roles := roles_of(p.get("type", &""))
+	if not (p.get("slots") is Array):
+		p["slots"] = []
+	while (p["slots"] as Array).size() < roles.size():
+		(p["slots"] as Array).append({})
 
 static func roles_of(type: StringName) -> Array:
 	return TYPES.get(type, {}).get("slots", [])
@@ -53,7 +72,13 @@ static func accepts(type: StringName, i: int, id: StringName) -> bool:
 			return id == &"crucible"
 		"metal":
 			return METAL.has(id)
+		"cook":
+			return COOK.has(id)
 	return false
+
+static func cast_fuel(p: Dictionary) -> bool:
+	var f := StringName(p.get("fuel", &""))
+	return f == &"charcoal" or bool(FUEL.get(f, {}).get("cast", false))
 
 static func can_melt(p: Dictionary) -> bool:
 	var t: Dictionary = TYPES.get(p["type"], {})
@@ -80,7 +105,7 @@ static func light(p: Dictionary) -> bool:
 	return true
 
 static func rate(p: Dictionary) -> float:
-	if not bool(p.get("lit", false)) or not can_melt(p) or _first(p, "metal") < 0:
+	if not bool(p.get("lit", false)) or not can_melt(p) or _first(p, "metal") < 0 or not cast_fuel(p):
 		return 0.0
 	return float(TYPES[p["type"]]["heat"]) * float(p.get("fuel_heat", 0.0))
 
@@ -101,14 +126,61 @@ static func tick(p: Dictionary, dt: float) -> bool:
 				p["melt"] = 1.0
 	else:
 		p["melt"] = 0.0 if _first(p, "metal") < 0 else float(p.get("melt", 0.0))
+	if _cook(p, dt):
+		changed = true
 	p["burn"] = float(p.get("burn", 0.0)) - dt
 	if float(p["burn"]) <= 0.0:
 		changed = true
-		if not _take_fuel(p):
+		var then := StringName(FUEL.get(StringName(p.get("fuel", &"")), {}).get("then", &""))
+		if then == &"charcoal":
+			p["fuel"] = &"charcoal"
+			p["burn"] = float(CHARCOAL["burn"])
+			p["fuel_heat"] = float(CHARCOAL["heat"])
+		elif not _take_fuel(p):
 			p["lit"] = false
 			p["burn"] = 0.0
 			p["fuel_heat"] = 0.0
+			p["fuel"] = &""
 	return changed
+
+static func _cook(p: Dictionary, dt: float) -> bool:
+	var k := float(TYPES.get(p["type"], {}).get("cook", 0.0))
+	var ci := _first(p, "cook")
+	if k <= 0.0 or ci < 0:
+		p["cooking"] = 0.0
+		return false
+	p["cooking"] = float(p.get("cooking", 0.0)) + dt * k * maxf(float(p.get("fuel_heat", 0.0)), 0.5) / COOK_SECONDS
+	if float(p["cooking"]) < 1.0:
+		return false
+	var made: StringName = COOK[p["slots"][ci]["id"]]
+	var oi := _room_for(p, "cooked", made)
+	if oi < 0:
+		p["cooking"] = 1.0
+		return false
+	p["cooking"] = 0.0
+	var s: Dictionary = p["slots"][ci]
+	s["n"] = int(s["n"]) - 1
+	if int(s["n"]) <= 0:
+		p["slots"][ci] = {}
+	if p["slots"][oi].is_empty():
+		p["slots"][oi] = {"id": made, "n": 1}
+	else:
+		p["slots"][oi]["n"] = int(p["slots"][oi]["n"]) + 1
+	return true
+
+static func _room_for(p: Dictionary, role: String, id: StringName) -> int:
+	var roles := roles_of(p["type"])
+	for want_empty in [false, true]:
+		for i in roles.size():
+			if roles[i] != role or i >= p["slots"].size():
+				continue
+			var s: Dictionary = p["slots"][i]
+			if want_empty and s.is_empty():
+				return i
+			if not want_empty and not s.is_empty() and s["id"] == id \
+					and int(s["n"]) < HazoItems.max_stack(id):
+				return i
+	return -1
 
 static func _melt_one(p: Dictionary, mi: int, worth: float) -> bool:
 	var pool := float(p.get("pool", 0.0)) + worth
@@ -163,6 +235,7 @@ static func _take_fuel(p: Dictionary) -> bool:
 		p["slots"][i] = {}
 	p["burn"] = float(f["burn"])
 	p["fuel_heat"] = float(f["heat"])
+	p["fuel"] = s["id"]
 	return true
 
 static func _first(p: Dictionary, role: String) -> int:
@@ -172,6 +245,7 @@ static func _first(p: Dictionary, role: String) -> int:
 		if roles[i] != role or i >= slots.size() or slots[i].is_empty():
 			continue
 		var id: StringName = slots[i]["id"]
-		if (role == "fuel" and FUEL.has(id)) or (role == "metal" and METAL.has(id)):
+		if (role == "fuel" and FUEL.has(id)) or (role == "metal" and METAL.has(id)) \
+				or (role == "cook" and COOK.has(id)):
 			return i
 	return -1

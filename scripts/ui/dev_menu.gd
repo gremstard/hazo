@@ -28,15 +28,18 @@ func _ready() -> void:
 
 	var left := VBoxContainer.new()
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var stats_panel := PanelContainer.new()
-	stats_panel.add_theme_stylebox_override("panel", UiKit.panel_style(Color(0, 0, 0, 0.5), 4))
-	stats_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_stats = Label.new()
-	_stats.add_theme_font_size_override("font_size", 13)
-	_stats.add_theme_color_override("font_color", UiKit.TEXT)
-	stats_panel.add_child(_stats)
-	left.add_child(stats_panel)
 	root.add_child(left)
+	_stats = Label.new()
+	_stats.add_theme_font_size_override("font_size", 12)
+	_stats.add_theme_color_override("font_color", Color.WHITE)
+	_stats.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	_stats.add_theme_constant_override("outline_size", 3)
+	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stats.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_stats.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_stats.position.y = 4
+	add_child(_stats)
 
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", UiKit.panel_style())
@@ -288,17 +291,21 @@ func _process(_delta: float) -> void:
 	if _stats == null:
 		return
 	var lines: Array[String] = []
-	lines.append("FPS %d   %.1f ms" % [Engine.get_frames_per_second(),
-			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
-	lines.append("draw %d" % Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-	if world != null:
+	var on := func(k: StringName) -> bool: return bool(GameSettings.get_value(&"developer", k))
+	lines.append("%d FPS" % Engine.get_frames_per_second())
+	if on.call(&"stats_frame_time"):
+		lines.append("%.1f ms" % (Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0))
+	if on.call(&"stats_draw_calls"):
+		lines.append("draw %d" % Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	if world != null and (on.call(&"stats_position") or on.call(&"stats_biome")):
 		var p = world.get("player")
 		if p != null and is_instance_valid(p) and p.is_inside_tree():
 			var pos: Vector3 = p.global_position
-			lines.append("pos %.0f %.0f %.0f" % [pos.x, pos.y, pos.z])
+			if on.call(&"stats_position"):
+				lines.append("pos %.0f %.0f %.0f" % [pos.x, pos.y, pos.z])
 			var b = world.get("biomes")
-			if b != null:
+			if b != null and on.call(&"stats_biome"):
 				lines.append("biome %s" % biome_line(b, pos))
-	lines.append("view %d m" % GameSettings.view_distance)
-	lines.append("[F1] dev menu")
+	if on.call(&"stats_view"):
+		lines.append("view %d m" % GameSettings.view_distance)
 	_stats.text = "\n".join(lines)

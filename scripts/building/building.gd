@@ -30,6 +30,10 @@ const PIECES := {
 	&"crude_stove": {"shape": "fire", "hp": 500.0, "size": Vector3(0.8, 0.7, 0.7)},
 	&"scrap_stove": {"shape": "fire", "hp": 700.0, "size": Vector3(0.75, 0.6, 0.6)},
 	&"fiber_sleeping_bag": {"shape": "bag", "hp": 60.0},
+	&"table": {"shape": "station", "hp": 300.0, "size": Vector3(1.1, 0.79, 0.6)},
+	&"fire_table": {"shape": "fire", "hp": 700.0, "size": Vector3(1.1, 0.76, 0.6)},
+	&"furnace": {"shape": "fire", "hp": 900.0, "size": Vector3(0.9, 0.9, 0.8)},
+	&"cast_anvil": {"shape": "station", "hp": 1500.0, "size": Vector3(0.7, 0.5, 0.35)},
 }
 
 static func shape_of(type: StringName) -> String:
@@ -233,6 +237,8 @@ func server_place(peer: int, spec: Dictionary) -> void:
 		p["owner"] = HazoWorldSave.player_name(peer)
 	if HazoFires.is_fire(type):
 		p.merge(HazoFires.fresh(type))
+	elif HazoBench.has_slots(type):
+		p.merge(HazoBench.fresh(type))
 	var centre: Vector3 = (box_for(p)["xform"] as Transform3D).origin
 	if pl.eye_position().distance_to(centre) > SERVER_REACH:
 		return
@@ -300,7 +306,7 @@ func station_in_reach(id: int, at: Vector3) -> bool:
 
 func server_open_fire(peer: int, id: int) -> void:
 	var pl := Session.get_player(peer) as HazoPlayer
-	if pl == null or pl.is_dead() or not pieces.has(id) or not HazoFires.is_fire(pieces[id]["type"]):
+	if pl == null or pl.is_dead() or not pieces.has(id) or not has_container(pieces[id]["type"]):
 		return
 	if not ext_reach(id, pl):
 		return
@@ -316,7 +322,21 @@ func ext_reach(id: Variant, pl: HazoPlayer) -> bool:
 	return pl.global_position.distance_to(centre) <= DOOR_REACH + 1.7
 
 func ext_accepts(id: Variant, i: int, item: StringName) -> bool:
-	return pieces.has(id) and HazoFires.accepts(pieces[id]["type"], i, item)
+	return pieces.has(id) and container_accepts(pieces[id]["type"], i, item)
+
+static func has_container(type: StringName) -> bool:
+	return HazoFires.is_fire(type) or HazoBench.has_slots(type)
+
+static func container_accepts(type: StringName, i: int, item: StringName) -> bool:
+	if HazoFires.is_fire(type):
+		return HazoFires.accepts(type, i, item)
+	return HazoBench.accepts(type, i, item)
+
+static func container_hints(type: StringName) -> Array:
+	return HazoFires.hints(type) if HazoFires.is_fire(type) else HazoBench.hints(type)
+
+static func container_ghosts(type: StringName) -> Array:
+	return [] if HazoFires.is_fire(type) else HazoBench.ghosts(type)
 
 func ext_changed(id: Variant) -> void:
 	if pieces.has(id):
@@ -381,6 +401,10 @@ func on_state(list: Array) -> void:
 
 func _add(p: Dictionary) -> void:
 	var id := int(p["id"])
+	if HazoFires.is_fire(p.get("type", &"")):
+		HazoFires.pad(p)
+	elif HazoBench.has_slots(p.get("type", &"")):
+		HazoBench.pad(p)
 	pieces[id] = p
 	_next_id = maxi(_next_id, id + 1)
 	for k in keys_for(p):
@@ -647,8 +671,7 @@ func _process(delta: float) -> void:
 			var id := int((hit["collider"] as Node).get_meta(&"structure"))
 			if pieces.has(id) and shape_of(pieces[id]["type"]) == "door":
 				found = id
-			elif pieces.has(id) and (not HazoItems.def(pieces[id]["type"]).get("station", {}).is_empty()
-					or HazoFires.is_fire(pieces[id]["type"])):
+			elif pieces.has(id) and has_container(pieces[id]["type"]):
 				station = id
 	if found != door_target:
 		door_target = found
@@ -662,7 +685,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		Net.toggle_door(door_target)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"interact") and station_target >= 0 and not Chat.typing:
-		if pieces.has(station_target) and HazoFires.is_fire(pieces[station_target]["type"]):
+		if pieces.has(station_target) and HazoBench.tier(pieces[station_target]["type"]) <= 0:
 			fire_opened.emit(station_target)
 		else:
 			station_opened.emit(station_target)

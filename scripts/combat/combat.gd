@@ -139,7 +139,7 @@ static func _wear(victim: HazoPlayer, b: Dictionary, result: int, through: float
 			HazoWear.wear_out(victim, inv.hotbar, i, HazoWear.on_shield(StringName(b.get("item", "")), held), point)
 			changed = true
 	if through > 0.0:
-		for i in inv.gear.size():
+		for i in range(inv.gear.size() - 1, -1, -1):
 			if not inv.gear[i].is_empty():
 				HazoWear.wear_out(victim, inv.gear, i, HazoWear.on_gear(inv.gear[i]["id"], through), point)
 				changed = true
