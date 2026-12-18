@@ -745,6 +745,22 @@ func _server_select(peer: int, i: int) -> void:
 	if p != null:
 		p.held_slot = clampi(i, 0, 8)
 
+func reverse() -> void:
+	if multiplayer.is_server():
+		_note_reverse(multiplayer.get_unique_id())
+	else:
+		request_reverse.rpc_id(1)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_reverse() -> void:
+	if multiplayer.is_server():
+		_note_reverse(multiplayer.get_remote_sender_id())
+
+func _note_reverse(peer: int) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p != null and not p.is_dead() and HazoCombat.block_of(p.held_id()) > 0.0:
+		p.reverse_at = HazoCombat.now()
+
 func use_item(primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary,
 		extra := {}) -> void:
 	if multiplayer.is_server():
@@ -844,7 +860,7 @@ func _combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, res
 	var me := multiplayer.get_unique_id()
 	var sound := "flesh"
 	match result:
-		HazoCombat.Result.PARRY:
+		HazoCombat.Result.REVERSE:
 			sound = "clang"
 			_play_arm(victim, "parry")
 			if use != null:
@@ -867,7 +883,7 @@ func _combat_fx(victim: int, attacker: int, point: Vector3, normal: Vector3, res
 	var vp := Session.get_player(victim) as HazoPlayer
 	if victim == me and vp != null:
 		match result:
-			HazoCombat.Result.PARRY: vp.camera_kick(Vector2(-1.2, randf_range(-1.5, 1.5)))
+			HazoCombat.Result.REVERSE: vp.camera_kick(Vector2(-1.2, randf_range(-1.5, 1.5)))
 			HazoCombat.Result.BLOCK: vp.camera_kick(Vector2(2.0, 0.0))
 			_: vp.camera_kick(Vector2(clampf(taken * (0.25 if head else 0.15), 2.0, 10.0),
 					randf_range(-2.0, 2.0) * (2.0 if head else 1.0)))

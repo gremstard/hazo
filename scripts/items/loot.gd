@@ -22,12 +22,20 @@ const TYPES := {
 			&"gear": [2, 1, 1], &"rope": [2, 1, 1]}},
 }
 const SPECIFIC := {
-	&"workshop": {&"gear": [4, 1, 3], &"pipe": [3, 1, 3], &"blade": [3, 1, 1], &"rusty_parts": [3, 2, 4],
-		&"nails": [2, 6, 14]},
-	&"electrical": {&"electrical_component": [5, 1, 3], &"battery": [4, 2, 5],
+	&"industrial": {&"gear": [4, 1, 3], &"pipe": [4, 1, 3], &"rusty_parts": [3, 2, 4],
+		&"scrap_sheet": [3, 2, 4], &"assorted_metals": [3, 2, 4], &"motor": [1, 1, 1]},
+	&"chemical": {&"battery": [4, 1, 3], &"pipe": [3, 1, 2], &"crucible": [2, 1, 1],
+		&"assorted_metals": [2, 1, 3], &"cup": [2, 1, 2]},
+	&"electrical": {&"electrical_component": [5, 1, 3], &"battery": [4, 2, 5], &"motor": [2, 1, 1],
 		&"assorted_metals": [2, 1, 3]},
-	&"stores": {&"rope": [4, 1, 3], &"scrap_sheet": [4, 2, 4], &"nails": [3, 6, 14],
-		&"assorted_metals": [3, 2, 4]},
+	&"residential": {&"rope": [3, 1, 2], &"nails": [3, 4, 10], &"cup": [3, 1, 2], &"bowl": [3, 1, 2],
+		&"string": [3, 2, 5], &"sack": [1, 1, 1], &"knife": [1, 1, 1]},
+	&"valuable": {&"refit_battery": [2, 1, 1], &"motor": [2, 1, 1], &"blade": [3, 1, 1],
+		&"quartz_shard": [3, 1, 3], &"electrical_component": [3, 1, 2]},
+	&"military": {&"blade": [3, 1, 1], &"arrow": [4, 4, 10], &"heavy_arrow": [2, 2, 5],
+		&"rope": [2, 1, 2], &"salvage_machete": [1, 1, 1], &"crossbow": [1, 1, 1]},
+	&"medical": {&"string": [4, 2, 6], &"weave_patch": [3, 1, 2], &"fresh_water": [3, 1, 2],
+		&"berries": [2, 2, 5]},
 }
 static func kind_of(site: Dictionary) -> StringName:
 	return SPECIFIC.keys()[int(site.get("kind_roll", 0)) % SPECIFIC.size()]

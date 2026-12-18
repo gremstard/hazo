@@ -42,12 +42,11 @@ extends Resource
 @export var exhausted_until: float = 20.0
 
 @export_group("Guard")
-@export var parry_window: float = 0.25
+@export var reverse_window: float = 0.1
 @export var guard_arc: float = 75.0
 @export var block_stamina: float = 0.5
 @export var guard_relock: float = 0.35
 @export var guard_break_lock: float = 1.2
-@export var parry_stagger: float = 0.9
 
 @export_group("Blows")
 @export var head_from_eye: float = 0.22
@@ -60,7 +59,6 @@ extends Resource
 @export var charge_stagger: float = 1.0
 @export var triangle_win: float = 1.25
 @export var triangle_lose: float = 0.8
-@export var technical_parry_stagger: float = 2.0
 @export var passive_block_stamina: float = 0.2
 
 @export_group("Wounds")

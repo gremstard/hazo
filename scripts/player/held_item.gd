@@ -4,6 +4,11 @@ extends Node3D
 const STRIKE_AT := 0.12
 
 var player: HazoPlayer
+var _click_at := -10.0
+var _guard_at := -20.0
+var _reversed_at := -10.0
+var _click_was := false
+var _guard_was := false
 var arm: HazoArmPose
 
 var _shown := &""
@@ -85,6 +90,7 @@ func _local(delta: float) -> void:
 	if building != null and placeable:
 		var cam := get_viewport().get_camera_3d()
 		building.show_ghost(building.aim_spec(id, cam, player) if free and cam != null else {})
+	_watch_reverse()
 	if not free:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -116,6 +122,26 @@ func _local(delta: float) -> void:
 		_ready_at = now + float(act.get("cd", 0.5))
 		_do(primary, act, kind)
 		return
+
+func _watch_reverse() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var inv := HazoInventoryHud.current
+	var open := Chat.typing or player.is_dead() or (inv != null and inv.open)
+	var click := Input.is_action_pressed(&"use_primary") and not open
+	var guard := Input.is_action_pressed(&"block") and not open
+	var pressed := false
+	if click and not _click_was:
+		_click_at = now
+		pressed = true
+	if guard and not _guard_was:
+		_guard_at = now
+		pressed = true
+	_click_was = click
+	_guard_was = guard
+	if pressed and absf(_click_at - _guard_at) <= HazoCombat.REVERSE_PAIR and now - _reversed_at > 0.5 \
+			and HazoCombat.block_of(_shown) > 0.0 and not player.is_crawling():
+		_reversed_at = now
+		Net.reverse()
 
 func _do(primary: bool, act: Dictionary, kind: String) -> void:
 	match kind:

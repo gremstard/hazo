@@ -455,19 +455,9 @@ func _confirm(p: HazoPlayer, act: Dictionary, body: Object, point: Vector3) -> v
 
 func _wear(p: HazoPlayer, amount: float, point: Vector3) -> void:
 	var id := p.held_id()
-	if amount <= 0.0 or not HazoWear.wears(id):
+	if amount <= 0.0 or not HazoWear.wears(id) or _held_slot(p, id).is_empty():
 		return
-	var s := _held_slot(p, id)
-	if s.is_empty():
-		return
-	var d := HazoWear.left(s) - amount
-	if d <= 0.0:
-		p.inventory.hotbar[p.held_slot] = {}
-		p.inventory.changed.emit()
-		Net.items._push_inventory(p)
-		Net.weapon_broke(p.owner_peer, str(id), point)
-		return
-	s["d"] = d
+	HazoWear.wear_out(p, p.inventory.hotbar, p.held_slot, amount, point)
 	Net.items._push_inventory(p)
 
 func _is_terrain(body: Object) -> bool:

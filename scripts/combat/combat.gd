@@ -1,7 +1,9 @@
 class_name HazoCombat
 extends RefCounted
 
-enum Result { HIT, BLOCK, PARRY, BREAK }
+enum Result { HIT, BLOCK, REVERSE, BREAK }
+
+const REVERSE_PAIR := 0.15
 
 const MELEE := ["hit", "swing", "jab", "swipe", "overhead"]
 
@@ -60,6 +62,8 @@ static func defend(victim: HazoPlayer, dmg: float, from: Vector3, melee := true,
 	var c := victim.survival
 	var front := in_guard(victim.global_position, victim.facing(), from, c.guard_arc)
 	var held := victim.held_id()
+	if melee and front and now() - victim.reverse_at <= c.reverse_window and block_of(held) > 0.0:
+		return {"result": Result.REVERSE, "dmg": 0.0}
 	if not victim.guarding or not front:
 		var passive := float(HazoItems.def(held).get("passive_block", 0.0)) if held != &"" else 0.0
 		if passive > 0.0 and front and not victim.is_dead():
@@ -71,8 +75,6 @@ static func defend(victim: HazoPlayer, dmg: float, from: Vector3, melee := true,
 	if bool(blow.get("charge", false)) and class_of(held) == "ranged":
 		victim.break_guard(c.guard_break_lock)
 		return {"result": Result.BREAK, "dmg": dmg}
-	if now() - victim.guard_since <= c.parry_window:
-		return {"result": Result.PARRY, "dmg": 0.0}
 	var stopped := dmg * block_of(held)
 	var cost := stopped * c.block_stamina
 	if victim.vitals == null or victim.net_stamina >= cost:
@@ -98,30 +100,51 @@ static func strike_player(victim: HazoPlayer, blow: Variant, from: Vector3, poin
 	var r := defend(victim, dmg, from, melee, b)
 	var result: int = r["result"]
 	var taken := float(r["dmg"]) * (1.0 - victim.inventory.armor())
+	_wear(victim, b, result, float(r["dmg"]), point)
 	if taken > 0.0:
 		victim.vitals.damage(taken, cause)
 		if not victim.is_dead():
 			_wound(victim, b, taken, result)
 	var stagger := 0.0
-	if result == Result.PARRY and melee:
-		stagger = c.parry_stagger
-		if str(b.get("class", "")) == "heavy" and class_of(victim.held_id()) == "technical":
-			stagger *= c.technical_parry_stagger
-		if attacker_peer != 0 and Net.use != null:
-			Net.use.stagger(attacker_peer, stagger)
-	if bool(b.get("charge", false)) and class_of(victim.held_id()) == "ranged" and result != Result.PARRY:
+	if result == Result.REVERSE and attacker_peer != 0:
+		var att := Session.get_player(attacker_peer) as HazoPlayer
+		if att != null and att != victim and not att.is_dead():
+			var back := b.duplicate()
+			back["dmg"] = dmg
+			back["class"] = ""
+			back["charge"] = false
+			strike_player(att, back, victim.global_position, att.global_position + Vector3.UP * 1.2,
+					"reversed by " + Net.display_name(victim.owner_peer), 0, false)
+	if bool(b.get("charge", false)) and class_of(victim.held_id()) == "ranged" and result != Result.REVERSE:
 		Net.stuck(victim.owner_peer, c.charge_stagger)
 	var away := point - from
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else -victim.facing()
 	var knock := float(b.get("knock", 0.0))
 	match result:
-		Result.PARRY: knock = 0.0
+		Result.REVERSE: knock = 0.0
 		Result.BLOCK: knock *= 0.35
 	if knock > 0.0:
 		Net.knockback(victim.owner_peer, away * knock + Vector3.UP * knock * 0.25)
 	Net.combat_fx(victim.owner_peer, attacker_peer, point, -away, result, taken, stagger, head)
 	return result
+
+static func _wear(victim: HazoPlayer, b: Dictionary, result: int, through: float, point: Vector3) -> void:
+	var inv := victim.inventory
+	var changed := false
+	var held := victim.held_id()
+	if class_of(held) == "shield" and result in [Result.BLOCK, Result.BREAK, Result.REVERSE]:
+		var i := victim.held_slot
+		if i >= 0 and i < inv.hotbar.size() and not inv.hotbar[i].is_empty() and inv.hotbar[i]["id"] == held:
+			HazoWear.wear_out(victim, inv.hotbar, i, HazoWear.on_shield(StringName(b.get("item", "")), held), point)
+			changed = true
+	if through > 0.0:
+		for i in inv.gear.size():
+			if not inv.gear[i].is_empty():
+				HazoWear.wear_out(victim, inv.gear, i, HazoWear.on_gear(inv.gear[i]["id"], through), point)
+				changed = true
+	if changed and Net.items != null:
+		Net.items._push_inventory(victim)
 
 static func _wound(victim: HazoPlayer, b: Dictionary, taken: float, result: int) -> void:
 	var kind := str(b.get("wound", ""))

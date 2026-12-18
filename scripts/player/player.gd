@@ -49,6 +49,7 @@ var held_slot := 0
 var held: HazoHeld
 var guarding := false
 var guard_since := 0.0
+var reverse_at := -100.0
 var _guard_locked_until := 0.0
 var _kick := Vector2.ZERO
 var _stuck_until := 0.0
