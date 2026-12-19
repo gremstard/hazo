@@ -51,6 +51,7 @@ var ext_kind := ""
 var ext_id: Variant = null
 var _ext_title := ""
 var _take_all: Button
+var _lock: Button
 
 func _enter_tree() -> void:
 	current = self
@@ -117,6 +118,14 @@ func _ready() -> void:
 	_take_all.pressed.connect(_on_take_all)
 	_take_all.visible = false
 	_info.add_child(_take_all)
+	_lock = Button.new()
+	_lock.focus_mode = Control.FOCUS_NONE
+	_lock.visible = false
+	_lock.pressed.connect(func() -> void:
+		if ext_kind == "fire" and ext_id != null:
+			Net.lock_container(int(ext_id)))
+	_lock.draw.connect(_draw_lock)
+	_info.add_child(_lock)
 	_char = HazoCharacterView.new()
 	_sheet.add_child(_char)
 	_craft = HazoCraftPanel.new()
@@ -289,6 +298,8 @@ func _layout_info(u: float, sz: Vector2, bs: float, gap: float) -> void:
 	_take_all.add_theme_font_size_override("font_size", int(roundf(14.0 * u)))
 	_take_all.size = Vector2(roundf(110.0 * u), roundf(24.0 * u))
 	_take_all.position = Vector2(sz.x - pad - _take_all.size.x, roundf(5.0 * u))
+	_lock.size = Vector2(roundf(24.0 * u), roundf(24.0 * u))
+	_lock.position = _take_all.position - Vector2(_lock.size.x + roundf(6.0 * u), 0.0)
 	var top := roundf(34.0 * u)
 	var n := _sack_slots.size()
 	var ss := 0.0
@@ -327,6 +338,8 @@ func _show_info_area() -> void:
 	var sack := _open_c >= 0
 	_sack_title.visible = sack
 	_take_all.visible = sack
+	_lock.visible = sack and _my_storage() != null
+	_lock.queue_redraw()
 	for s in _sack_slots:
 		s.visible = sack
 	var inv := inventory()
@@ -491,8 +504,44 @@ func body_updated(slots: Array) -> void:
 func loot_updated(key: String, slots: Array) -> void:
 	external_updated("loot", key, slots)
 
+func _my_storage() -> Variant:
+	if ext_kind != "fire" or ext_id == null or Net.building == null \
+			or not Net.building.pieces.has(int(ext_id)):
+		return null
+	var p: Dictionary = Net.building.pieces[int(ext_id)]
+	var me := HazoWorldSave.player_name(multiplayer.get_unique_id())
+	if not HazoStorage.is_storage(p["type"]) or me.is_empty() or str(p.get("owner", "")) != me:
+		return null
+	return p
+
+func _draw_lock() -> void:
+	var p: Variant = _my_storage()
+	if p == null:
+		return
+	var locked := bool((p as Dictionary).get("locked", false))
+	var r := _lock.size
+	var col := HazoStorage.C_LOCK if locked else Color(1, 1, 1, 0.75)
+	var bw := r.x * 0.5
+	var bh := r.y * 0.36
+	var body := Rect2(Vector2((r.x - bw) * 0.5, r.y * 0.5), Vector2(bw, bh))
+	_lock.draw_rect(body, col)
+	var sw := bw * 0.62
+	var cx := r.x * 0.5
+	var top := r.y * 0.2 - (r.y * 0.08 if not locked else 0.0)
+	var lw := maxf(1.5, r.x * 0.08)
+	var lx := cx - sw * 0.5
+	var rx := cx + sw * 0.5
+	_lock.draw_line(Vector2(lx, top), Vector2(rx, top), col, lw)
+	_lock.draw_line(Vector2(lx, top), Vector2(lx, body.position.y if locked else top + r.y * 0.12), col, lw)
+	_lock.draw_line(Vector2(rx, top), Vector2(rx, body.position.y), col, lw)
+
 func _on_piece_changed(id: int) -> void:
 	if ext_kind == "fire" and ext_id != null and int(ext_id) == id and Net.building != null:
+		if Net.building.pieces.has(id) and not HazoStorage.may_open(Net.building.pieces[id],
+				HazoWorldSave.player_name(multiplayer.get_unique_id())):
+			close_body()
+			return
+		_lock.queue_redraw()
 		if Net.building.pieces.has(id):
 			external_updated("fire", id, Net.building.pieces[id].get("slots", []))
 		else:
@@ -668,6 +717,7 @@ func _draw_toasts(vs: Vector2, u: float, font: Font) -> void:
 	var row := roundf(30.0 * u)
 	var y := roundf(16.0 * u) + roundf(HOT_SLOT * u) * 0.5 - row * 0.5
 	y = maxf(y, roundf(16.0 * u) + roundf(26.0 * u))
+	y = maxf(y, Chat.bottom(vs))
 	var fs := int(roundf(18.0 * u))
 	for i in range(_toasts.size() - 1, -1, -1):
 		var t: Dictionary = _toasts[i]
@@ -688,6 +738,7 @@ func _draw_toasts(vs: Vector2, u: float, font: Font) -> void:
 		y += row
 
 func _on_picked(id: StringName, n: int) -> void:
+	UiSounds.play("pickup")
 	for t in _toasts:
 		if t["id"] == id and float(t["age"]) < TOAST_LIFE * 0.6:
 			t["n"] = int(t["n"]) + n
@@ -757,6 +808,7 @@ func _set_open(v: bool) -> void:
 	if open == v:
 		return
 	open = v
+	UiSounds.play("open" if v else "close")
 	if not v and _menu != null:
 		_menu.hide()
 	if not v:

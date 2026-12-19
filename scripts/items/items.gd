@@ -24,6 +24,16 @@ const C_CLAY := Color(0.66, 0.46, 0.34)
 const C_ADOBE := Color(0.70, 0.55, 0.38)
 const C_WATER := Color(0.30, 0.55, 0.85)
 const C_SEAWATER := Color(0.22, 0.55, 0.55)
+const C_HIDE := Color(0.55, 0.38, 0.24)
+const C_BONE := Color(0.88, 0.85, 0.74)
+const C_TOOTH := Color(0.95, 0.94, 0.88)
+const C_MEAT := Color(0.70, 0.18, 0.18)
+const C_FAT := Color(0.95, 0.88, 0.82)
+const C_WOOL := Color(0.93, 0.91, 0.84)
+const C_FUR := Color(0.45, 0.42, 0.40)
+const C_OIL := Color(0.85, 0.72, 0.30)
+const C_SCALE := Color(0.62, 0.72, 0.78)
+const C_FISH := Color(0.94, 0.62, 0.55)
 
 const _PLACE := {"primary": {"act": "place", "cd": 0.3}, "secondary": {"act": "rotate", "cd": 0.2}}
 const _BOWL_PARTS := [{"shape": "cyl", "r": 0.09, "h": 0.05, "color": C_CLAY},
@@ -294,11 +304,61 @@ static var DEFS := {
 				{"shape": "cyl", "r": 0.05, "h": 0.1, "at": Vector3(0, 0.18, 0), "color": C_FIBER * 0.7},
 				{"shape": "ring", "r": 0.055, "t": 0.015, "at": Vector3(0, 0.16, 0), "color": C_STRING}],
 			"use": {"secondary": {"act": "open_sack", "cd": 0.3}}},
+	&"animal_hide": {"name": "Animal Hide", "kind": Kind.RESOURCE, "stack": 100, "size": 0.4,
+			"parts": [{"shape": "box", "size": Vector3(0.38, 0.02, 0.28), "rot": Vector3(0, 12, 3), "color": C_HIDE},
+				{"shape": "box", "size": Vector3(0.12, 0.021, 0.1), "at": Vector3(0.2, 0.002, 0.1), "rot": Vector3(0, 40, 0), "color": C_HIDE * 0.92},
+				{"shape": "box", "size": Vector3(0.12, 0.021, 0.1), "at": Vector3(-0.2, 0.002, -0.08), "rot": Vector3(0, -30, 0), "color": C_HIDE * 0.92}]},
+	&"animal_bones": {"name": "Animal Bones", "kind": Kind.RESOURCE, "stack": 100, "size": 0.3,
+			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.26, "rot": Vector3(0, 0, 80), "color": C_BONE},
+				{"shape": "ball", "r": 0.03, "at": Vector3(0.13, 0.02, 0), "color": C_BONE},
+				{"shape": "ball", "r": 0.03, "at": Vector3(-0.13, -0.02, 0), "color": C_BONE},
+				{"shape": "cyl", "r": 0.013, "h": 0.2, "at": Vector3(0, 0.0, 0.06), "rot": Vector3(0, 40, 85), "color": C_BONE * 0.95}]},
+	&"raw_beef": {"name": "Raw Beef", "kind": Kind.RESOURCE, "stack": 100, "size": 0.18,
+			"parts": [{"shape": "box", "size": Vector3(0.16, 0.05, 0.11), "rot": Vector3(0, 15, 0), "color": C_MEAT},
+				{"shape": "box", "size": Vector3(0.15, 0.012, 0.03), "at": Vector3(0, 0.027, 0.02), "rot": Vector3(0, 15, 0), "color": C_FAT}]},
+	&"wool": {"name": "Wool", "kind": Kind.RESOURCE, "stack": 100, "size": 0.18,
+			"parts": [{"shape": "ball", "r": 0.06, "color": C_WOOL},
+				{"shape": "ball", "r": 0.05, "at": Vector3(0.06, -0.01, 0.02), "color": C_WOOL * 0.96},
+				{"shape": "ball", "r": 0.045, "at": Vector3(-0.05, 0.0, -0.03), "color": C_WOOL * 1.02}]},
+	&"feathers": {"name": "Feathers", "kind": Kind.RESOURCE, "stack": 100, "size": 0.2,
+			"parts": [{"shape": "blade", "r": 0.03, "h": 0.18, "rot": Vector3(0, 0, 10), "color": Color(0.92, 0.92, 0.88)},
+				{"shape": "blade", "r": 0.026, "h": 0.16, "at": Vector3(0.03, 0, 0.01), "rot": Vector3(0, 30, -12), "color": Color(0.22, 0.22, 0.24)}]},
+	&"fur": {"name": "Fur", "kind": Kind.RESOURCE, "stack": 100, "size": 0.18,
+			"parts": [{"shape": "ball", "r": 0.055, "color": C_FUR},
+				{"shape": "ball", "r": 0.045, "at": Vector3(0.05, 0.0, 0.02), "color": C_FUR * 0.85},
+				{"shape": "box", "size": Vector3(0.12, 0.02, 0.06), "at": Vector3(0, -0.04, 0), "color": C_FUR * 0.75}]},
+	&"fur_coat": {"name": "Fur Coat", "kind": Kind.RESOURCE, "stack": 100, "size": 0.45,
+			"parts": [{"shape": "box", "size": Vector3(0.42, 0.035, 0.3), "rot": Vector3(0, 10, 2), "color": C_FUR},
+				{"shape": "box", "size": Vector3(0.14, 0.036, 0.11), "at": Vector3(0.22, 0.003, 0.12), "rot": Vector3(0, 35, 0), "color": C_FUR * 0.85},
+				{"shape": "box", "size": Vector3(0.14, 0.036, 0.11), "at": Vector3(-0.22, 0.003, -0.1), "rot": Vector3(0, -30, 0), "color": C_FUR * 0.85},
+				{"shape": "cyl", "r": 0.03, "r2": 0.008, "h": 0.2, "at": Vector3(-0.3, 0.01, 0.05), "rot": Vector3(0, 0, 80), "color": C_FUR * 0.7}]},
+	&"animal_jaw": {"name": "Animal Jaw", "kind": Kind.RESOURCE, "stack": 100, "size": 0.2,
+			"parts": [{"shape": "ring", "r": 0.07, "t": 0.016, "rot": Vector3(90, 0, 0), "color": C_BONE},
+				{"shape": "crystal", "r": 0.012, "h": 0.04, "at": Vector3(0.05, 0.03, -0.04), "color": C_TOOTH},
+				{"shape": "crystal", "r": 0.012, "h": 0.04, "at": Vector3(-0.05, 0.03, -0.04), "color": C_TOOTH},
+				{"shape": "crystal", "r": 0.01, "h": 0.03, "at": Vector3(0.0, 0.025, -0.07), "color": C_TOOTH}]},
+	&"shark_tooth": {"name": "Shark Tooth", "kind": Kind.RESOURCE, "stack": 100, "size": 0.08,
+			"parts": [{"shape": "blade", "r": 0.03, "h": 0.07, "color": C_TOOTH}]},
+	&"whale_oil": {"name": "Whale Oil", "kind": Kind.RESOURCE, "stack": 100, "size": 0.22,
+			"parts": [{"shape": "cyl", "r": 0.06, "h": 0.16, "color": C_CLAY},
+				{"shape": "cyl", "r": 0.025, "h": 0.05, "at": Vector3(0, 0.1, 0), "color": C_CLAY * 0.9},
+				{"shape": "cyl", "r": 0.05, "h": 0.01, "at": Vector3(0, 0.075, 0), "color": C_OIL, "emit": 0.1}]},
+	&"scales": {"name": "Scales", "kind": Kind.RESOURCE, "stack": 100, "size": 0.12,
+			"parts": [{"shape": "cyl", "r": 0.025, "h": 0.006, "rot": Vector3(80, 0, 0), "color": C_SCALE, "emit": 0.1},
+				{"shape": "cyl", "r": 0.022, "h": 0.006, "at": Vector3(0.035, -0.01, 0.01), "rot": Vector3(70, 30, 0), "color": C_SCALE * 0.9, "emit": 0.1},
+				{"shape": "cyl", "r": 0.02, "h": 0.006, "at": Vector3(-0.03, -0.012, 0.015), "rot": Vector3(60, -20, 0), "color": C_SCALE * 1.05, "emit": 0.1}]},
+	&"fish_meat": {"name": "Fish Meat", "kind": Kind.RESOURCE, "stack": 100, "size": 0.18,
+			"parts": [{"shape": "box", "size": Vector3(0.17, 0.035, 0.08), "rot": Vector3(0, 10, 0), "color": C_FISH},
+				{"shape": "box", "size": Vector3(0.16, 0.036, 0.012), "at": Vector3(0, 0.0, 0.035), "rot": Vector3(0, 10, 0), "color": C_FISH * 0.8}]},
 }
 
 static func _static_init() -> void:
 	DEFS.merge(HazoScrap.defs())
 	DESC.merge(HazoScrap.DESC)
+	DEFS.merge(HazoElectrics.defs())
+	DESC.merge(HazoElectrics.DESC)
+	DEFS.merge(HazoStorage.defs())
+	DESC.merge(HazoStorage.DESC)
 	var fill := {"act": "fill", "cd": 0.9}
 	DEFS[&"pitcher"] = {"name": "Pitcher", "kind": Kind.USABLE, "stack": 1, "size": 0.3,
 			"parts": _pitcher_parts(0, C_WATER), "use": {"secondary": fill}}
@@ -394,6 +454,18 @@ static var DESC := {
 	&"sand": "Dug-up sand.",
 	&"terracotta": "Hard red earth from deep under the desert.",
 	&"flint": "A sharp, dark stone found in gravel. Sparks against pyrite.",
+	&"animal_hide": "Skin off an animal's body. The bigger the animal, the more of it.",
+	&"animal_bones": "Bones from an animal's body.",
+	&"raw_beef": "Raw meat from a cow or a bull.",
+	&"wool": "Fleece from a sheep or an alpaca.",
+	&"feathers": "A handful of feathers.",
+	&"fur": "Loose fur from a fox, a wolf or a husky.",
+	&"fur_coat": "A whole furred pelt, taken off in one piece. Not something to wear as it is.",
+	&"animal_jaw": "A wolf's or a husky's jaw, still full of sharp teeth.",
+	&"shark_tooth": "A shark's tooth: a small, serrated edge.",
+	&"whale_oil": "Oil rendered from a whale.",
+	&"scales": "Scales from a fish.",
+	&"fish_meat": "Raw meat from anything in the sea.",
 	&"clay": "Wet dirt, worked smooth. Shapes into bowls and cups.",
 	&"water": "Any filled pitcher or cup of water.",
 	&"fresh_water": "Fresh water: a pitcher filled from a river or lake, or a cup of water.",
@@ -423,6 +495,52 @@ const STACK_MAX := 10000
 
 static func max_stack(id: StringName) -> int:
 	return STACK_MAX if int(def(id).get("stack", 1)) > 1 else 1
+
+const _BASE_MASS := {
+	&"twig": 0.25, &"branch": 1.0, &"wood": 1.0, &"stone": 2.0, &"pebble": 0.2,
+	&"fiber": 0.1, &"yellow_grass": 0.1, &"berries": 0.1, &"bramble": 0.3,
+	&"quartz_shard": 0.2, &"pyrite_nugget": 0.3, &"coke": 1.0, &"rock": 2.0,
+	&"water": 1.0, &"clay": 1.0, &"scrap_ingot": 1.5, &"gear": 0.5,
+	&"rusty_parts": 0.6, &"motor": 3.0, &"battery": 1.0, &"electrical_component": 0.2,
+	&"scrap_sheet": 1.5, &"assorted_metals": 0.8, &"flint": 0.3,
+	&"animal_hide": 1.5, &"animal_bones": 0.8, &"raw_beef": 0.5, &"wool": 0.2,
+	&"feathers": 0.05, &"fur": 0.3, &"fur_coat": 2.0, &"animal_jaw": 0.6,
+	&"shark_tooth": 0.05, &"whale_oil": 1.0, &"scales": 0.05, &"fish_meat": 0.3,
+	&"wires": 0.3, &"electric_parts": 0.15, &"circuitry": 0.1, &"resistor": 0.01,
+	&"transformer": 1.2, &"inductor": 0.05, &"capacitor": 0.02, &"diode": 0.01,
+	&"fuse": 0.01, &"old_bulb": 0.05, &"rubber": 0.3, &"duck_tape": 0.3, &"screws": 0.01,
+	&"spring": 0.02, &"crude_oil": 1.0, &"alternator": 5.0, &"fuel_can": 1.5,
+	&"small_engine": 12.0, &"bare_copper_wire": 0.25,
+}
+static var _mass := {}
+
+static func mass(id: StringName) -> float:
+	if _mass.has(id):
+		return _mass[id]
+	if _BASE_MASS.has(id):
+		_mass[id] = float(_BASE_MASS[id])
+		return _mass[id]
+	_mass[id] = -1.0
+	var m := -1.0
+	for r in HazoCrafting.RECIPES:
+		if StringName(r["out"]) != id:
+			continue
+		var sum := 0.0
+		var ok := true
+		for k in r["in"]:
+			var part := mass(StringName(k))
+			if part < 0.0:
+				ok = false
+				break
+			sum += part * float(r["in"][k])
+		if ok:
+			m = sum / maxf(float(r.get("n", 1)), 1.0)
+			break
+	if m < 0.0:
+		var size := float(def(id).get("size", 0.3))
+		m = maxf(snappedf(size * size * 6.0, 0.05), 0.05)
+	_mass[id] = m
+	return m
 
 static func count_text(n: int) -> String:
 	if n < 10000:

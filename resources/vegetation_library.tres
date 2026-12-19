@@ -436,7 +436,7 @@ points = PackedVector3Array(0.21399152, 0.3853467, -0.018552085, -0.17805575, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_tw8qn"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 0.7368157
 max_scale = 0.7368157
 offset_along_normal = 0.05
@@ -502,7 +502,7 @@ points = PackedVector3Array(-0.10411948, 0.03622309, 0.2729557, 0.25713712, 0.12
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_n2hu3"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 1.3010423
 max_scale = 1.3010423
 offset_along_normal = 0.05
@@ -568,7 +568,7 @@ points = PackedVector3Array(-0.375662, 0.018195763, 0.4273194, -0.45896173, -0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_6tn6r"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 1.975926
 max_scale = 1.975926
 offset_along_normal = 0.05
@@ -634,7 +634,7 @@ points = PackedVector3Array(-0.035758913, 0.47946918, -0.091355376, -0.2984491, 
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_htl6w"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 1.6589314
 max_scale = 1.6589314
 offset_along_normal = 0.05
@@ -700,7 +700,7 @@ points = PackedVector3Array(-0.28444812, 0.39253363, -0.21901037, -0.23531331, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_se8jm"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 2.6008298
 max_scale = 2.6008298
 offset_along_normal = 0.05
@@ -766,7 +766,7 @@ points = PackedVector3Array(-0.4995447, 0.013095632, -0.25108966, 0.3631828, 0.5
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_kcqct"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 2.4017475
 max_scale = 2.4017475
 offset_along_normal = 0.05
@@ -832,7 +832,7 @@ points = PackedVector3Array(-0.54312545, -0.21938483, -0.2545072, 0.30609396, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_i144j"]
 emit_mode = 1
-density = 0.006
+density = 0.0033
 min_scale = 2.4550943
 max_scale = 2.4550943
 offset_along_normal = 0.05
@@ -1632,7 +1632,7 @@ points = PackedVector3Array(0.21399152, 0.3853467, -0.018552085, -0.17805575, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_c7bkb"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 0.7368157
 max_scale = 0.7368157
 offset_along_normal = 0.05
@@ -1698,7 +1698,7 @@ points = PackedVector3Array(-0.10411948, 0.03622309, 0.2729557, 0.25713712, 0.12
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_nnyyj"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 1.2528557
 max_scale = 1.2528557
 offset_along_normal = 0.05
@@ -1764,7 +1764,7 @@ points = PackedVector3Array(-0.375662, 0.018195763, 0.4273194, -0.45896173, -0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_pg1l2"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 1.8561729
 max_scale = 1.8561729
 offset_along_normal = 0.05
@@ -1830,7 +1830,7 @@ points = PackedVector3Array(-0.035758913, 0.47946918, -0.091355376, -0.2984491, 
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_h8ra3"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 1.5313213
 max_scale = 1.5313213
 offset_along_normal = 0.05
@@ -1896,7 +1896,7 @@ points = PackedVector3Array(-0.28444812, 0.39253363, -0.21901037, -0.23531331, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_trr61"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 2.3696449
 max_scale = 2.3696449
 offset_along_normal = 0.05
@@ -1962,7 +1962,7 @@ points = PackedVector3Array(-0.4995447, 0.013095632, -0.25108966, 0.3631828, 0.5
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_5k0uq"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 2.166282
 max_scale = 2.166282
 offset_along_normal = 0.05
@@ -2028,7 +2028,7 @@ points = PackedVector3Array(-0.54312545, -0.21938483, -0.2545072, 0.30609396, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_jcrra"]
 emit_mode = 1
-density = 0.0022857143
+density = 0.0012571429
 min_scale = 2.1966634
 max_scale = 2.1966634
 offset_along_normal = 0.05
@@ -2682,7 +2682,7 @@ points = PackedVector3Array(0.21399152, 0.3853467, -0.018552085, -0.17805575, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_onjlq"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 0.7368157
 max_scale = 0.7368157
 offset_along_normal = 0.05
@@ -2748,7 +2748,7 @@ points = PackedVector3Array(-0.10411948, 0.03622309, 0.2729557, 0.25713712, 0.12
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_gyorm"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 1.2287623
 max_scale = 1.2287623
 offset_along_normal = 0.05
@@ -2814,7 +2814,7 @@ points = PackedVector3Array(-0.375662, 0.018195763, 0.4273194, -0.45896173, -0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_l0fcm"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 1.7962964
 max_scale = 1.7962964
 offset_along_normal = 0.05
@@ -2880,7 +2880,7 @@ points = PackedVector3Array(-0.035758913, 0.47946918, -0.091355376, -0.2984491, 
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_srud1"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 1.4675162
 max_scale = 1.4675162
 offset_along_normal = 0.05
@@ -2946,7 +2946,7 @@ points = PackedVector3Array(-0.28444812, 0.39253363, -0.21901037, -0.23531331, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_exdmh"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 2.2540524
 max_scale = 2.2540524
 offset_along_normal = 0.05
@@ -3012,7 +3012,7 @@ points = PackedVector3Array(-0.4995447, 0.013095632, -0.25108966, 0.3631828, 0.5
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_p8rxb"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 2.0485492
 max_scale = 2.0485492
 offset_along_normal = 0.05
@@ -3078,7 +3078,7 @@ points = PackedVector3Array(-0.54312545, -0.21938483, -0.2545072, 0.30609396, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_oen6u"]
 emit_mode = 1
-density = 0.0011428571
+density = 0.00062857143
 min_scale = 2.067448
 max_scale = 2.067448
 offset_along_normal = 0.05
@@ -4124,7 +4124,7 @@ points = PackedVector3Array(0.15246232, 0.4506743, 0.003371071, -0.22979793, 0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_cv2ha"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 0.56963825
 max_scale = 0.56963825
 offset_along_normal = 0.05
@@ -4171,7 +4171,7 @@ points = PackedVector3Array(0.113117695, 0.41399488, -0.12178888, -0.27924076, -
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_783yu"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 1.0584222
 max_scale = 1.0584222
 offset_along_normal = 0.05
@@ -4218,7 +4218,7 @@ points = PackedVector3Array(-0.3968285, 0.19242169, 0.22050324, 0.26980054, -0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_n4w4h"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 1.2820721
 max_scale = 1.2820721
 offset_along_normal = 0.05
@@ -4265,7 +4265,7 @@ points = PackedVector3Array(-0.03575754, 0.4794829, -0.0913588, -0.2984491, -0.2
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_c6ba0"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 1.3399061
 max_scale = 1.3399061
 offset_along_normal = 0.05
@@ -4312,7 +4312,7 @@ points = PackedVector3Array(-0.27054164, 0.4559643, -0.20523864, 0.3267032, 0.11
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_boh8y"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 1.8893465
 max_scale = 1.8893465
 offset_along_normal = 0.05
@@ -4359,7 +4359,7 @@ points = PackedVector3Array(-0.4995447, 0.013095632, -0.25108966, 0.3631828, 0.5
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_nsfws"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 2.0014563
 max_scale = 2.0014563
 offset_along_normal = 0.05
@@ -4406,7 +4406,7 @@ points = PackedVector3Array(-0.49201962, 0.1410456, -0.2202044, 0.30633083, -0.1
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_himjy"]
 emit_mode = 1
-density = 0.0034285714
+density = 0.0018857142
 min_scale = 1.8837224
 max_scale = 1.8837224
 offset_along_normal = 0.05
@@ -6690,7 +6690,7 @@ points = PackedVector3Array(0.15246232, 0.4506743, 0.003371071, -0.22979793, 0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_a6kls"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 0.6835659
 max_scale = 0.6835659
 offset_along_normal = 0.05
@@ -6737,7 +6737,7 @@ points = PackedVector3Array(0.113117695, 0.41399488, -0.12178888, -0.27924076, -
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_n2cg7"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 1.2907588
 max_scale = 1.2907588
 offset_along_normal = 0.05
@@ -6784,7 +6784,7 @@ points = PackedVector3Array(-0.3968285, 0.19242169, 0.22050324, 0.26980054, -0.0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_kcujq"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 1.5779349
 max_scale = 1.5779349
 offset_along_normal = 0.05
@@ -6831,7 +6831,7 @@ points = PackedVector3Array(-0.03575754, 0.4794829, -0.0913588, -0.2984491, -0.2
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_xm8d8"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 1.6589314
 max_scale = 1.6589314
 offset_along_normal = 0.05
@@ -6878,7 +6878,7 @@ points = PackedVector3Array(-0.27054164, 0.4559643, -0.20523864, 0.3267032, 0.11
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_ittqp"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 2.3489172
 max_scale = 2.3489172
 offset_along_normal = 0.05
@@ -6925,7 +6925,7 @@ points = PackedVector3Array(-0.4995447, 0.013095632, -0.25108966, 0.3631828, 0.5
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_lkuih"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 2.4959335
 max_scale = 2.4959335
 offset_along_normal = 0.05
@@ -6972,7 +6972,7 @@ points = PackedVector3Array(-0.49201962, 0.1410456, -0.2202044, 0.30633083, -0.1
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_37qj4"]
 emit_mode = 1
-density = 0.004285714
+density = 0.0023571427
 min_scale = 2.3546531
 max_scale = 2.3546531
 offset_along_normal = 0.05
@@ -7019,7 +7019,7 @@ points = PackedVector3Array(0.21271856, 0.43319508, 0.030486707, -0.18048623, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_6vhda"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 0.8131114
 max_scale = 0.8131114
 offset_along_normal = 0.05
@@ -7085,7 +7085,7 @@ points = PackedVector3Array(0.16064887, -0.064701326, -0.33969247, -0.107671745,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_dso1t"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 1.5267769
 max_scale = 1.5267769
 offset_along_normal = 0.05
@@ -7151,7 +7151,7 @@ points = PackedVector3Array(-0.37756786, 0.0045287674, 0.42939508, -0.4590319, -
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_0mk6m"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 2.4179788
 max_scale = 2.4179788
 offset_along_normal = 0.05
@@ -7217,7 +7217,7 @@ points = PackedVector3Array(-0.035537798, 0.50080085, -0.091908775, -0.29843038,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_jse83"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 2.1262171
 max_scale = 2.1262171
 offset_along_normal = 0.05
@@ -7283,7 +7283,7 @@ points = PackedVector3Array(-0.28427133, 0.39328364, -0.21893649, 0.29439, 0.107
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_dumeu"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 3.3028207
 max_scale = 3.3028207
 offset_along_normal = 0.05
@@ -7349,7 +7349,7 @@ points = PackedVector3Array(-0.49937618, 0.014147157, -0.25101793, 0.36690012, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_kjjs4"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 3.1197228
 max_scale = 3.1197228
 offset_along_normal = 0.05
@@ -7415,7 +7415,7 @@ points = PackedVector3Array(-0.54303646, -0.21893722, -0.254434, 0.30607802, -0.
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_8pmdy"]
 emit_mode = 1
-density = 0.010714286
+density = 0.005892857
 min_scale = 3.2940621
 max_scale = 3.2940621
 offset_along_normal = 0.05
@@ -9580,7 +9580,7 @@ points = PackedVector3Array(0.21271856, 0.43319508, 0.030486707, -0.18048623, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_r0scv"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 0.7114725
 max_scale = 0.7114725
 offset_along_normal = 0.05
@@ -9646,7 +9646,7 @@ points = PackedVector3Array(0.16064887, -0.064701326, -0.33969247, -0.107671745,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_uvn4k"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 1.2260481
 max_scale = 1.2260481
 offset_along_normal = 0.05
@@ -9712,7 +9712,7 @@ points = PackedVector3Array(-0.37756786, 0.0045287674, 0.42939508, -0.4590319, -
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_fqamx"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 1.8422695
 max_scale = 1.8422695
 offset_along_normal = 0.05
@@ -9778,7 +9778,7 @@ points = PackedVector3Array(-0.035537798, 0.50080085, -0.091908775, -0.29843038,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_4t0fp"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 1.563395
 max_scale = 1.563395
 offset_along_normal = 0.05
@@ -9844,7 +9844,7 @@ points = PackedVector3Array(-0.28427133, 0.39328364, -0.21893649, 0.29439, 0.107
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_2oqia"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 2.3670216
 max_scale = 2.3670216
 offset_along_normal = 0.05
@@ -9910,7 +9910,7 @@ points = PackedVector3Array(-0.49937618, 0.014147157, -0.25101793, 0.36690012, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_ejjtu"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 2.1928487
 max_scale = 2.1928487
 offset_along_normal = 0.05
@@ -9976,7 +9976,7 @@ points = PackedVector3Array(-0.54303646, -0.21893722, -0.254434, 0.30607802, -0.
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_gv54x"]
 emit_mode = 1
-density = 0.0028571428
+density = 0.0015714286
 min_scale = 2.2805045
 max_scale = 2.2805045
 offset_along_normal = 0.05
@@ -10042,7 +10042,7 @@ points = PackedVector3Array(0.21271856, 0.43319508, 0.030486707, -0.18048623, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_57mkg"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 0.6098336
 max_scale = 0.6098336
 offset_along_normal = 0.05
@@ -10108,7 +10108,7 @@ points = PackedVector3Array(0.16064887, -0.064701326, -0.33969247, -0.107671745,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_3dnjn"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 1.0872502
 max_scale = 1.0872502
 offset_along_normal = 0.05
@@ -10174,7 +10174,7 @@ points = PackedVector3Array(-0.37756786, 0.0045287674, 0.42939508, -0.4590319, -
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_mw861"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 1.6695567
 max_scale = 1.6695567
 offset_along_normal = 0.05
@@ -10240,7 +10240,7 @@ points = PackedVector3Array(-0.035537798, 0.50080085, -0.091908775, -0.29843038,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_flyyt"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 1.4383234
 max_scale = 1.4383234
 offset_along_normal = 0.05
@@ -10306,7 +10306,7 @@ points = PackedVector3Array(-0.28427133, 0.39328364, -0.21893649, 0.29439, 0.107
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_y26t8"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 2.2018805
 max_scale = 2.2018805
 offset_along_normal = 0.05
@@ -10372,7 +10372,7 @@ points = PackedVector3Array(-0.49937618, 0.014147157, -0.25101793, 0.36690012, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_68f8i"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 2.0572085
 max_scale = 2.0572085
 offset_along_normal = 0.05
@@ -10438,7 +10438,7 @@ points = PackedVector3Array(-0.54303646, -0.21893722, -0.254434, 0.30607802, -0.
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_ttexr"]
 emit_mode = 1
-density = 0.0037142858
+density = 0.0020428572
 min_scale = 2.1538098
 max_scale = 2.1538098
 offset_along_normal = 0.05
@@ -10774,7 +10774,7 @@ points = PackedVector3Array(0.21271856, 0.43319508, 0.030486707, -0.18048623, -0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_dsnx5"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 0.6098336
 max_scale = 0.6098336
 offset_along_normal = 0.05
@@ -10840,7 +10840,7 @@ points = PackedVector3Array(0.16064887, -0.064701326, -0.33969247, -0.107671745,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_2dhiy"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 1.1566492
 max_scale = 1.1566492
 offset_along_normal = 0.05
@@ -10906,7 +10906,7 @@ points = PackedVector3Array(-0.37756786, 0.0045287674, 0.42939508, -0.4590319, -
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_kq2r1"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 1.8422695
 max_scale = 1.8422695
 offset_along_normal = 0.05
@@ -10972,7 +10972,7 @@ points = PackedVector3Array(-0.035537798, 0.50080085, -0.091908775, -0.29843038,
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_ybdif"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 1.6259308
 max_scale = 1.6259308
 offset_along_normal = 0.05
@@ -11038,7 +11038,7 @@ points = PackedVector3Array(-0.28427133, 0.39328364, -0.21893649, 0.29439, 0.107
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_m1o24"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 2.5321624
 max_scale = 2.5321624
 offset_along_normal = 0.05
@@ -11104,7 +11104,7 @@ points = PackedVector3Array(-0.49937618, 0.014147157, -0.25101793, 0.36690012, 0
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_x4p2g"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 2.396309
 max_scale = 2.396309
 offset_along_normal = 0.05
@@ -11170,7 +11170,7 @@ points = PackedVector3Array(-0.54303646, -0.21893722, -0.254434, 0.30607802, -0.
 
 [sub_resource type="VoxelInstanceGenerator" id="VoxelInstanceGenerator_cmt4u"]
 emit_mode = 1
-density = 0.0025714287
+density = 0.0014142857
 min_scale = 2.533894
 max_scale = 2.533894
 offset_along_normal = 0.05

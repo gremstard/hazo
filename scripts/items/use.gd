@@ -764,7 +764,7 @@ func _physics_process(delta: float) -> void:
 					and HazoBuilding.current != null:
 				HazoBuilding.current.server_damage(int((hit["collider"] as Node).get_meta(&"structure")), 2.0)
 			if not kept:
-				Net.items.drop_at(d["id"], 1, at, [], d.get("state", {}))
+				Net.items.toss(d["id"], 1, at, [], d.get("state", {}))
 		else:
 			d["pos"] = to
 

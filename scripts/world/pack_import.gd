@@ -86,7 +86,7 @@ static func _copy_mesh(mesh: Mesh) -> Mesh:
 		out.surface_set_material(s, src.duplicate() if src != null else null)
 	return out
 
-static func smooth_normals(mesh: Mesh, angle := SMOOTH_ANGLE_DEG) -> Mesh:
+static func smooth_normals(mesh: Mesh, angle := SMOOTH_ANGLE_DEG, across := false) -> Mesh:
 	if mesh == null:
 		return null
 	var cos_limit := cos(deg_to_rad(angle)) - 0.0001
@@ -96,6 +96,10 @@ static func smooth_normals(mesh: Mesh, angle := SMOOTH_ANGLE_DEG) -> Mesh:
 		out.blend_shape_mode = am.blend_shape_mode
 		for b in am.get_blend_shape_count():
 			out.add_blend_shape(am.get_blend_shape_name(b))
+	var shared := {}
+	if across:
+		for s in mesh.get_surface_count():
+			_face_normals(mesh.surface_get_arrays(s), shared)
 	for s in mesh.get_surface_count():
 		var arrays: Array = mesh.surface_get_arrays(s)
 		var blends: Array = mesh.surface_get_blend_shape_arrays(s)
@@ -107,28 +111,10 @@ static func smooth_normals(mesh: Mesh, angle := SMOOTH_ANGLE_DEG) -> Mesh:
 			out.surface_set_material(s, mesh.surface_get_material(s))
 			continue
 		var orig: PackedVector3Array = normals
-		var idx = arrays[Mesh.ARRAY_INDEX]
-		var index: PackedInt32Array
-		if idx == null or (idx as PackedInt32Array).is_empty():
-			index = PackedInt32Array(range(verts.size()))
-		else:
-			index = idx
-
-		var around := {}
-		for i in range(0, index.size() - 2, 3):
-			var ia: int = index[i]
-			var ib: int = index[i + 1]
-			var ic: int = index[i + 2]
-			var fn: Vector3 = (verts[ib] - verts[ia]).cross(verts[ic] - verts[ia])
-			if fn.length_squared() < 1e-14:
-				continue
-			if fn.dot(orig[ia] + orig[ib] + orig[ic]) < 0.0:
-				fn = -fn
-			for v in [ia, ib, ic]:
-				var key := Vector3i((verts[v] * 4096.0).round())
-				if not around.has(key):
-					around[key] = []
-				(around[key] as Array).append(fn)
+		var around := shared
+		if not across:
+			around = {}
+			_face_normals(arrays, around)
 
 		var smooth := PackedVector3Array()
 		smooth.resize(verts.size())
@@ -145,6 +131,33 @@ static func smooth_normals(mesh: Mesh, angle := SMOOTH_ANGLE_DEG) -> Mesh:
 		out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays, blends, {}, flags)
 		out.surface_set_material(s, mesh.surface_get_material(s))
 	return out
+
+static func _face_normals(arrays: Array, around: Dictionary) -> void:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals = arrays[Mesh.ARRAY_NORMAL]
+	if normals == null or (normals as PackedVector3Array).size() != verts.size():
+		return
+	var orig: PackedVector3Array = normals
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	var index: PackedInt32Array
+	if idx == null or (idx as PackedInt32Array).is_empty():
+		index = PackedInt32Array(range(verts.size()))
+	else:
+		index = idx
+	for i in range(0, index.size() - 2, 3):
+		var ia: int = index[i]
+		var ib: int = index[i + 1]
+		var ic: int = index[i + 2]
+		var fn: Vector3 = (verts[ib] - verts[ia]).cross(verts[ic] - verts[ia])
+		if fn.length_squared() < 1e-14:
+			continue
+		if fn.dot(orig[ia] + orig[ib] + orig[ic]) < 0.0:
+			fn = -fn
+		for v in [ia, ib, ic]:
+			var key := Vector3i((verts[v] * 4096.0).round())
+			if not around.has(key):
+				around[key] = []
+			(around[key] as Array).append(fn)
 
 static func outline_material() -> ShaderMaterial:
 	if _outline_mat == null:

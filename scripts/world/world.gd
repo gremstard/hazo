@@ -41,6 +41,7 @@ var building_node: HazoBuilding
 var worked_node: HazoWorked
 var bodies_node: HazoBodies
 var loot_node: HazoLoot
+var animals: HazoAnimals
 var _restored_ground := {}
 const AUTOSAVE := 120.0
 var _autosave_t := 0.0
@@ -116,6 +117,14 @@ func _ready() -> void:
 	loot.biomes = biomes
 	add_child(loot)
 	loot_node = loot
+	var monuments := HazoMonumentSites.new()
+	monuments.name = "Monuments"
+	monuments.biomes = biomes
+	add_child(monuments)
+	animals = HazoAnimals.new()
+	animals.name = "Animals"
+	animals.biomes = biomes
+	add_child(animals)
 	var use := HazoUse.new()
 	use.name = "Use"
 	use.biomes = biomes
@@ -137,6 +146,7 @@ func _ready() -> void:
 		HazoWorldSave.apply(self, wf.state)
 
 	Chat.active = true
+	Voice.active = true
 	Net.register_terrain_editor(_apply_terrain_edit)
 	Net.register_respawner(respawn)
 	HazoMods.world_ready.call_deferred(self, HazoWorldFile.active())
@@ -247,6 +257,7 @@ func _apply_settings() -> void:
 		var roads_img := biomes.roads.bake_map(biomes.map_extent()) if biomes.roads != null else null
 		terrain_material.set_shader_parameter("road_map",
 				ImageTexture.create_from_image(roads_img) if roads_img != null else null)
+		terrain_material.set_shader_parameter("floor_map", HazoMonumentFloor.floor_texture())
 	var water_mat := water.material_override as ShaderMaterial if water != null else null
 	if water_mat != null:
 		water_mat.set_shader_parameter("land_map", ImageTexture.create_from_image(biomes.bake_land_map()))
@@ -667,6 +678,7 @@ func _exit_tree() -> void:
 		current = null
 	_save_world_state()
 	Chat.active = false
+	Voice.active = false
 	Net.register_terrain_editor(Callable())
 	Net.register_respawner(Callable())
 

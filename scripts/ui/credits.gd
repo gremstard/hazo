@@ -14,6 +14,10 @@ const SECTIONS := [
 		["Modular Terrain Collection (shells, flowers, rocks...)", "Loafbrr", "CC0"],
 		["Metal fence gate (map-edge barricade)", "All Fences pack", "CC0"],
 		["Crate, army chest, barrel, cardboard boxes (roadside loot)", "Quaternius", "CC0"],
+		["Ultimate Animated Animals (land animals)", "Quaternius", "CC0"],
+		["Animated Fish Pack (sea animals)", "Quaternius", "CC0"],
+		["Farm Animals Animated (cow, sheep)", "Quaternius", "CC0"],
+		["American Robin (Low Poly Birds sample)", "Soltorch Games", "free sample licence"],
 		["Oil drum (roadside loot)", "3dmodelscc0", "CC0"],
 		["Player character (CNT)", "the HAZO developer", ""],
 	]],
@@ -25,6 +29,11 @@ const SECTIONS := [
 	["Type and music", [
 		["Not Jam Font Pack (Mono Clean, Giant UI)", "Not Jam", "CC0"],
 		["Not Jam Music Packs 1 and 2", "Not Jam", "CC0"],
+	]],
+	["Sounds", [
+		["Universal UI Soundpack (menus)", "Nathan Gibson", "CC BY 4.0"],
+		["40 Free PSX Footsteps (footsteps)", "", "royalty free"],
+		["FreeSFX (pickup, landing, splash)", "", "CC0"],
 	]],
 	["Code", [
 		["Made with Claude (AI) for code", "Anthropic", ""],
@@ -49,7 +58,7 @@ static func build() -> Control:
 		box.add_child(UiKit.spacer(8))
 		box.add_child(UiKit.title(section[0], 22))
 		for e in section[1]:
-			var line: String = "%s  -  %s" % [e[0], e[1]]
+			var line: String = str(e[0]) if str(e[1]).is_empty() else "%s  -  %s" % [e[0], e[1]]
 			if not str(e[2]).is_empty():
 				line += "  (%s)" % e[2]
 			box.add_child(_line(line))

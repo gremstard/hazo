@@ -342,6 +342,8 @@ func _fill_preview() -> void:
 		return
 	var id: StringName = r["out"]
 	_name.text = HazoItems.display_name(id) + ("  ×%d" % int(r["n"]) if int(r["n"]) > 1 else "")
+	for also in r.get("also", {}):
+		_name.text += " + " + HazoItems.display_name(also)
 	_desc.text = HazoItems.description(id)
 	var look := HazoItems.look(id)
 	_model.mesh = look.get("mesh")
@@ -420,6 +422,8 @@ func _on_started(id: String, times: int, secs: float) -> void:
 func _on_finished(_id: String, made: int) -> void:
 	var was_busy := not _busy.is_empty()
 	_busy = {}
+	if made > 0:
+		UiSounds.play("crafted")
 	if was_busy and made > 0 and _close_after and hud != null:
 		_close_after = false
 		hud.close()
@@ -495,6 +499,8 @@ class HazoRecipeRow extends Control:
 		var title := HazoItems.display_name(recipe["out"])
 		if int(recipe["n"]) > 1:
 			title += "  ×%d" % int(recipe["n"])
+		for also in recipe.get("also", {}):
+			title += " + " + HazoItems.display_name(also)
 		var x := s + 12.0 * u
 		var fs := int(17.0 * u)
 		var room := size.x - x - 6.0 * u

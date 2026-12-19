@@ -2,25 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbrqrxui72iac"
-path.s3tc="res://.godot/imported/cnt_Gradient Pallete.png-4b434b4c9039dd34e68bfccfd4f6b138.s3tc.ctex"
-path.etc2="res://.godot/imported/cnt_Gradient Pallete.png-4b434b4c9039dd34e68bfccfd4f6b138.etc2.ctex"
+uid="uid://d12p3okhml0yv"
+path="res://.godot/imported/cnt_AA-texture-.jpg-2cf4a05136e1f7b7eec1393aa992ae10.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "09ce4991aea43c9cbc1cd97fd8e45286"
+"md5": "5bf2f6c1d329c1f97559796417bc8ed9"
 }
 
 [deps]
 
-source_file="res://assets/cnt_Gradient Pallete.png"
-dest_files=["res://.godot/imported/cnt_Gradient Pallete.png-4b434b4c9039dd34e68bfccfd4f6b138.s3tc.ctex", "res://.godot/imported/cnt_Gradient Pallete.png-4b434b4c9039dd34e68bfccfd4f6b138.etc2.ctex"]
+source_file="res://assets/cnt_AA-texture-.jpg"
+dest_files=["res://.godot/imported/cnt_AA-texture-.jpg-2cf4a05136e1f7b7eec1393aa992ae10.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -42,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

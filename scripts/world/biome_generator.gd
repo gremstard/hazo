@@ -117,6 +117,10 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 	var paints := PackedByteArray()
 	paints.resize(size.x * size.z)
 	var grow := float(step) * 0.5 if step > 1 else 0.0
+	var veg := step == 1 << VEGETATION_LOD and not biomes.flat and biomes.caves_enabled
+	var zones_pad := PackedByteArray()
+	if veg:
+		zones_pad.resize(pad * pad_z)
 	var min_h := INF
 	var max_h := -INF
 
@@ -126,18 +130,31 @@ func _column_for(origin: Vector3i, size: Vector3i, step: int,
 			var wx: float = float(origin.x + (px - 1) * step)
 			var hb: Vector4 = biomes.column(wx, wz, grow)
 			heights[pz * pad + px] = hb.x
+			if veg:
+				zones_pad[pz * pad + px] = int(hb.y)
 			var inside: bool = px > 0 and px <= size.x and pz > 0 and pz <= size.z
 			if inside:
 				var amount := clampi(int(round(hb.w * 15.0)), 0, 15)
 				if amount > 0:
 					paints[(pz - 1) * size.x + (px - 1)] = (int(hb.z) << 4) | amount
-				var zone := int(hb.y)
-				if step == 1 << VEGETATION_LOD and not biomes.flat and biomes.cave_mouth(wx, wz, hb.x,
-						biomes.cave_profile(zone)):
-					zone = HazoBiomes.Zone.UNDERGROUND
-				biome_ids[(pz - 1) * size.x + (px - 1)] = zone
+				biome_ids[(pz - 1) * size.x + (px - 1)] = int(hb.y)
 				min_h = minf(min_h, hb.x)
 				max_h = maxf(max_h, hb.x)
+
+	if veg:
+		var hs := PackedFloat32Array()
+		hs.resize(9)
+		var zs := PackedByteArray()
+		zs.resize(9)
+		for pz in range(1, size.z + 1):
+			for px in range(1, size.x + 1):
+				for k in 9:
+					var i := (pz + k / 3 - 1) * pad + (px + k % 3 - 1)
+					hs[k] = heights[i]
+					zs[k] = zones_pad[i]
+				if biomes.cave_mouth_patch(float(origin.x + (px - 1) * step),
+						float(origin.z + (pz - 1) * step), float(step), hs, zs):
+					biome_ids[(pz - 1) * size.x + (px - 1)] = HazoBiomes.Zone.UNDERGROUND
 
 	var entry := {"heights": heights, "biomes": biome_ids, "paint": paints,
 			"min": min_h, "max": max_h}

@@ -58,6 +58,8 @@ var _hb := PackedFloat32Array()
 var _half := PackedFloat32Array()
 var _shoulder := PackedFloat32Array()
 var _paint := PackedInt32Array()
+var _bare_pad := {}
+var _bare_tiers := {}
 var _cells: Array[PackedInt32Array] = []
 var _cols := 0
 var _rows := 0
@@ -113,7 +115,7 @@ func sample(x: float, z: float, grow := 0.0) -> Vector4:
 func nearest_road(x: float, z: float) -> Vector4:
 	var best := Vector4(x, 0.0, z, INF)
 	for i in _ax.size():
-		if _paint[i] == Paint.NONE:
+		if _paint[i] == Paint.NONE or _bare_pad.has(i):
 			continue
 		var a := Vector2(_ax[i], _az[i])
 		var b := Vector2(_bx[i], _bz[i])
@@ -152,6 +154,7 @@ func bake_map(extent: Vector2) -> Image:
 static func build(b: HazoBiomes) -> HazoRoads:
 	var net := HazoRoads.new()
 	var t0 := Time.get_ticks_msec()
+	net._bare_tiers = HazoMonumentSites.tiers()
 	var g := _Grid.new(b)
 	net._place_sites(b, g)
 	net._connect(b, g)
@@ -350,8 +353,11 @@ func _add_site(pos: Vector3, tier: Tier, land: int, rng: RandomNumberGenerator) 
 			"land": land, "protect": radius + float(t["margin"]),
 			"raiders": rng.randi_range(int(t["raiders"][0]), int(t["raiders"][1])),
 			"kind_roll": rng.randi()})
+	var bare := _bare_tiers.has(int(tier))
+	if bare:
+		_bare_pad[_ax.size()] = true
 	_add_capsule(Vector2(pos.x, pos.z), Vector2(pos.x, pos.z), pos.y, pos.y, radius,
-			float(t["shoulder"]), Paint.NONE)
+			float(t["shoulder"]), Paint.DIRT if bare else Paint.NONE)
 
 var _cand: Array[Vector2i] = []
 var _minis := 0

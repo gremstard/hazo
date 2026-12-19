@@ -10,7 +10,7 @@ const TOOL_ALIASES := {
 	&"sharpener": [&"sharpener", &"scrap_sharpener"],
 }
 
-static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES
+static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES + HazoElectrics.RECIPES + HazoStorage.RECIPES
 
 const _NATURAL := [
 	{"id": "string", "out": &"string", "n": 1, "in": {&"fiber": 3}, "t": 1.5},
@@ -196,6 +196,11 @@ static func craft(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1,
 		var left := inv.add(r["out"], int(r["n"]))
 		if left > 0 and spill is Array:
 			(spill as Array).append([r["out"], left])
+		var also: Dictionary = r.get("also", {})
+		for id in also:
+			var more := inv.add(id, int(also[id]))
+			if more > 0 and spill is Array:
+				(spill as Array).append([id, more])
 		made += 1
 	return made
 
@@ -204,7 +209,13 @@ static func _fits_after(inv: HazoInventory, r: Dictionary) -> bool:
 	probe.from_wire(inv.to_wire())
 	for id in r["in"]:
 		remove(probe, id, int(r["in"][id]))
-	return probe.fits(r["out"], int(r["n"]))
+	if probe.add(r["out"], int(r["n"])) > 0:
+		return false
+	var also: Dictionary = r.get("also", {})
+	for id in also:
+		if probe.add(id, int(also[id])) > 0:
+			return false
+	return true
 
 static func have(inv: HazoInventory, id: StringName) -> int:
 	if id == &"water" or id == &"fresh_water":

@@ -90,6 +90,8 @@ func _local(delta: float) -> void:
 	if building != null and placeable:
 		var cam := get_viewport().get_camera_3d()
 		building.show_ghost(building.aim_spec(id, cam, player) if free and cam != null else {})
+	if building != null and building.linker != null:
+		building.linker.update(id, get_viewport().get_camera_3d(), player, free)
 	_watch_reverse()
 	if not free:
 		return
@@ -108,7 +110,7 @@ func _local(delta: float) -> void:
 		var kind := str(act["act"])
 		if HazoVitals.action_cost(act, player.survival) > 0.0 and not HazoVitals.can_exert(player):
 			continue
-		if kind in ["place", "rotate", "open_sack"]:
+		if kind in ["place", "rotate", "open_sack", "link", "unlink"]:
 			_armed[primary] = false
 		if kind == "draw":
 			if _ammo(act) > 0 and not _drawing:
@@ -156,6 +158,15 @@ func _do(primary: bool, act: Dictionary, kind: String) -> void:
 		"rotate":
 			if HazoBuilding.current != null:
 				HazoBuilding.current.rotate_steps += 1
+			return
+		"link", "unlink":
+			var b := HazoBuilding.current
+			if b != null and b.linker != null:
+				if kind == "link":
+					b.linker.click(player)
+				else:
+					b.linker.back(player)
+				_play("place")
 			return
 		"open_sack":
 			if HazoInventoryHud.current != null:

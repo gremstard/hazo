@@ -165,6 +165,9 @@ func _ready() -> void:
 	held.name = "Held"
 	held.player = self
 	add_child(held)
+	var steps := HazoFootsteps.new()
+	steps.name = "Footsteps"
+	add_child(steps)
 
 	set_process_input(is_local())
 	set_process_unhandled_input(is_local())
@@ -177,6 +180,9 @@ func _ready() -> void:
 		if third_person_camera != null:
 			third_person_camera.current = false
 	_build_nameplate()
+	Net.area_said.connect(func(peer: int, text: String):
+		if peer == owner_peer:
+			show_said(text))
 
 func _build_nameplate() -> void:
 	if is_local():
@@ -191,9 +197,74 @@ func _build_nameplate() -> void:
 	_nameplate.modulate = Color(1, 1, 1, 0.95)
 	_nameplate.outline_modulate = Color(0, 0, 0, 0.85)
 	_nameplate.position = Vector3(0, config.stand_height + 0.35, 0)
+	_nameplate.visibility_range_end = NAME_SEEN
+	_nameplate.visibility_range_end_margin = 2.0
+	_nameplate.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(_nameplate)
 	_refresh_nameplate()
 	Net.roster_changed.connect(_refresh_nameplate)
+
+const NAME_SEEN := 14.0
+const SAID_PX := 0.0011
+const SAID_FONT := 30
+const SAID_WIDTH := 520.0
+var _said: Sprite3D
+var _said_vp: SubViewport
+var said_text := ""
+
+func show_said(text: String) -> void:
+	said_text = text
+	if DisplayServer.get_name() == "headless":
+		return
+	_clear_said()
+	var font := UiKit.font()
+	var tsize := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, SAID_WIDTH,
+			SAID_FONT, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	var pad := Vector2(36, 20)
+	_said_vp = SubViewport.new()
+	_said_vp.transparent_bg = true
+	_said_vp.disable_3d = true
+	_said_vp.size = Vector2i(ceili(tsize.x + pad.x), ceili(tsize.y + pad.y))
+	_said_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel",
+			UiKit.box(Color(0.06, 0.06, 0.08, 0.8), Color(1, 1, 1, 0.18), 2, 0, 0))
+	panel.size = Vector2(_said_vp.size)
+	_said_vp.add_child(panel)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", SAID_FONT)
+	l.add_theme_color_override("font_color", Color(1, 1, 1))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = pad * 0.5
+	l.size = Vector2(tsize.x + 1.0, tsize.y)
+	_said_vp.add_child(l)
+	add_child(_said_vp)
+	_said = Sprite3D.new()
+	_said.name = "Said"
+	_said.texture = _said_vp.get_texture()
+	_said.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_said.fixed_size = true
+	_said.pixel_size = SAID_PX
+	_said.offset = Vector2(0, _said_vp.size.y * 0.5 + (12.0 if is_local() else 78.0))
+	_said.position = Vector3(0, config.stand_height + 0.35, 0)
+	_said.visibility_range_end = Net.AREA_HEARD
+	_said.visible = not is_local() or _third_person
+	add_child(_said)
+	var t := create_tween()
+	t.tween_interval(minf(4.0 + text.length() * 0.07, 14.0))
+	t.tween_property(_said, "modulate:a", 0.0, 0.6)
+	t.tween_callback(_clear_said)
+
+func _clear_said() -> void:
+	if _said != null and is_instance_valid(_said):
+		_said.queue_free()
+	if _said_vp != null and is_instance_valid(_said_vp):
+		_said_vp.queue_free()
+	_said = null
+	_said_vp = null
 
 func _refresh_nameplate() -> void:
 	if _nameplate == null or not is_instance_valid(_nameplate):
@@ -208,14 +279,14 @@ func _toon_character() -> void:
 
 static var _smoothed := {}
 
-static func toon_model(root: Node) -> void:
+static func toon_model(root: Node, across := false) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null:
 			continue
 		var key := mi.mesh.get_instance_id()
 		if not _smoothed.has(key):
-			_smoothed[key] = _PackImport.smooth_normals(mi.mesh, 180.0)
+			_smoothed[key] = _PackImport.smooth_normals(mi.mesh, 180.0, across)
 		mi.mesh = _smoothed[key]
 		for s in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(s)
@@ -437,6 +508,8 @@ func _set_view(third: bool) -> void:
 		camera.make_current()
 	if head_camera != null:
 		head_camera.hide_head = not third
+	if _said != null and is_instance_valid(_said):
+		_said.visible = third
 
 const BTN_JUMP := 1
 const BTN_GEAR := 2
@@ -676,6 +749,32 @@ func _physics_process(delta: float) -> void:
 	_update_animation(delta)
 	_push_camera_state()
 	_draw_embedded()
+	if local:
+		_hide_body_swimming()
+
+const SWIM_HIDE_LAYER := 1 << 18
+var _body_hidden := false
+
+func _hide_body_swimming() -> void:
+	if camera == null or character_root == null:
+		return
+	var hide := state == State.SWIMMING and not _third_person and not is_dead()
+	if hide:
+		_tag_body(character_root)
+	if hide == _body_hidden:
+		return
+	_body_hidden = hide
+	if hide:
+		camera.cull_mask &= ~SWIM_HIDE_LAYER
+	else:
+		camera.cull_mask |= SWIM_HIDE_LAYER
+
+func _tag_body(n: Node) -> void:
+	if n is GeometryInstance3D:
+		var g := n as GeometryInstance3D
+		g.layers = (g.layers & ~1) | SWIM_HIDE_LAYER
+	for c in n.get_children():
+		_tag_body(c)
 
 func _simulate(delta: float) -> void:
 	_gather_input()

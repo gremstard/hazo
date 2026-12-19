@@ -34,7 +34,10 @@ const SCHEMA := {
 			"min": 0.5, "max": 2.2, "step": 0.1, "suffix": "x",
 		},
 		"vsync": {"label": "V-Sync", "type": "bool", "default": true},
-		"fullscreen": {"label": "Fullscreen", "type": "bool", "default": true},
+		"window": {
+			"label": "Window", "type": "enum", "default": 1,
+			"options": ["Windowed", "Fullscreen windowed", "Fullscreen"],
+		},
 	},
 	"controls": {
 		"mouse_sensitivity": {
@@ -62,6 +65,15 @@ const SCHEMA := {
 			"label": "Music volume", "type": "float", "default": 0.6,
 			"min": 0.0, "max": 1.0, "step": 0.05,
 			"hint": "The menu theme, and the odd quiet track out in the world.",
+		},
+		"voice_chat": {
+			"label": "Voice chat", "type": "enum", "default": 0,
+			"options": ["Push to talk", "Open mic", "Off"],
+			"hint": "Players within 45 m hear you, louder the closer they are. Push to talk is B (Controls).",
+		},
+		"voice_volume": {
+			"label": "Voice volume", "type": "float", "default": 0.9,
+			"min": 0.0, "max": 1.0, "step": 0.05,
 		},
 	},
 	"multiplayer": {
@@ -188,7 +200,7 @@ func save_settings() -> void:
 	if err != OK:
 		push_warning("GameSettings: could not save (%d)" % err)
 
-const SETTINGS_VERSION := 2
+const SETTINGS_VERSION := 3
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -203,8 +215,27 @@ func load_settings() -> void:
 		_values[&"video"][&"fullscreen"] = true
 	if version < 2 and is_equal_approx(float(_values[&"video"][&"shadow_distance"]), 110.0):
 		_values[&"video"][&"shadow_distance"] = 420.0
+	if version < 3:
+		var was_full := version < 1 or bool(cfg.get_value("video", "fullscreen", true))
+		_values[&"video"][&"window"] = 1 if was_full else 0
 	if version < SETTINGS_VERSION:
 		save_settings()
+
+func _apply_window(mode: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if mode == 2:
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var borderless := mode == 1
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, borderless)
+	if borderless:
+		var screen := DisplayServer.window_get_current_screen()
+		DisplayServer.window_set_position(DisplayServer.screen_get_position(screen))
+		DisplayServer.window_set_size(DisplayServer.screen_get_size(screen))
 
 func apply_all() -> void:
 	for section in _values:
@@ -214,7 +245,10 @@ func apply_all() -> void:
 
 func _apply_one(section: StringName, key: StringName, value: Variant) -> void:
 	if section == &"audio":
-		var bus := AudioServer.get_bus_index(&"Master" if key == &"master_volume" else HazoMusic.BUS)
+		if key == &"voice_chat":
+			return
+		var name: StringName = {&"master_volume": &"Master", &"voice_volume": &"Voice"}.get(key, HazoMusic.BUS)
+		var bus := AudioServer.get_bus_index(name)
 		if bus >= 0:
 			AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(float(value), 0.0001)))
 			AudioServer.set_bus_mute(bus, float(value) <= 0.001)
@@ -225,12 +259,10 @@ func _apply_one(section: StringName, key: StringName, value: Variant) -> void:
 		&"vsync":
 			DisplayServer.window_set_vsync_mode(
 					DisplayServer.VSYNC_ENABLED if value else DisplayServer.VSYNC_DISABLED)
-		&"fullscreen":
+		&"window":
 			var forced_windowed: bool = "--windowed" in OS.get_cmdline_args() \
 					or "-w" in OS.get_cmdline_args()
-			DisplayServer.window_set_mode(
-					DisplayServer.WINDOW_MODE_FULLSCREEN if value and not forced_windowed
-					else DisplayServer.WINDOW_MODE_WINDOWED)
+			_apply_window(0 if forced_windowed else int(value))
 		&"msaa":
 			var vp := get_viewport()
 			if vp != null:

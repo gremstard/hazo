@@ -228,7 +228,7 @@ func server_drop(peer: int, c: int, i: int, count: int) -> void:
 			drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)
 	_push_inventory(p)
 	var ahead := p.global_position + p.global_transform.basis.z * -0.9
-	drop_slot(s, ahead)
+	toss(s["id"], int(s["n"]), ahead, s.get("c", []), HazoInventory.state_of(s))
 
 func server_remove(key: String) -> void:
 	_remove(key)
@@ -267,6 +267,16 @@ func loose_on_ray(origin: Vector3, dir: Vector3, reach: float, ids: Array) -> St
 			best = it["key"]
 	return best
 
+func toss(id: StringName, n: int, at: Vector3, contents: Array = [], state := {}) -> void:
+	if multiplayer.is_server() and Net.building != null:
+		var fire := _campfire_at(at)
+		if not fire.is_empty():
+			n = HazoFires.feed(fire, id, n)
+			Net.building.ext_changed(fire["id"])
+			if n <= 0:
+				return
+	drop_at(id, n, at, contents, state)
+
 func drop_at(id: StringName, n: int, at: Vector3, contents: Array = [], state := {}) -> void:
 	var key := "d:%d" % _next_drop
 	_next_drop += 1
@@ -280,6 +290,15 @@ func drop_at(id: StringName, n: int, at: Vector3, contents: Array = [], state :=
 	dropped[key] = it
 	_show_drop(it)
 	Net.broadcast_drop(key, it)
+
+func _campfire_at(at: Vector3) -> Dictionary:
+	for p in Net.building.pieces.values():
+		if p.get("type", &"") != &"campfire":
+			continue
+		var d := (p["pos"] as Vector3) - at
+		if Vector2(d.x, d.z).length() <= 0.9 and absf(d.y) <= 2.0:
+			return p
+	return {}
 
 func drop_slot(s: Dictionary, at: Vector3) -> void:
 	if not s.is_empty():

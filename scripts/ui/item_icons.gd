@@ -62,6 +62,21 @@ func render_image(id: StringName, px: int) -> Image:
 	mi.mesh = look["mesh"]
 	vp.add_child(mi)
 	var ab: AABB = look["aabb"]
+	var long := maxf(ab.size.x, maxf(ab.size.y, ab.size.z))
+	var fat := Vector3.ONE
+	var sizes := [ab.size.x, ab.size.y, ab.size.z]
+	sizes.sort()
+	if sizes[1] < long * 0.25:
+		for i in 3:
+			if ab.size[i] < long * 0.999 and ab.size[i] > 0.0:
+				fat[i] = clampf(long / 8.0 / ab.size[i], 1.0, 4.0)
+	if fat != Vector3.ONE:
+		var axis := 0 if ab.size.x == long else (1 if ab.size.y == long else 2)
+		var tilt := Basis(Vector3.FORWARD, deg_to_rad(-45.0)) if axis == 1 \
+				else Basis(Vector3.UP, deg_to_rad(90.0 if axis == 2 else 0.0)) \
+						* Basis(Vector3.FORWARD, deg_to_rad(45.0))
+		mi.transform = Transform3D(tilt * Basis.from_scale(fat), Vector3.ZERO)
+		ab = mi.transform * ab
 	var c := ab.get_center()
 	var r := maxf(ab.size.length() * 0.5, 0.001)
 	var cam := Camera3D.new()

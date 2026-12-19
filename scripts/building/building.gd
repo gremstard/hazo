@@ -34,6 +34,22 @@ const PIECES := {
 	&"fire_table": {"shape": "fire", "hp": 700.0, "size": Vector3(1.1, 0.76, 0.6)},
 	&"furnace": {"shape": "fire", "hp": 900.0, "size": Vector3(0.9, 0.9, 0.8)},
 	&"cast_anvil": {"shape": "station", "hp": 1500.0, "size": Vector3(0.7, 0.5, 0.35)},
+	&"bulb_holder": {"shape": "mount", "hp": 100.0, "size": Vector3(0.16, 0.16, 0.16)},
+	&"switch": {"shape": "mount", "hp": 100.0, "size": Vector3(0.1, 0.05, 0.16)},
+	&"button": {"shape": "mount", "hp": 100.0, "size": Vector3(0.1, 0.05, 0.14)},
+	&"splitter": {"shape": "mount", "hp": 150.0, "size": Vector3(0.28, 0.07, 0.2)},
+	&"merger": {"shape": "mount", "hp": 150.0, "size": Vector3(0.28, 0.07, 0.2)},
+	&"battery_module": {"shape": "station", "hp": 300.0, "size": Vector3(0.4, 0.26, 0.3)},
+	&"generator": {"shape": "station", "hp": 800.0, "size": Vector3(1.0, 0.7, 0.6)},
+	&"grinder": {"shape": "station", "hp": 1500.0, "size": Vector3(0.9, 1.1, 0.8)},
+	&"woven_basket": {"shape": "station", "hp": 80.0, "size": Vector3(0.5, 0.36, 0.5)},
+	&"stick_crate": {"shape": "station", "hp": 150.0, "size": Vector3(0.6, 0.42, 0.6)},
+	&"wooden_box": {"shape": "station", "hp": 300.0, "size": Vector3(0.7, 0.5, 0.5)},
+	&"wooden_chest": {"shape": "station", "hp": 500.0, "size": Vector3(1.0, 0.6, 0.6)},
+	&"scrap_crate": {"shape": "station", "hp": 1000.0, "size": Vector3(0.9, 0.7, 0.7)},
+	&"scrap_locker": {"shape": "station", "hp": 1200.0, "size": Vector3(0.6, 1.8, 0.5)},
+	&"copper_wire": {"shape": "link", "hp": 1.0},
+	&"item_pipe": {"shape": "link", "hp": 1.0},
 }
 
 static func shape_of(type: StringName) -> String:
@@ -45,6 +61,12 @@ var pieces := {}
 var _slots := {}
 var _next_id := 1
 var _nodes := {}
+var _areas := []
+var _areas_dirty := true
+var _pressed := {}
+var _power_tick := 0.0
+var _decay_tick := 0.0
+var linker: HazoLinker
 
 var _ghost: MeshInstance3D
 var _ghost_ok: StandardMaterial3D
@@ -63,6 +85,9 @@ signal door_target_changed
 func _ready() -> void:
 	current = self
 	Net.register_building(self)
+	linker = HazoLinker.new()
+	linker.building = self
+	add_child(linker)
 
 func _exit_tree() -> void:
 	if current == self:
@@ -114,14 +139,27 @@ static func box_for(p: Dictionary) -> Dictionary:
 		"bag":
 			return {"xform": Transform3D(Basis(Vector3.UP, float(p.get("yaw", 0.0))),
 					(p["pos"] as Vector3) + Vector3.UP * 0.07), "size": Vector3(0.8, 0.14, 1.9)}
+		"mount":
+			var sz: Vector3 = PIECES[p["type"]]["size"]
+			var bas := mount_basis(p.get("normal", Vector3.UP), float(p.get("yaw", 0.0)))
+			return {"xform": Transform3D(bas, (p["pos"] as Vector3) + bas.y * sz.y * 0.5), "size": sz}
 	return {}
 
-func check(p: Dictionary) -> String:
-	if not PIECES.has(p.get("type", &"")):
+static func mount_basis(normal: Vector3, yaw: float) -> Basis:
+	var y := normal.normalized() if normal.length() > 0.1 else Vector3.UP
+	var ref := Vector3.UP if absf(y.y) < 0.7 else Vector3.BACK
+	var x := ref.cross(y).normalized()
+	var z := x.cross(y).normalized()
+	return Basis(x, y, z) * Basis(Vector3.UP, yaw)
+
+func check(p: Dictionary, who: String = "") -> String:
+	if not PIECES.has(p.get("type", &"")) or shape_of(p.get("type", &"")) == "link":
 		return "not buildable"
 	var box := box_for(p)
 	if not box.is_empty() and HazoWorld.protected((box["xform"] as Transform3D).origin):
 		return "monument ground"
+	if not box.is_empty() and HazoPower.foreign(self, (box["xform"] as Transform3D).origin, who):
+		return "someone else's grinder"
 	for k in keys_for(p):
 		if _slots.has(k):
 			return "taken"
@@ -138,6 +176,9 @@ func check(p: Dictionary) -> String:
 			why = "" if _ceiling_supported(s) else "nothing holding it"
 		"station", "fire", "bag":
 			why = ""
+		"mount":
+			var rest := int(p.get("rest", -1))
+			why = "" if rest < 0 or pieces.has(rest) else "nothing to hang on"
 	if not why.is_empty():
 		return why
 	return "blocked" if _blocked(p) else ""
@@ -229,20 +270,30 @@ func server_place(peer: int, spec: Dictionary) -> void:
 	var type := StringName(str(spec.get("type", "")))
 	if pl.held_id() != type or not PIECES.has(type):
 		return
+	if shape_of(type) == "link":
+		return
 	var p := {"type": type, "slot": spec.get("slot", Vector3i.ZERO),
 			"axis": clampi(int(spec.get("axis", 0)), 0, 1), "pos": spec.get("pos", Vector3.ZERO),
 			"yaw": float(spec.get("yaw", 0.0)), "hinge": int(spec.get("hinge", 0)) & 3,
 			"open": false, "hp": float(PIECES[type]["hp"])}
-	if shape_of(type) == "bag":
-		p["owner"] = HazoWorldSave.player_name(peer)
+	var who := HazoWorldSave.player_name(peer)
+	p["owner"] = who
+	if shape_of(type) == "mount":
+		var n: Vector3 = spec.get("normal", Vector3.UP)
+		p["normal"] = n.normalized() if n.length() > 0.1 else Vector3.UP
+		p["rest"] = int(spec.get("rest", -1))
 	if HazoFires.is_fire(type):
 		p.merge(HazoFires.fresh(type))
 	elif HazoBench.has_slots(type):
 		p.merge(HazoBench.fresh(type))
+	elif HazoElectrics.is_device(type):
+		p.merge(HazoElectrics.fresh(type))
+	elif HazoStorage.is_storage(type):
+		p.merge(HazoStorage.fresh(type))
 	var centre: Vector3 = (box_for(p)["xform"] as Transform3D).origin
 	if pl.eye_position().distance_to(centre) > SERVER_REACH:
 		return
-	if not check(p).is_empty():
+	if not check(p, who).is_empty():
 		return
 	if HazoCrafting.remove(pl.inventory, type, 1) <= 0:
 		return
@@ -252,29 +303,140 @@ func server_place(peer: int, spec: Dictionary) -> void:
 	_add(p)
 	Net.broadcast_piece(p)
 
+func server_lay(peer: int, spec: Dictionary) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead():
+		return
+	var type := StringName(str(spec.get("type", "")))
+	if not HazoPower.is_link(type) or pl.held_id() != type:
+		return
+	var a := int(spec.get("a", -1))
+	var b := int(spec.get("b", -1))
+	var ap := str(spec.get("ap", ""))
+	var bp := str(spec.get("bp", ""))
+	if a == b or not pieces.has(a) or not pieces.has(b):
+		return
+	var bends: Array = []
+	if not (spec.get("bends", []) is Array) or (spec.get("bends", []) as Array).size() > HazoPower.MAX_BENDS:
+		return
+	for v in spec["bends"]:
+		if not (v is Vector3):
+			return
+		bends.append(v)
+	var pts := []
+	if type == HazoPower.WIRE:
+		var pa: Dictionary = pieces[a]
+		var pb: Dictionary = pieces[b]
+		if not HazoElectrics.ports(pa["type"]).has(ap) or not HazoElectrics.ports(pb["type"]).has(bp):
+			return
+		if HazoElectrics.is_input(ap) == HazoElectrics.is_input(bp):
+			return
+		if HazoElectrics.is_input(ap):
+			var t := a; a = b; b = t
+			var tp := ap; ap = bp; bp = tp
+			bends.reverse()
+		if HazoPower.wire_at(self, a, ap) >= 0 or HazoPower.wire_at(self, b, bp) >= 0:
+			return
+		pts = [HazoPower.port_pos(pieces[a], ap)] + bends + [HazoPower.port_pos(pieces[b], bp)]
+	else:
+		if not HazoPower.pipeable(pieces[a]["type"]) or not HazoPower.pipeable(pieces[b]["type"]) \
+				or HazoPower.piped(self, a, b):
+			return
+		ap = ""
+		bp = ""
+		var ea: Variant = spec.get("ea")
+		var eb: Variant = spec.get("eb")
+		var ca := HazoPower.centre(pieces[a])
+		var cb := HazoPower.centre(pieces[b])
+		if not (ea is Vector3) or (ea as Vector3).distance_to(ca) > HazoPower.PIPE_END:
+			ea = ca
+		if not (eb is Vector3) or (eb as Vector3).distance_to(cb) > HazoPower.PIPE_END:
+			eb = cb
+		pts = [ea] + bends + [eb]
+	if HazoPower.run_length(pts) > HazoPower.MAX_RUN:
+		return
+	var eye := pl.eye_position()
+	if eye.distance_to(pts[0]) > SERVER_REACH + 1.0 and eye.distance_to(pts[pts.size() - 1]) > SERVER_REACH + 1.0:
+		return
+	var who := HazoWorldSave.player_name(peer)
+	for v in pts:
+		if HazoPower.foreign(self, v, who):
+			return
+	var n := HazoPower.cost(pts)
+	if pl.inventory.count_of(type) < n or HazoCrafting.remove(pl.inventory, type, n) < n:
+		return
+	Net.items._push_inventory(pl)
+	var p := {"id": _next_id, "type": type, "a": a, "ap": ap, "b": b, "bp": bp,
+			"pts": pts, "paid": n, "owner": who, "hp": 1.0}
+	_next_id += 1
+	_add(p)
+	Net.broadcast_piece(p)
+
+func server_unlay(peer: int, id: int) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead() or not pieces.has(id) or not HazoPower.is_link(pieces[id]["type"]):
+		return
+	var p: Dictionary = pieces[id]
+	var eye := pl.eye_position()
+	var near := false
+	for v in p.get("pts", []):
+		if eye.distance_to(v) <= SERVER_REACH + 1.0:
+			near = true
+			if HazoPower.foreign(self, v, HazoWorldSave.player_name(peer)):
+				return
+	if not near:
+		return
+	var left := pl.inventory.add(p["type"], int(p.get("paid", 1)))
+	if left > 0 and Net.items != null:
+		Net.items.drop_at(p["type"], left, pl.global_position + Vector3.UP * 0.5)
+	Net.items._push_inventory(pl)
+	_remove(id)
+	Net.broadcast_piece_gone(id)
+
 func server_damage(id: int, amount: float) -> void:
 	if not pieces.has(id) or amount <= 0.0:
 		return
 	var p: Dictionary = pieces[id]
 	p["hp"] = float(p["hp"]) - amount
 	if float(p["hp"]) <= 0.0:
-		if p.get("slots") is Array and Net.items != null:
-			var at: Vector3 = p.get("pos", Vector3.ZERO)
-			for sl in p["slots"]:
-				if not sl.is_empty():
-					Net.items.drop_slot(sl, at + Vector3(randf_range(-0.4, 0.4), 0.3, randf_range(-0.4, 0.4)))
-			Net.ext_close_all(self, id)
-		_remove(id)
-		Net.broadcast_piece_gone(id)
+		server_destroy(id)
+
+func server_destroy(id: int) -> void:
+	if not pieces.has(id):
+		return
+	var p: Dictionary = pieces[id]
+	if p.get("slots") is Array and Net.items != null:
+		var at: Vector3 = HazoPower.centre(p) if p.has("pos") else Vector3.ZERO
+		for sl in p["slots"]:
+			if not sl.is_empty():
+				Net.items.drop_slot(sl, at + Vector3(randf_range(-0.4, 0.4), 0.3, randf_range(-0.4, 0.4)))
+		Net.ext_close_all(self, id)
+	var also := HazoPower.links_on(self, id)
+	for q in pieces.values():
+		if shape_of(q["type"]) == "mount" and int(q.get("rest", -1)) == id:
+			also.append(int(q["id"]))
+	_remove(id)
+	Net.broadcast_piece_gone(id)
+	for other in also:
+		server_destroy(int(other))
 
 func server_toggle_door(peer: int, id: int) -> void:
 	var pl := Session.get_player(peer) as HazoPlayer
 	if pl == null or pl.is_dead() or not pieces.has(id):
 		return
 	var p: Dictionary = pieces[id]
-	if shape_of(p["type"]) != "door":
+	if shape_of(p["type"]) != "door" and not p["type"] in [&"switch", &"button"]:
 		return
 	if pl.global_position.distance_to((box_for(p)["xform"] as Transform3D).origin) > DOOR_REACH + 1.5:
+		return
+	if p["type"] == &"switch":
+		p["on"] = not bool(p.get("on", false))
+		_show(p)
+		Net.broadcast_piece(p)
+		return
+	if p["type"] == &"button":
+		_pressed[id] = HazoPower.PRESS
+		_power_tick = HazoPower.TICK
 		return
 	p["open"] = not bool(p["open"])
 	_show(p)
@@ -310,7 +472,25 @@ func server_open_fire(peer: int, id: int) -> void:
 		return
 	if not ext_reach(id, pl):
 		return
+	if not HazoStorage.may_open(pieces[id], HazoWorldSave.player_name(peer)):
+		return
 	Net.ext_open(peer, self, id)
+
+func server_lock(peer: int, id: int) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead() or not pieces.has(id) or not HazoStorage.is_storage(pieces[id]["type"]):
+		return
+	var who := HazoWorldSave.player_name(peer)
+	var p: Dictionary = pieces[id]
+	if who.is_empty() or str(p.get("owner", "")) != who or not ext_reach(id, pl):
+		return
+	p["locked"] = not bool(p.get("locked", false))
+	if bool(p["locked"]):
+		for other in Net._ext.keys():
+			var key: Variant = Net.ext_key(int(other), self)
+			if key != null and int(key) == id and HazoWorldSave.player_name(int(other)) != who:
+				Net.ext_close(int(other))
+	ext_changed(id)
 
 func ext_slots(id: Variant) -> Array:
 	return pieces[id]["slots"] if pieces.has(id) and pieces[id].get("slots") is Array else []
@@ -325,17 +505,30 @@ func ext_accepts(id: Variant, i: int, item: StringName) -> bool:
 	return pieces.has(id) and container_accepts(pieces[id]["type"], i, item)
 
 static func has_container(type: StringName) -> bool:
-	return HazoFires.is_fire(type) or HazoBench.has_slots(type)
+	return HazoFires.is_fire(type) or HazoBench.has_slots(type) or HazoElectrics.has_slots(type) \
+			or HazoStorage.is_storage(type)
 
 static func container_accepts(type: StringName, i: int, item: StringName) -> bool:
+	if HazoStorage.is_storage(type):
+		return true
 	if HazoFires.is_fire(type):
 		return HazoFires.accepts(type, i, item)
+	if HazoElectrics.has_slots(type):
+		return HazoElectrics.accepts(type, i, item)
 	return HazoBench.accepts(type, i, item)
 
 static func container_hints(type: StringName) -> Array:
+	if HazoStorage.is_storage(type):
+		return []
+	if HazoElectrics.has_slots(type):
+		return HazoElectrics.hints(type)
 	return HazoFires.hints(type) if HazoFires.is_fire(type) else HazoBench.hints(type)
 
 static func container_ghosts(type: StringName) -> Array:
+	if HazoStorage.is_storage(type):
+		return []
+	if HazoElectrics.has_slots(type):
+		return HazoElectrics.ghosts(type)
 	return [] if HazoFires.is_fire(type) else HazoBench.ghosts(type)
 
 func ext_changed(id: Variant) -> void:
@@ -367,6 +560,28 @@ func _tick_fires(delta: float) -> void:
 		if HazoFires.is_fire(p["type"]) and bool(p.get("lit", false)):
 			if HazoFires.tick(p, dt):
 				ext_changed(p["id"])
+
+func _tick_power(delta: float) -> void:
+	_power_tick += delta
+	if _power_tick < HazoPower.TICK:
+		return
+	var dt := _power_tick
+	_power_tick = 0.0
+	for id in _pressed.keys():
+		_pressed[id] = float(_pressed[id]) - dt
+		if float(_pressed[id]) <= 0.0 or not pieces.has(id):
+			_pressed.erase(id)
+	for id in HazoPower.tick(self, dt, _pressed):
+		ext_changed(id)
+
+func _tick_decay(delta: float) -> void:
+	_decay_tick += delta
+	if _decay_tick < HazoDecay.TICK:
+		return
+	var dt := _decay_tick
+	_decay_tick = 0.0
+	for id in HazoDecay.tick(self, dt):
+		server_destroy(int(id))
 
 func state() -> Array:
 	return pieces.values()
@@ -405,10 +620,19 @@ func _add(p: Dictionary) -> void:
 		HazoFires.pad(p)
 	elif HazoBench.has_slots(p.get("type", &"")):
 		HazoBench.pad(p)
+	elif HazoElectrics.is_device(p.get("type", &"")):
+		for k in HazoElectrics.fresh(p["type"]):
+			if not p.has(k):
+				p[k] = HazoElectrics.fresh(p["type"])[k]
+	elif HazoStorage.is_storage(p.get("type", &"")):
+		for k in HazoStorage.fresh(p["type"]):
+			if not p.has(k):
+				p[k] = HazoStorage.fresh(p["type"])[k]
 	pieces[id] = p
 	_next_id = maxi(_next_id, id + 1)
 	for k in keys_for(p):
 		_slots[k] = id
+	_areas_dirty = true
 	_show(p)
 
 func _remove(id: int) -> void:
@@ -417,6 +641,8 @@ func _remove(id: int) -> void:
 	for k in keys_for(pieces[id]):
 		_slots.erase(k)
 	pieces.erase(id)
+	_areas_dirty = true
+	_pressed.erase(id)
 	if _nodes.has(id):
 		_nodes[id].queue_free()
 		_nodes.erase(id)
@@ -426,6 +652,12 @@ func _remove(id: int) -> void:
 
 func _show(p: Dictionary) -> void:
 	var id := int(p["id"])
+	if shape_of(p["type"]) == "link":
+		if not _nodes.has(id) and not Net.dedicated:
+			var n := HazoPower.link_node(p)
+			add_child(n)
+			_nodes[id] = n
+		return
 	var box := box_for(p)
 	if box.is_empty():
 		return
@@ -451,6 +683,14 @@ func _show(p: Dictionary) -> void:
 		if HazoFires.is_fire(p["type"]):
 			body.add_child(_flame(p["type"], size))
 	var body := root.get_node("Body") as StaticBody3D
+	if HazoElectrics.is_device(p["type"]) and not Net.dedicated:
+		HazoPower.dress(body, p)
+	if HazoStorage.is_storage(p["type"]) and not Net.dedicated:
+		var lock := body.get_node_or_null(^"Padlock") as Node3D
+		if lock == null:
+			lock = HazoStorage.padlock(size)
+			body.add_child(lock)
+		lock.visible = bool(p.get("locked", false))
 	var flame := body.get_node_or_null(^"Flame") as Node3D
 	if flame != null:
 		flame.visible = bool(p.get("lit", false)) and not Net.dedicated
@@ -536,7 +776,7 @@ static func _piece_mesh(type: StringName, size: Vector3) -> Mesh:
 					"color": HazoItems.C_WOOD},
 				{"shape": "box", "size": Vector3(0.9, 0.66, 0.5), "at": Vector3(0, -0.06, 0),
 					"color": HazoItems.C_STONE_DARK}]
-		"station", "fire":
+		"station", "fire", "mount":
 			parts = item_parts
 		"bag":
 			parts = [{"shape": "box", "size": size, "color": col},
@@ -591,6 +831,11 @@ func aim_spec(type: StringName, cam: Camera3D, me: HazoPlayer) -> Dictionary:
 				return {}
 			var yaw := atan2(-flat.x, -flat.z) + PI + rotate_steps * PI * 0.5
 			return {"type": type, "pos": pt, "yaw": snappedf(yaw, PI * 0.5)}
+		"mount":
+			var hc: Object = hit["collider"]
+			var rest := int((hc as Node).get_meta(&"structure")) \
+					if hc is Node and (hc as Node).has_meta(&"structure") else -1
+			return {"type": type, "pos": pt, "normal": n, "yaw": rotate_steps * PI * 0.5, "rest": rest}
 	return {}
 
 func _wall_on_wall(type: StringName, hit: Dictionary) -> Dictionary:
@@ -639,7 +884,7 @@ func show_ghost(spec: Dictionary) -> void:
 	_ghost.visible = true
 	(_ghost.mesh as BoxMesh).size = (box["size"] as Vector3) * 1.01
 	_ghost.global_transform = box["xform"]
-	var ok := check(p).is_empty()
+	var ok := check(p, HazoWorldSave.player_name(multiplayer.get_unique_id())).is_empty()
 	_ghost.material_override = _ghost_ok if ok else _ghost_bad
 	ghost_spec["ok"] = ok
 
@@ -654,6 +899,8 @@ static func _ghost_mat(c: Color) -> StandardMaterial3D:
 func _process(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
 		_tick_fires(delta)
+		_tick_power(delta)
+		_tick_decay(delta)
 	if Net.dedicated:
 		return
 	var cam := get_viewport().get_camera_3d()
@@ -669,7 +916,8 @@ func _process(delta: float) -> void:
 		if not hit.is_empty() and hit["collider"] is Node \
 				and (hit["collider"] as Node).has_meta(&"structure"):
 			var id := int((hit["collider"] as Node).get_meta(&"structure"))
-			if pieces.has(id) and shape_of(pieces[id]["type"]) == "door":
+			if pieces.has(id) and (shape_of(pieces[id]["type"]) == "door" \
+					or pieces[id]["type"] in [&"switch", &"button"]):
 				found = id
 			elif pieces.has(id) and has_container(pieces[id]["type"]):
 				station = id
@@ -685,7 +933,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		Net.toggle_door(door_target)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"interact") and station_target >= 0 and not Chat.typing:
-		if pieces.has(station_target) and HazoBench.tier(pieces[station_target]["type"]) <= 0:
+		if pieces.has(station_target) and not HazoStorage.may_open(pieces[station_target],
+				HazoWorldSave.player_name(multiplayer.get_unique_id())):
+			HazoSfx.play_at(self, "metal", (box_for(pieces[station_target])["xform"] as Transform3D).origin, -8.0)
+		elif pieces.has(station_target) and HazoBench.tier(pieces[station_target]["type"]) <= 0:
 			fire_opened.emit(station_target)
 		else:
 			station_opened.emit(station_target)

@@ -18,6 +18,7 @@ var god := false
 var impact_damage := true
 var frozen := false
 var _drain_fx := 0.0
+const BLINK_MIN_DRAIN := 0.3
 
 func _init(player: HazoPlayer, config: SurvivalConfig) -> void:
 	p = player
@@ -84,6 +85,7 @@ func _tick_needs(delta: float) -> void:
 	if p.net_food <= 0.0:
 		hurt += cfg.starving_damage
 		cause = "starved" if cause.is_empty() else cause
+	var depleted := hurt > 0.0
 	if has(Status.POISON):
 		hurt += cfg.poison_damage
 		cause = "poison"
@@ -108,7 +110,7 @@ func _tick_needs(delta: float) -> void:
 		cause = "bled out"
 	if hurt > 0.0 or stuck:
 		if hurt > 0.0:
-			damage(hurt * delta, cause, true)
+			damage(hurt * delta, cause, true, depleted or hurt >= BLINK_MIN_DRAIN)
 	elif since_hurt >= cfg.heal_delay:
 		p.net_health = minf(cfg.max_health,
 				p.net_health + cfg.regen_per_second * heal_factor(p.net_water, cfg) * delta)
@@ -155,13 +157,13 @@ func spend(amount: float) -> void:
 	if p.net_stamina <= 0.0:
 		p.net_status |= EXHAUSTED
 
-func damage(amount: float, cause: String, drain := false) -> void:
+func damage(amount: float, cause: String, drain := false, blink := true) -> void:
 	if amount <= 0.0 or p.is_dead() or p.is_protected() or god:
 		return
 	since_hurt = 0.0
 	if not drain:
 		Net.hurt_fx(p.owner_peer, false)
-	elif _drain_fx <= 0.0:
+	elif blink and _drain_fx <= 0.0:
 		_drain_fx = HazoHurtFlash.FLASH
 		Net.hurt_fx(p.owner_peer, true)
 	if p.net_health - amount <= 0.0:

@@ -7,6 +7,19 @@ const FUEL := {
 	&"coke": {"burn": 90.0, "heat": 2.5, "cast": true},
 }
 const CHARCOAL := {"burn": 40.0, "heat": 1.5, "cast": true}
+const _KINDLING := {
+	&"twig": {"burn": 6.0, "heat": 0.6},
+	&"branch": {"burn": 20.0, "heat": 0.9},
+	&"pole": {"burn": 60.0, "heat": 1.0, "then": &"charcoal"},
+}
+
+static func fuel_of(id: StringName) -> Dictionary:
+	if id == &"charcoal":
+		return CHARCOAL
+	return FUEL.get(id, _KINDLING.get(id, {}))
+
+static func is_fuel(id: StringName) -> bool:
+	return FUEL.has(id) or _KINDLING.has(id)
 
 const COOK := {&"clay": &"baked_clay", &"water": &"fresh_water"}
 const COOK_SECONDS := 12.0
@@ -67,7 +80,7 @@ static func accepts(type: StringName, i: int, id: StringName) -> bool:
 		return false
 	match str(roles[i]):
 		"fuel":
-			return FUEL.has(id)
+			return is_fuel(id)
 		"crucible":
 			return id == &"crucible"
 		"metal":
@@ -78,7 +91,7 @@ static func accepts(type: StringName, i: int, id: StringName) -> bool:
 
 static func cast_fuel(p: Dictionary) -> bool:
 	var f := StringName(p.get("fuel", &""))
-	return f == &"charcoal" or bool(FUEL.get(f, {}).get("cast", false))
+	return f == &"charcoal" or bool(fuel_of(f).get("cast", false))
 
 static func can_melt(p: Dictionary) -> bool:
 	var t: Dictionary = TYPES.get(p["type"], {})
@@ -131,7 +144,7 @@ static func tick(p: Dictionary, dt: float) -> bool:
 	p["burn"] = float(p.get("burn", 0.0)) - dt
 	if float(p["burn"]) <= 0.0:
 		changed = true
-		var then := StringName(FUEL.get(StringName(p.get("fuel", &"")), {}).get("then", &""))
+		var then := StringName(fuel_of(StringName(p.get("fuel", &""))).get("then", &""))
 		if then == &"charcoal":
 			p["fuel"] = &"charcoal"
 			p["burn"] = float(CHARCOAL["burn"])
@@ -229,7 +242,7 @@ static func _take_fuel(p: Dictionary) -> bool:
 	if i < 0:
 		return false
 	var s: Dictionary = p["slots"][i]
-	var f: Dictionary = FUEL[s["id"]]
+	var f: Dictionary = fuel_of(s["id"])
 	s["n"] = int(s["n"]) - 1
 	if int(s["n"]) <= 0:
 		p["slots"][i] = {}
@@ -245,7 +258,46 @@ static func _first(p: Dictionary, role: String) -> int:
 		if roles[i] != role or i >= slots.size() or slots[i].is_empty():
 			continue
 		var id: StringName = slots[i]["id"]
-		if (role == "fuel" and FUEL.has(id)) or (role == "metal" and METAL.has(id)) \
+		if (role == "fuel" and is_fuel(id)) or (role == "metal" and METAL.has(id)) \
 				or (role == "cook" and COOK.has(id)):
 			return i
 	return -1
+
+static func feed(p: Dictionary, id: StringName, n: int) -> int:
+	if p.get("type", &"") != &"campfire" or n <= 0:
+		return n
+	if is_fuel(id):
+		return _add_fuel(p, id, n)
+	var amount := HazoItems.mass(id) * float(n)
+	var into := StringName()
+	var fi := _first(p, "fuel")
+	if fi >= 0:
+		into = p["slots"][fi]["id"]
+	if into != &"":
+		_add_fuel(p, into, roundi(amount))
+	elif bool(p.get("lit", false)) and not StringName(p.get("fuel", &"")).is_empty():
+		p["burn"] = float(p.get("burn", 0.0)) \
+				+ amount * float(fuel_of(StringName(p["fuel"])).get("burn", 0.0))
+	return 0
+
+static func _add_fuel(p: Dictionary, id: StringName, n: int) -> int:
+	var roles := roles_of(p["type"])
+	var slots: Array = p["slots"]
+	var cap := HazoItems.max_stack(id)
+	for pass_ in 2:
+		for i in roles.size():
+			if n <= 0:
+				return 0
+			if roles[i] != "fuel" or i >= slots.size():
+				continue
+			var s: Dictionary = slots[i]
+			if pass_ == 0 and not s.is_empty() and StringName(s["id"]) == id:
+				var room := cap - int(s["n"])
+				var put := mini(room, n)
+				s["n"] = int(s["n"]) + put
+				n -= put
+			elif pass_ == 1 and s.is_empty():
+				var put := mini(cap, n)
+				slots[i] = {"id": id, "n": put}
+				n -= put
+	return n

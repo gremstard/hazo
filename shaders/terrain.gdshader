@@ -21,6 +21,8 @@ uniform vec4 seabed_tint : source_color = vec4(0.62, 0.58, 0.45, 1.0);
 uniform vec4 road_tint : source_color = vec4(0.47, 0.46, 0.45, 1.0);
 uniform sampler2D road_map : filter_linear, repeat_disable, hint_default_transparent;
 
+uniform sampler2D floor_map : filter_nearest, repeat_disable;
+
 uniform sampler2D climate_map : filter_linear, repeat_disable;
 uniform vec4 ice_tint : source_color = vec4(0.70, 0.85, 0.93, 1.0);
 uniform vec4 ice_deep_tint : source_color = vec4(0.42, 0.62, 0.76, 1.0);
@@ -101,14 +103,18 @@ void fragment() {
 	w /= total;
 
 	float n_soil = soil_patch(world_pos.xz);
+	float w_soil = soil_fade_of(n_soil, soil_patch(world_pos.xz + vec2(SOIL_STEP, 0.0)),
+			soil_patch(world_pos.xz + vec2(0.0, SOIL_STEP)));
 	float speckle = texture(ground_texture, world_pos.xz * 0.35).r;
 	vec3 gravel = SOIL_GRAVEL * (0.82 + speckle * 0.36);
 	float n_coast = soil_coast_patch(world_pos.xz);
-	vec3 coast = mix(SOIL_DIRT, gravel, soil_blend(SOIL_COAST_DIRT_BELOW, n_coast));
-	coast = mix(coast, sand_tint.rgb, soil_blend(SOIL_COAST_SAND_ABOVE, n_coast));
-	vec3 grassy = mix(grass_tint.rgb, SOIL_DIRT, soil_blend(SOIL_GRASS_DIRT_ABOVE, n_soil));
-	vec3 mount = mix(rock_tint.rgb, SOIL_DIRT, soil_blend(SOIL_MOUNT_SOIL_ABOVE, n_soil));
-	mount = mix(mount, grass_tint.rgb, soil_blend(SOIL_MOUNT_GRASS_ABOVE, n_soil));
+	float w_coast = soil_fade_of(n_coast, soil_coast_patch(world_pos.xz + vec2(SOIL_STEP, 0.0)),
+			soil_coast_patch(world_pos.xz + vec2(0.0, SOIL_STEP)));
+	vec3 coast = mix(SOIL_DIRT, gravel, soil_blend(SOIL_COAST_DIRT_BELOW, n_coast, w_coast));
+	coast = mix(coast, sand_tint.rgb, soil_blend(SOIL_COAST_SAND_ABOVE, n_coast, w_coast));
+	vec3 grassy = mix(grass_tint.rgb, SOIL_DIRT, soil_blend(SOIL_GRASS_DIRT_ABOVE, n_soil, w_soil));
+	vec3 mount = mix(rock_tint.rgb, SOIL_DIRT, soil_blend(SOIL_MOUNT_SOIL_ABOVE, n_soil, w_soil));
+	mount = mix(mount, grass_tint.rgb, soil_blend(SOIL_MOUNT_GRASS_ABOVE, n_soil, w_soil));
 	vec3 col = grassy * w.r
 			+ coast * w.g
 			+ desert_tint.rgb * w.b
@@ -132,6 +138,19 @@ void fragment() {
 
 	float road = smoothstep(0.433, 0.567, road_px.r);
 	col = mix(col, road_tint.rgb * (0.88 + speckle * 0.24), road);
+
+	int floor_count = int(texelFetch(floor_map, ivec2(4, 2), 0).r);
+	for (int i = 0; i < floor_count; i++) {
+		vec4 fr = texelFetch(floor_map, ivec2(i, 0), 0);
+		vec4 ft = texelFetch(floor_map, ivec2(i, 1), 0);
+		vec2 fd = world_pos.xz - fr.xy;
+		vec2 fl = vec2(fd.x * ft.x + fd.y * ft.y, -fd.x * ft.y + fd.y * ft.x);
+		vec2 fe = fr.zw - abs(fl);
+		float edge = min(fe.x, fe.y);
+		float fm = clamp(edge / max(fwidth(edge), 0.001) + 0.5, 0.0, 1.0)
+				* (1.0 - smoothstep(1.0, 1.6, abs(world_pos.y - ft.w))) * (1.0 - v_under);
+		col = mix(col, texelFetch(floor_map, ivec2(clamp(int(ft.z), 0, 3), 2), 0).rgb * (0.88 + speckle * 0.24), fm);
+	}
 
 	float ice = texture(climate_map, clamp(uv, vec2(0.0), vec2(1.0))).g * (1.0 - v_under);
 	vec3 ice_col = mix(ice_deep_tint.rgb, ice_tint.rgb,

@@ -591,9 +591,9 @@ func cave_profile(zone: int) -> Vector3:
 	return Vector3(1.0, 1.0, 1.0)
 
 func has_entrance(x: float, z: float) -> bool:
-	if on_road(x, z, 0.05):
+	if _entrance.get_noise_2d(x, z) * 0.5 + 0.5 <= entrance_threshold:
 		return false
-	return _entrance.get_noise_2d(x, z) * 0.5 + 0.5 > entrance_threshold
+	return not on_road(x, z, 0.05)
 
 func on_road(x: float, z: float, at_least := 0.5) -> bool:
 	return roads != null and roads.sample(x, z).x > at_least
@@ -629,6 +629,53 @@ func cave_mouth(x: float, z: float, surface_h: float, profile: Vector3) -> bool:
 		if cave_sdf(x, surface_h - d, z, surface_h, profile, true) > -2.5:
 			return true
 	return false
+
+func cave_mouth_patch(x: float, z: float, step: float, hs: PackedFloat32Array,
+		zs: PackedByteArray) -> bool:
+	if not caves_enabled:
+		return false
+	var profs: Array[Vector3] = []
+	var seen := 0
+	for k in 9:
+		var bit := 1 << int(zs[k])
+		if seen & bit:
+			continue
+		seen |= bit
+		var prof := cave_profile(int(zs[k]))
+		if prof.x > 0.0:
+			profs.append(prof)
+	if profs.is_empty():
+		return false
+	var half := step * 0.5
+	for iz in 3:
+		for ix in 3:
+			var sx: float = x + float(ix - 1) * half
+			var sz: float = z + float(iz - 1) * half
+			if not has_entrance(sx, sz):
+				continue
+			var u0 := 0 if ix == 0 else 1
+			var v0 := 0 if iz == 0 else 1
+			var fu := 0.0 if ix == 1 else 0.5
+			var fv := 0.0 if iz == 1 else 0.5
+			if ix == 1:
+				u0 = 1
+			if iz == 1:
+				v0 = 1
+			var h: float
+			if fu == 0.0 and fv == 0.0:
+				h = hs[4]
+			else:
+				var u1 := mini(u0 + 1, 2)
+				var v1 := mini(v0 + 1, 2)
+				h = lerpf(lerpf(hs[v0 * 3 + u0], hs[v0 * 3 + u1], fu),
+						lerpf(hs[v1 * 3 + u0], hs[v1 * 3 + u1], fu), fv)
+			for prof in profs:
+				if cave_sdf(sx, h - 0.5, sz, h, prof, true) > CAVE_MOUTH_MARGIN \
+						or cave_sdf(sx, h - 3.0, sz, h, prof, true) > CAVE_MOUTH_MARGIN:
+					return true
+	return false
+
+const CAVE_MOUTH_MARGIN := -1.5
 
 func map_extent() -> Vector2:
 	return map_size * 0.5 + Vector2.ONE * border_falloff

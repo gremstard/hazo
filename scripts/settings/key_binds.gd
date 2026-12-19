@@ -12,7 +12,8 @@ const ACTIONS := [
 	[&"use_primary", "Use"], [&"use_secondary", "Use (other)"],
 	[&"block", "Guard / take all"], [&"interact", "Interact"],
 	[&"inventory", "Inventory"], [&"crafting", "Crafting"], [&"open_map", "Map"],
-	[&"chat_open", "Chat"], [&"show_roster", "Players"],
+	[&"chat_open", "Chat"], [&"chat_area", "Area chat"], [&"voice", "Push to talk"],
+	[&"show_roster", "Players"],
 ]
 const FIXED := [["Hotbar slot", "1 - 9"], ["Menu / back", "Esc"]]
 

@@ -24,11 +24,15 @@ const TYPES := {
 const SPECIFIC := {
 	&"industrial": {&"gear": [4, 1, 3], &"pipe": [4, 1, 3], &"rusty_parts": [3, 2, 4],
 		&"scrap_sheet": [3, 2, 4], &"assorted_metals": [3, 2, 4], &"motor": [1, 1, 1],
-		&"blower": [2, 1, 1], &"coke": [3, 3, 8], &"screwdriver": [2, 1, 1], &"filer": [1, 1, 1]},
+		&"blower": [2, 1, 1], &"coke": [3, 3, 8], &"screwdriver": [2, 1, 1], &"filer": [1, 1, 1],
+		&"rubber": [3, 1, 3], &"duck_tape": [2, 1, 1], &"screws": [3, 3, 8], &"spring": [3, 1, 2],
+		&"old_bulb": [1, 1, 1], &"crude_oil": [3, 1, 3]},
 	&"chemical": {&"battery": [4, 1, 3], &"pipe": [3, 1, 2], &"crucible": [2, 1, 1],
 		&"assorted_metals": [2, 1, 3], &"cup": [2, 1, 2]},
 	&"electrical": {&"electrical_component": [5, 1, 3], &"battery": [4, 2, 5], &"motor": [2, 1, 1],
-		&"assorted_metals": [2, 1, 3]},
+		&"assorted_metals": [2, 1, 3], &"wires": [5, 1, 3], &"electric_parts": [4, 1, 2],
+		&"circuitry": [3, 1, 2], &"resistor": [3, 1, 3], &"capacitor": [3, 1, 3], &"diode": [3, 1, 3],
+		&"inductor": [2, 1, 2], &"fuse": [3, 1, 3], &"transformer": [2, 1, 1], &"old_bulb": [2, 1, 2]},
 	&"residential": {&"rope": [3, 1, 2], &"nails": [3, 4, 10], &"cup": [3, 1, 2], &"bowl": [3, 1, 2],
 		&"string": [3, 2, 5], &"sack": [1, 1, 1], &"knife": [1, 1, 1]},
 	&"valuable": {&"refit_battery": [2, 1, 1], &"motor": [2, 1, 1], &"blade": [3, 1, 1],
@@ -37,6 +41,9 @@ const SPECIFIC := {
 		&"rope": [2, 1, 2], &"salvage_machete": [1, 1, 1], &"crossbow": [1, 1, 1]},
 	&"medical": {&"string": [4, 2, 6], &"weave_patch": [3, 1, 2], &"fresh_water": [3, 1, 2],
 		&"berries": [2, 2, 5]},
+	&"automotive": {&"alternator": [2, 1, 1], &"fuel_can": [3, 1, 1], &"small_engine": [1, 1, 1],
+		&"rubber": [3, 1, 3], &"screws": [3, 3, 8], &"spring": [2, 1, 2], &"pipe": [2, 1, 2],
+		&"battery": [3, 1, 3], &"crude_oil": [2, 1, 2], &"wires": [2, 1, 2], &"scrap_sheet": [2, 1, 3]},
 }
 static func kind_of(site: Dictionary) -> StringName:
 	return SPECIFIC.keys()[int(site.get("kind_roll", 0)) % SPECIFIC.size()]
@@ -98,12 +105,31 @@ func _place(roads: HazoRoads) -> void:
 		rng.seed = hash([biomes.seed, "site", si])
 		var n := rng.randi_range(int(t["loot"][0]), int(t["loot"][1]))
 		var c: Vector3 = site["pos"]
+		var marks := HazoMonumentSites.loot_spots(biomes, si)
+		if not marks.is_empty():
+			var mrng := RandomNumberGenerator.new()
+			mrng.seed = hash([biomes.seed, "site_marks", si])
+			for i in range(marks.size() - 1, 0, -1):
+				var j := mrng.randi_range(0, i)
+				var tmp: Array = marks[i]
+				marks[i] = marks[j]
+				marks[j] = tmp
+			n = mini(n, marks.size())
 		for k in n:
-			var a := rng.randf() * TAU
-			var d := sqrt(rng.randf()) * float(site["radius"]) * 0.8
-			var p := Vector2(c.x + cos(a) * d, c.z + sin(a) * d)
+			var pos: Vector3
+			if not marks.is_empty():
+				var m: Vector3 = marks[k][0]
+				var a := rng.randf() * TAU
+				var d := sqrt(rng.randf()) * float(marks[k][1])
+				var p := Vector2(m.x + cos(a) * d, m.z + sin(a) * d)
+				pos = Vector3(p.x, maxf(m.y, biomes.column(p.x, p.y).x), p.y)
+			else:
+				var a := rng.randf() * TAU
+				var d := sqrt(rng.randf()) * float(site["radius"]) * 0.8
+				var p := Vector2(c.x + cos(a) * d, c.z + sin(a) * d)
+				pos = Vector3(p.x, biomes.column(p.x, p.y).x, p.y)
 			var key := "s%d_%d" % [si, k]
-			var spot := {"key": key, "type": _pick(rng, weights), "pos": Vector3(p.x, biomes.column(p.x, p.y).x, p.y),
+			var spot := {"key": key, "type": _pick(rng, weights), "pos": pos,
 					"yaw": rng.randf() * TAU}
 			if rng.randf() < float(t["specific"]):
 				spot["type"] = &"crate"

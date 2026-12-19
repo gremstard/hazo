@@ -14,6 +14,8 @@ signal world_config_received
 var roster: Dictionary = {}
 signal roster_changed
 signal chat_line(text: String)
+signal area_said(peer: int, text: String)
+signal voice_heard(peer: int, data: PackedByteArray)
 
 const NAME_MAX := 16
 const RECONNECT_TRIES := 5
@@ -167,7 +169,17 @@ func local_address() -> String:
 			return a
 	return "127.0.0.1"
 
+const LINK_TIMEOUT_MS := 60000
+
+func _long_timeout(id: int) -> void:
+	if _peer == null:
+		return
+	var link := _peer.get_peer(id)
+	if link != null:
+		link.set_timeout(32, LINK_TIMEOUT_MS / 4, LINK_TIMEOUT_MS)
+
 func _on_peer_connected(id: int) -> void:
+	_long_timeout(id)
 	if multiplayer.is_server():
 		if not roster.has(id):
 			roster[id] = "Player %d" % id
@@ -181,6 +193,7 @@ func _on_peer_disconnected(id: int) -> void:
 		broadcast_system("%s left" % who)
 
 func _on_connected() -> void:
+	_long_timeout(1)
 	joined = true
 	status.emit("Connected")
 	_reconnect_left = RECONNECT_TRIES
@@ -301,6 +314,79 @@ func broadcast_system(text: String) -> void:
 	var line := "* %s" % text
 	receive_chat.rpc(line)
 	chat_line.emit(line)
+
+const AREA_HEARD := 150.0
+
+func send_area(text: String) -> void:
+	var clean := text.strip_edges()
+	if clean.is_empty():
+		return
+	if multiplayer.is_server():
+		_server_area(multiplayer.get_unique_id(), clean)
+	else:
+		say_area.rpc_id(1, clean)
+
+@rpc("any_peer", "call_remote", "reliable")
+func say_area(text: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_area(multiplayer.get_remote_sender_id(), text)
+
+func _server_area(from: int, text: String) -> void:
+	var clean := text.strip_edges().substr(0, 120)
+	var speaker := Session.get_player(from)
+	if clean.is_empty() or speaker == null:
+		return
+	for peer in _peers_near(speaker.global_position, AREA_HEARD, -1):
+		if peer == multiplayer.get_unique_id():
+			area_said.emit(from, clean)
+		else:
+			_area_line.rpc_id(peer, from, clean)
+
+@rpc("authority", "call_remote", "reliable")
+func _area_line(from: int, text: String) -> void:
+	area_said.emit(from, text)
+
+func _peers_near(at: Vector3, dist: float, skip: int) -> Array[int]:
+	var out: Array[int] = []
+	if Session.players == null:
+		return out
+	for c in Session.players.get_children():
+		var peer := int(String(c.name))
+		if peer != skip and peer != 0 and (c as Node3D).global_position.distance_to(at) <= dist:
+			out.append(peer)
+	return out
+
+const VOICE_HEARD := 45.0
+const VOICE_CHANNEL := 3
+
+func send_voice(data: PackedByteArray) -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	if multiplayer.is_server():
+		_server_voice(multiplayer.get_unique_id(), data)
+	else:
+		voice_up.rpc_id(1, data)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", VOICE_CHANNEL)
+func voice_up(data: PackedByteArray) -> void:
+	if not multiplayer.is_server() or data.size() > 4096:
+		return
+	_server_voice(multiplayer.get_remote_sender_id(), data)
+
+func _server_voice(from: int, data: PackedByteArray) -> void:
+	var speaker := Session.get_player(from)
+	if speaker == null or (speaker as HazoPlayer).is_dead():
+		return
+	for peer in _peers_near(speaker.global_position, VOICE_HEARD, from):
+		if peer == multiplayer.get_unique_id():
+			voice_heard.emit(from, data)
+		else:
+			_voice_down.rpc_id(peer, from, data)
+
+@rpc("authority", "call_remote", "unreliable_ordered", VOICE_CHANNEL)
+func _voice_down(from: int, data: PackedByteArray) -> void:
+	voice_heard.emit(from, data)
 
 func collect_world_config() -> Dictionary:
 	var cfg := {}
@@ -842,7 +928,9 @@ func _target_fx(path: NodePath, info: Dictionary) -> void:
 	if n != null and n.has_method(&"hazo_hit_fx"):
 		n.call(&"hazo_hit_fx", info)
 	if use != null:
-		use.show_fx(info.get("point", Vector3.ZERO), info.get("normal", Vector3.UP), "wood_dull")
+		var kind := str(n.call(&"hazo_hit_kind")) if n != null and n.has_method(&"hazo_hit_kind") \
+				else "wood_dull"
+		use.show_fx(info.get("point", Vector3.ZERO), info.get("normal", Vector3.UP), kind)
 		if n != null and n.has_method(&"hazo_hit_sound"):
 			HazoSfx.play_at(use, str(n.call(&"hazo_hit_sound")), info.get("point", Vector3.ZERO), -2.0)
 
@@ -1159,6 +1247,30 @@ func request_place(spec: Dictionary) -> void:
 	if multiplayer.is_server() and building != null:
 		building.server_place(multiplayer.get_remote_sender_id(), spec)
 
+func lay(spec: Dictionary) -> void:
+	if multiplayer.is_server():
+		if building != null:
+			building.server_lay(multiplayer.get_unique_id(), spec)
+	else:
+		request_lay.rpc_id(1, spec)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_lay(spec: Dictionary) -> void:
+	if multiplayer.is_server() and building != null:
+		building.server_lay(multiplayer.get_remote_sender_id(), spec)
+
+func unlay(id: int) -> void:
+	if multiplayer.is_server():
+		if building != null:
+			building.server_unlay(multiplayer.get_unique_id(), id)
+	else:
+		request_unlay.rpc_id(1, id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_unlay(id: int) -> void:
+	if multiplayer.is_server() and building != null:
+		building.server_unlay(multiplayer.get_remote_sender_id(), id)
+
 func toggle_door(id: int) -> void:
 	if multiplayer.is_server():
 		if building != null:
@@ -1170,6 +1282,18 @@ func toggle_door(id: int) -> void:
 func request_door(id: int) -> void:
 	if multiplayer.is_server() and building != null:
 		building.server_toggle_door(multiplayer.get_remote_sender_id(), id)
+
+func lock_container(id: int) -> void:
+	if multiplayer.is_server():
+		if building != null:
+			building.server_lock(multiplayer.get_unique_id(), id)
+	else:
+		request_lock.rpc_id(1, id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_lock(id: int) -> void:
+	if multiplayer.is_server() and building != null:
+		building.server_lock(multiplayer.get_remote_sender_id(), id)
 
 func broadcast_piece(p: Dictionary) -> void:
 	_piece.rpc(p)
