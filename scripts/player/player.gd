@@ -749,32 +749,43 @@ func _physics_process(delta: float) -> void:
 	_update_animation(delta)
 	_push_camera_state()
 	_draw_embedded()
-	if local:
-		_hide_body_swimming()
+	_pose_swim(delta)
 
-const SWIM_HIDE_LAYER := 1 << 18
-var _body_hidden := false
+const SWIM_HEAD_FROM_EYE := Vector3(0.0, -0.14, 0.06)
+const SWIM_TILT := 25.0
+const SWIM_EASE := 6.0
+var _swim_posed := false
+var _swim_at := Vector3.ZERO
+var _swim_xf := Transform3D()
+var _swim_w := 0.0
+var _head_bone := -2
 
-func _hide_body_swimming() -> void:
-	if camera == null or character_root == null:
+func _pose_swim(delta: float) -> void:
+	if character_root == null or skeleton == null or _crawl_posed:
 		return
-	var hide := state == State.SWIMMING and not _third_person and not is_dead()
-	if hide:
-		_tag_body(character_root)
-	if hide == _body_hidden:
+	if not _root_rest_set:
+		_root_rest = character_root.transform
+		_root_rest_set = true
+	var on := state == State.SWIMMING and not is_dead()
+	if not on and _swim_w <= 0.0:
+		if _swim_posed:
+			_swim_posed = false
+			character_root.transform = _root_rest
 		return
-	_body_hidden = hide
-	if hide:
-		camera.cull_mask &= ~SWIM_HIDE_LAYER
-	else:
-		camera.cull_mask |= SWIM_HIDE_LAYER
-
-func _tag_body(n: Node) -> void:
-	if n is GeometryInstance3D:
-		var g := n as GeometryInstance3D
-		g.layers = (g.layers & ~1) | SWIM_HIDE_LAYER
-	for c in n.get_children():
-		_tag_body(c)
+	if _head_bone == -2:
+		_head_bone = skeleton.find_bone(&"Head")
+	if _head_bone < 0:
+		return
+	if on:
+		var to_root := character_root.global_transform.affine_inverse() * skeleton.global_transform
+		var head_in_root: Vector3 = to_root * skeleton.get_bone_global_pose(_head_bone).origin
+		var basis := Basis(Vector3.RIGHT, deg_to_rad(SWIM_TILT)) * _root_rest.basis
+		var want := Vector3(0.0, _eye_height, 0.0) + SWIM_HEAD_FROM_EYE - basis * head_in_root
+		_swim_at = want if _swim_w <= 0.0 else _swim_at.lerp(want, 1.0 - exp(-SWIM_EASE * delta))
+		_swim_xf = Transform3D(basis, _swim_at)
+	_swim_w = move_toward(_swim_w, 1.0 if on else 0.0, delta * 4.0)
+	_swim_posed = true
+	character_root.transform = _root_rest.interpolate_with(_swim_xf, smoothstep(0.0, 1.0, _swim_w))
 
 func _simulate(delta: float) -> void:
 	_gather_input()
