@@ -434,7 +434,7 @@ static func slot_lines(s: Dictionary) -> PackedStringArray:
 			return PackedStringArray(["An alloy's recipe. Left click with it in hand to read it."])
 		return PackedStringArray([HazoAlloys.recipe_text(key) + ".",
 				"Give it to someone to teach them the name."])
-	if HazoGuns.is_gun(s["id"]):
+	if HazoGuns.is_gun(s["id"]) or HazoGuns.is_mag(s["id"]):
 		var lines := info_lines(s["id"])
 		lines.insert(mini(1, lines.size()), HazoGuns.info(s))
 		return lines

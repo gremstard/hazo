@@ -133,6 +133,8 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 		return
 	var id := p.held_id()
 	var act := crawl_act(id, HazoItems.action(id, primary), p.is_crawling())
+	if bool(extra.get("reload", false)) and HazoGuns.is_gun(id):
+		act = HazoGuns.RELOAD_ACT
 	if act.is_empty():
 		return
 	var now := _now()
@@ -170,9 +172,11 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 		"draw":
 			_shoot(p, id, act, origin, dir, clampf(float(extra.get("draw", 1.0)), 0.0, 1.0))
 		"fire":
-			_fire(p, id, act, origin, dir)
+			_fire(p, id, act, origin, dir, bool(extra.get("aim", false)))
 		"reload":
 			_reload(p, id)
+		"load_mag":
+			_load_mag(p, id)
 		"hit", "jab":
 			_strike(p, act, origin, dir, [0.0], claim)
 		"swing", "swipe":
@@ -778,7 +782,8 @@ func _cool_all(dt: float) -> void:
 				Net.items.server_remove(key)
 				Net.items.drop_at(&"lead_nugget", n, at + Vector3.UP * 0.1)
 
-func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
+func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
+		aimed := false) -> void:
 	var s := _held_slot(p, id)
 	var g := HazoGuns.gun(id)
 	if s.is_empty() or g.is_empty():
@@ -797,6 +802,8 @@ func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir:
 	Net.gun_fx(muzzle, dir, str(id), p.owner_peer)
 	var shot := act.duplicate()
 	shot["armor_mult"] = HazoGuns.ARMOR_WEAK
+	if aimed:
+		shot["spread"] = float(act.get("spread", 1.0)) * float(g.get("aim_spread", 1.0))
 	if bool(g.get("burst", false)):
 		for k in per:
 			if k == 0:
@@ -830,9 +837,21 @@ func _reload(p: HazoPlayer, id: StringName) -> void:
 	var s := _held_slot(p, id)
 	if s.is_empty() or not HazoGuns.is_gun(id):
 		return
-	if HazoGuns.reload_gun(p.inventory, s):
+	var t := HazoGuns.reload_time(p.inventory, s)
+	if t > 0.0 and HazoGuns.reload_gun(p.inventory, s):
+		_ready_at[p.owner_peer] = _now() + t * COOLDOWN_SLACK
 		Net.items._push_inventory(p)
 		Net.gun_fx(p.eye_position() + p.aim_direction() * 0.5, p.aim_direction(), "reload_" + str(id), p.owner_peer)
+
+func _load_mag(p: HazoPlayer, id: StringName) -> void:
+	var s := _held_slot(p, id)
+	if s.is_empty() or not HazoGuns.is_mag(id):
+		return
+	var t := HazoGuns.load_time(p.inventory, s)
+	if t > 0.0 and HazoGuns.load_mag(p.inventory, s):
+		_ready_at[p.owner_peer] = _now() + t * COOLDOWN_SLACK
+		Net.items._push_inventory(p)
+		Net.gun_fx(p.eye_position() + p.aim_direction() * 0.5, p.aim_direction(), "reload_sprayer", p.owner_peer)
 
 static func ammo_for(inv: HazoInventory, ammo: Variant) -> StringName:
 	if ammo is String or ammo is StringName:

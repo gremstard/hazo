@@ -84,11 +84,13 @@ func _draw() -> void:
 		var hb := Rect2(size.x * 0.12, size.y * 0.76, size.x * 0.76, maxf(2.0, size.y * 0.05))
 		draw_rect(hb, Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(hb.position, Vector2(hb.size.x * hk, hb.size.y)), Color(1.0, 0.55, 0.18))
-	if HazoGuns.is_gun(s["id"]) and HazoGuns.capacity(s) > 0:
+	var mag := HazoGuns.is_mag(s["id"])
+	if mag or (HazoGuns.is_gun(s["id"]) and HazoGuns.capacity(s) > 0):
 		var gfs := int(size.y * 0.24)
 		var gat := Vector2(0, size.y - size.y * 0.08)
 		var rounds := str(HazoGuns.loaded(s))
-		var col := Color(1.0, 0.93, 0.6) if HazoGuns.ready_to_fire(s) else Color(0.95, 0.35, 0.25)
+		var live := HazoGuns.loaded(s) > 0 if mag else HazoGuns.ready_to_fire(s)
+		var col := Color(1.0, 0.93, 0.6) if live else Color(0.95, 0.35, 0.25)
 		draw_string_outline(font, gat, rounds, HORIZONTAL_ALIGNMENT_RIGHT, size.x - size.x * 0.1,
 				gfs, 4, Color(0, 0, 0, 0.8))
 		draw_string(font, gat, rounds, HORIZONTAL_ALIGNMENT_RIGHT, size.x - size.x * 0.1, gfs, col)

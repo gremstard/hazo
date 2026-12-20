@@ -84,6 +84,7 @@ func _local(delta: float) -> void:
 	_tick_draw(delta)
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	var free := captured and not Chat.typing and not player.is_dead()
+	_tick_aim(delta, free)
 	for primary in [true, false]:
 		var action := &"use_primary" if primary else &"use_secondary"
 		var down := Input.is_action_pressed(action)
@@ -105,6 +106,9 @@ func _local(delta: float) -> void:
 		return
 	if player.guarding:
 		return
+	if Input.is_action_just_pressed(&"reload") and HazoGuns.is_gun(id):
+		_gun(false, HazoGuns.RELOAD_ACT, "reload", now)
+		return
 	for primary in [true, false]:
 		var action := &"use_primary" if primary else &"use_secondary"
 		if not _armed[primary] or not Input.is_action_pressed(action):
@@ -117,8 +121,13 @@ func _local(delta: float) -> void:
 			continue
 		if kind in ["place", "rotate", "open_sack", "link", "unlink"]:
 			_armed[primary] = false
-		if kind in ["fire", "reload"]:
+		if kind == "aim":
+			continue
+		if kind == "fire":
 			_gun(primary, act, kind, now)
+			return
+		if kind == "load_mag":
+			_load_mag(primary, now)
 			return
 		if kind == "draw":
 			if _ammo(act) > 0 and not _drawing:
@@ -145,14 +154,13 @@ func _gun(primary: bool, act: Dictionary, kind: String, now: float) -> void:
 	var dir := -cam.global_transform.basis.z
 	var muzzle := cam.global_position + dir * 0.6
 	if kind == "reload":
-		_armed[primary] = false
-		var full := HazoGuns.capacity(s) > 0 and HazoGuns.loaded(s) >= HazoGuns.capacity(s)
-		if full and not s.has("j"):
+		var t := HazoGuns.reload_time(player.inventory, s)
+		if t <= 0.0:
 			return
-		_ready_at = now + float(act.get("cd", 1.0))
+		_ready_at = now + t
 		_play("reload")
 		Net.use.show_gun(muzzle, dir, "reload_" + str(s["id"]))
-		Net.use_item(primary, cam.global_position, dir, {}, {})
+		Net.use_item(primary, cam.global_position, dir, {}, {"reload": true})
 		return
 	if not HazoGuns.ready_to_fire(s):
 		_armed[primary] = false
@@ -166,7 +174,7 @@ func _gun(primary: bool, act: Dictionary, kind: String, now: float) -> void:
 	if not multiplayer.is_server():
 		s["a"] = HazoGuns.loaded(s) - int(g.get("per_shot", 1))
 	Net.use.show_gun(muzzle, dir, str(s["id"]))
-	Net.use_item(primary, cam.global_position, dir, {}, {})
+	Net.use_item(primary, cam.global_position, dir, {}, {"aim": aiming()})
 	_play("shoot")
 	_kick(act)
 	if bool(g.get("burst", false)):
@@ -175,9 +183,50 @@ func _gun(primary: bool, act: Dictionary, kind: String, now: float) -> void:
 				if is_instance_valid(player) and not player.is_dead():
 					_kick(act))
 
+func _load_mag(primary: bool, now: float) -> void:
+	_armed[primary] = false
+	var i := player.held_slot
+	var s: Dictionary = player.inventory.hotbar[i] if i >= 0 and i < player.inventory.hotbar.size() else {}
+	if s.is_empty() or not HazoGuns.is_mag(s["id"]):
+		return
+	var t := HazoGuns.load_time(player.inventory, s)
+	var cam := get_viewport().get_camera_3d()
+	if t <= 0.0 or cam == null:
+		return
+	var dir := -cam.global_transform.basis.z
+	_ready_at = now + t
+	_play("reload")
+	Net.use.show_gun(cam.global_position + dir * 0.5, dir, "reload_sprayer")
+	Net.use_item(primary, cam.global_position, dir, {}, {})
+
 func _kick(act: Dictionary) -> void:
-	var sway := float(act.get("sway", 0.5))
-	player.camera_kick(Vector2(float(act.get("kick", 1.0)) * randf_range(0.8, 1.2), randf_range(-sway, sway)))
+	var aimed := aiming()
+	var sway := float(act.get("sway", 0.5)) * (HazoGuns.AIM_SWAY if aimed else 1.0)
+	var kick := float(act.get("kick", 1.0)) * (HazoGuns.AIM_KICK if aimed else 1.0)
+	player.camera_kick(Vector2(kick * randf_range(0.8, 1.2), randf_range(-sway, sway)))
+
+const AIM_FOV := 0.72
+var _aim := 0.0
+
+func aiming() -> bool:
+	return _aim > 0.5
+
+func _tick_aim(delta: float, free: bool) -> void:
+	var want := free and HazoGuns.is_gun(_shown) and not player.guarding \
+			and Input.is_action_pressed(&"use_secondary")
+	var was := _aim
+	_aim = move_toward(_aim, 1.0 if want else 0.0, delta * 7.0)
+	if arm != null:
+		arm.gun_aim = smoothstep(0.0, 1.0, _aim)
+	if is_equal_approx(was, _aim) and (_aim == 0.0 or _aim == 1.0):
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	if not cam.has_meta(&"hazo_fov"):
+		cam.set_meta(&"hazo_fov", cam.fov)
+	var base := float(cam.get_meta(&"hazo_fov"))
+	cam.fov = lerpf(base, base * AIM_FOV, smoothstep(0.0, 1.0, _aim))
 
 func _watch_reverse() -> void:
 	var now := Time.get_ticks_msec() / 1000.0

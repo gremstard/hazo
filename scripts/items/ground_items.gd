@@ -349,6 +349,8 @@ func drop_everything(p: HazoPlayer) -> void:
 func _push_inventory(p: HazoPlayer) -> void:
 	if p.owner_peer != multiplayer.get_unique_id():
 		Net.send_inventory(p.owner_peer, p.inventory.to_wire())
+	else:
+		p.inventory.changed.emit()
 
 func state() -> Dictionary:
 	return {"taken": taken.keys(), "dropped": dropped.values()}

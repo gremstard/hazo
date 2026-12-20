@@ -26,6 +26,10 @@ var _gun_w := 0.0
 const GUN_UPPER := 196.0
 const GUN_FORE := 182.0
 const GUN_WRIST := 90.0
+var gun_aim := 0.0
+var gun_aim_shoulder := Vector3(-0.18, 0.13, 0.16)
+var gun_aim_upper := 186.0
+var gun_aim_fore := 180.0
 var _aim_w := 0.0
 
 var _weight := 0.0
@@ -341,8 +345,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var th_l := th_u - elbow + swing.y
 	var gw := smoothstep(0.0, 1.0, _gun_w)
 	if gw > 0.0:
-		th_u = lerpf(th_u, GUN_UPPER + swing.x - pitch, gw)
-		th_l = lerpf(th_l, GUN_FORE + swing.y - pitch, gw)
+		var aw := gun_aim if fp else 0.0
+		th_u = lerpf(th_u, lerpf(GUN_UPPER, gun_aim_upper, aw) + swing.x - pitch, gw)
+		th_l = lerpf(th_l, lerpf(GUN_FORE, gun_aim_fore, aw) + swing.y - pitch, gw)
 		swing.w = lerpf(swing.w, GUN_WRIST + swing.w, gw)
 	var d_u := _dir(th_u, fwd, up)
 	var d_l := _dir(th_l, fwd, up)
@@ -352,8 +357,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var g_h := sk.get_bone_global_pose(_hand)
 	if fp:
 		var body_fwd := (to_skel.basis * Vector3.FORWARD).normalized()
-		var shift := (body_fwd.cross(up).normalized() * FP_SHOULDER.x + up * FP_SHOULDER.y
-				+ body_fwd * FP_SHOULDER.z) * _weight
+		var sh := FP_SHOULDER.lerp(gun_aim_shoulder, gun_aim * smoothstep(0.0, 1.0, _gun_w))
+		var shift := (body_fwd.cross(up).normalized() * sh.x + up * sh.y
+				+ body_fwd * sh.z) * _weight
 		g_u.origin += shift
 		g_l.origin += shift
 		g_h.origin += shift

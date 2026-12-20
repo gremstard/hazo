@@ -9,7 +9,7 @@ const ACTIONS := [
 	[&"jump", "Jump / run"], [&"gear_up", "Jog / sprint"],
 	[&"crouch_hold", "Crouch (hold)"], [&"crouch_toggle", "Crouch (toggle)"],
 	[&"crawl", "Crawl (toggle)"], [&"roll", "Roll"],
-	[&"use_primary", "Use"], [&"use_secondary", "Use (other)"],
+	[&"use_primary", "Use"], [&"use_secondary", "Use (other)"], [&"reload", "Reload"],
 	[&"block", "Guard / take all"], [&"interact", "Interact"],
 	[&"inventory", "Inventory"], [&"crafting", "Crafting"], [&"open_map", "Map"],
 	[&"chat_open", "Chat"], [&"chat_area", "Area chat"], [&"voice", "Push to talk"],

@@ -7,6 +7,10 @@ const ARMOR_WEAK := 2.5
 const MOLTEN_SECONDS := 240.0
 const NUGGETS_PER := 6
 const JAM_WORN := 3.0
+const JAM_CLEAR := 0.8
+const RELOAD_ACT := {"act": "reload", "cd": 0.2, "st": 0.0}
+const AIM_KICK := 0.7
+const AIM_SWAY := 0.4
 
 const C_GUN := Color(0.30, 0.31, 0.33)
 const C_LEAD := Color(0.42, 0.44, 0.50)
@@ -15,33 +19,39 @@ const C_POWDER := Color(0.18, 0.17, 0.17)
 const C_MOLTEN := Color(1.0, 0.55, 0.18)
 
 const GUNS := {
-	&"zipper": {"ammo": &"crude_pellets", "feeds": [&"l12_magazine"], "per_shot": 1, "pellets": 1,
+	&"zipper": {"ammo": &"crude_pellets", "feeds": [&"l12_magazine"], "per_shot": 1, "pellets": 1, "aim_spread": 0.4,
 		"fire": {"act": "fire", "cd": 0.085, "st": 0.0, "dmg": 8.0, "speed": 80.0, "spread": 2.4,
 			"near": 18.0, "far": 60.0, "fmin": 0.4, "kick": 1.4, "sway": 1.2, "wear": 1.0,
 			"jam": 0.012, "wound": "cut", "knock": 0.4},
-		"reload": 3.2},
-	&"sprayer": {"ammo": &"crude_pellets", "cap": 4, "per_shot": 2, "pellets": 1, "burst": true,
+		"swap": 1.8},
+	&"sprayer": {"ammo": &"crude_pellets", "cap": 4, "per_shot": 2, "pellets": 1, "burst": true, "aim_spread": 0.5,
 		"fire": {"act": "fire", "cd": 0.42, "st": 0.0, "semi": true, "dmg": 13.0, "speed": 70.0,
 			"spread": 1.0, "burst_gap": 0.07, "near": 14.0, "far": 45.0, "fmin": 0.4, "kick": 3.4,
 			"sway": 0.6, "wear": 1.0, "jam": 0.006, "smoke": true, "wound": "cut", "knock": 0.8},
-		"reload": 1.0},
-	&"splitter_gun": {"ammo": &"crude_shells", "cap": 1, "per_shot": 1, "pellets": 9,
+		"per_round": 0.35},
+	&"splitter_gun": {"ammo": &"crude_shells", "cap": 1, "per_shot": 1, "pellets": 9, "aim_spread": 1.0,
 		"fire": {"act": "fire", "cd": 0.5, "st": 0.0, "semi": true, "dmg": 11.0, "speed": 55.0,
 			"spread": 9.0, "near": 3.0, "far": 12.0, "fmin": 0.0, "kick": 5.5, "sway": 1.5,
 			"wear": 2.0, "jam": 0.0008, "wound": "medium", "knock": 1.2},
-		"reload": 2.4},
+		"per_round": 2.4},
 }
 
-const MAGS := {&"l12_magazine": {"cap": 12}}
+const MAGS := {&"l12_magazine": {"cap": 12, "ammo": &"crude_pellets", "per_round": 0.25}}
 
 static func is_gun(id: StringName) -> bool:
 	return GUNS.has(id)
+
+static func is_mag(id: StringName) -> bool:
+	return MAGS.has(id)
 
 static func gun(id: StringName) -> Dictionary:
 	return GUNS.get(id, {})
 
 static func capacity(s: Dictionary) -> int:
-	var g := gun(s.get("id", &""))
+	var id: StringName = s.get("id", &"")
+	if MAGS.has(id):
+		return int(MAGS[id]["cap"])
+	var g := gun(id)
 	if g.has("cap"):
 		return int(g["cap"])
 	var f := StringName(str(s.get("f", "")))
@@ -49,6 +59,15 @@ static func capacity(s: Dictionary) -> int:
 
 static func loaded(s: Dictionary) -> int:
 	return int(s.get("a", 0))
+
+static func _set_loaded(s: Dictionary, n: int) -> void:
+	if n > 0:
+		s["a"] = n
+	else:
+		s.erase("a")
+
+static func _has_mag(s: Dictionary) -> bool:
+	return MAGS.has(StringName(str(s.get("f", ""))))
 
 static func ready_to_fire(s: Dictionary) -> bool:
 	return not s.is_empty() and is_gun(s["id"]) and not s.has("j") \
@@ -66,33 +85,100 @@ static func falloff(dist: float, near: float, far: float, fmin: float) -> float:
 		return 1.0
 	return lerpf(1.0, fmin, clampf((dist - near) / (far - near), 0.0, 1.0))
 
+static func _best_mag(inv: HazoInventory, g: Dictionary) -> Array:
+	var best := []
+	var most := -1
+	var ties := 0
+	for a in [inv.hotbar, inv.bag]:
+		for i in (a as Array).size():
+			var m: Dictionary = a[i]
+			if m.is_empty() or not (g["feeds"] as Array).has(m["id"]):
+				continue
+			var n := loaded(m)
+			if n > most:
+				best = [a, i]
+				most = n
+				ties = 1
+			elif n == most:
+				ties += 1
+				if randi() % ties == 0:
+					best = [a, i]
+	return best
+
+static func _swap_from(inv: HazoInventory, s: Dictionary, g: Dictionary) -> Array:
+	var b := _best_mag(inv, g)
+	if b.is_empty():
+		return []
+	var m: Dictionary = b[0][b[1]]
+	return b if not _has_mag(s) or loaded(m) > loaded(s) else []
+
+static func _fill_count(inv: HazoInventory, ammo: StringName, n: int, cap: int) -> int:
+	return clampi(HazoCrafting.have(inv, ammo), 0, maxi(0, cap - n))
+
+static func reload_time(inv: HazoInventory, s: Dictionary) -> float:
+	var g := gun(s.get("id", &""))
+	if g.is_empty():
+		return 0.0
+	var t := 0.0
+	if g.has("feeds"):
+		if not _swap_from(inv, s, g).is_empty():
+			t = float(g["swap"])
+	else:
+		t = float(g["per_round"]) * _fill_count(inv, g["ammo"], loaded(s), capacity(s))
+	if t <= 0.0 and s.has("j"):
+		t = JAM_CLEAR
+	return t
+
 static func reload_gun(inv: HazoInventory, s: Dictionary) -> bool:
 	var g := gun(s.get("id", &""))
 	if g.is_empty():
 		return false
 	var changed := s.has("j")
 	s.erase("j")
-	if g.has("feeds") and not MAGS.has(StringName(str(s.get("f", "")))):
-		for m in g["feeds"]:
-			if HazoCrafting.remove(inv, m, 1) > 0:
-				s["f"] = str(m)
-				changed = true
-				break
-	var want := capacity(s) - loaded(s)
+	if g.has("feeds"):
+		var b := _swap_from(inv, s, g)
+		if b.is_empty():
+			return changed
+		var m: Dictionary = b[0][b[1]]
+		var out := {}
+		if _has_mag(s):
+			out = {"id": StringName(str(s["f"])), "n": 1}
+			_set_loaded(out, loaded(s))
+		b[0][b[1]] = out
+		s["f"] = str(m["id"])
+		_set_loaded(s, loaded(m))
+		return true
+	var want := _fill_count(inv, g["ammo"], loaded(s), capacity(s))
 	if want > 0:
-		var got := HazoCrafting.remove(inv, g["ammo"], want)
-		if got > 0:
-			s["a"] = loaded(s) + got
-			changed = true
+		_set_loaded(s, loaded(s) + HazoCrafting.remove(inv, g["ammo"], want))
+		changed = true
 	return changed
 
+static func load_time(inv: HazoInventory, m: Dictionary) -> float:
+	var mag: Dictionary = MAGS.get(m.get("id", &""), {})
+	if mag.is_empty():
+		return 0.0
+	return float(mag["per_round"]) * _fill_count(inv, mag["ammo"], loaded(m), int(mag["cap"]))
+
+static func load_mag(inv: HazoInventory, m: Dictionary) -> bool:
+	var mag: Dictionary = MAGS.get(m.get("id", &""), {})
+	if mag.is_empty():
+		return false
+	var want := _fill_count(inv, mag["ammo"], loaded(m), int(mag["cap"]))
+	if want <= 0:
+		return false
+	_set_loaded(m, loaded(m) + HazoCrafting.remove(inv, mag["ammo"], want))
+	return true
+
 static func info(s: Dictionary) -> String:
+	if is_mag(s["id"]):
+		return "Loaded %d / %d." % [loaded(s), capacity(s)]
 	var g := gun(s["id"])
 	if g.has("feeds") and capacity(s) <= 0:
-		return "No magazine. Reload with an L12 Magazine on you to fit one."
+		return "No magazine."
 	var t := "Loaded %d / %d" % [loaded(s), capacity(s)]
 	if s.has("j"):
-		t += ", jammed - reload to clear it"
+		t += ", jammed"
 	return t + "."
 
 static func is_lead_ingot(s: Dictionary) -> bool:
@@ -132,7 +218,7 @@ static func defs() -> Dictionary:
 			"parts": [{"shape": "box", "size": Vector3(0.14, 0.035, 0.04), "color": C_GUN},
 				{"shape": "cyl", "r": 0.012, "h": 0.12, "at": Vector3(0, 0.03, 0.0), "rot": Vector3(0, 0, 90), "color": HazoScrap.C_SCRAP},
 				{"shape": "box", "size": Vector3(0.03, 0.06, 0.03), "at": Vector3(-0.05, -0.03, 0.0), "rot": Vector3(0, 0, 15), "color": C_GUN * 0.8}]},
-		&"l12_magazine": {"name": "L12 Magazine", "kind": K.RESOURCE, "stack": 4, "size": 0.3,
+		&"l12_magazine": {"name": "L12 Magazine", "kind": K.USABLE, "stack": 1, "size": 0.3,
 			"parts": [{"shape": "cyl", "r": 0.016, "h": 0.3, "color": HazoScrap.C_SCRAP},
 				{"shape": "box", "size": Vector3(0.03, 0.04, 0.03), "at": Vector3(0, -0.15, 0.0), "color": C_GUN}]},
 		&"crude_pellets": {"name": "Crude Pellets", "kind": K.RESOURCE, "stack": 96, "size": 0.1,
@@ -147,9 +233,10 @@ static func defs() -> Dictionary:
 		&"splitter_gun": _gun_def("Splitter", _splitter_parts(), 0.95, 300.0, 0.14),
 	}
 	for id in GUNS:
-		var g: Dictionary = GUNS[id]
-		out[id]["use"] = {"primary": g["fire"],
-				"secondary": {"act": "reload", "cd": float(g["reload"]), "st": 0.0}}
+		out[id]["use"] = {"primary": GUNS[id]["fire"],
+				"secondary": {"act": "aim", "cd": 0.0, "st": 0.0}}
+	for id in MAGS:
+		out[id]["use"] = {"secondary": {"act": "load_mag", "cd": 0.2, "st": 0.0}}
 	return out
 
 static func _pile(col: Color) -> Array:
@@ -185,11 +272,11 @@ const DESC := {
 	&"gunpowder": "Black powder. Pellets and shells need it.",
 	&"molten_lead": "A Lead Ingot melted in a stove or furnace. Cools back into Lead Nuggets in a few minutes, unless it's kept in a lit fire.",
 	&"basic_gun_parts": "A trigger, a hammer and a spring. Every gun needs them.",
-	&"l12_magazine": "A long tube magazine for the Zipper. Holds 12 pellets.",
+	&"l12_magazine": "A long tube magazine for the Zipper. Holds 12 pellets. Hold it and right click to load it.",
 	&"crude_pellets": "Small lead balls. Slow, and armour stops them.",
 	&"crude_shells": "Pellets packed in a paper case. For the Splitter.",
-	&"zipper": "Full-auto pellet pistol. Needs an L12 Magazine. Long reach, kicks and sways, wears fast.",
-	&"sprayer": "Fires two pellets a pull from its C4 cap, which takes four. The fastest reload.",
+	&"zipper": "Full-auto pellet pistol. Fed from L12 Magazines: R swaps in your fullest. Long reach, kicks and sways, wears fast.",
+	&"sprayer": "Fires two pellets a pull from its C4 cap, which takes four, pushed in one by one.",
 	&"splitter_gun": "A break-action double barrel that takes one shell. The shell splits as it fires: brutal up close, useless past it.",
 }
 
