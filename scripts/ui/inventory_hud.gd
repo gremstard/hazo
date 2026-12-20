@@ -27,6 +27,10 @@ var _craft: HazoCraftPanel
 var _info: Panel
 var _info_view: HazoModelView
 var _info_name: Label
+var _name_box: LineEdit
+var _name_key := ""
+var _book: HazoAlloyBook
+var _book_known := -1
 var _info_text: Label
 var _sack_title: Label
 var _char: HazoCharacterView
@@ -110,6 +114,17 @@ func _ready() -> void:
 	_info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_text.modulate = Color(1, 1, 1, 0.8)
 	_info.add_child(_info_text)
+	_name_box = LineEdit.new()
+	_name_box.placeholder_text = "name this metal"
+	_name_box.max_length = 20
+	_name_box.visible = false
+	_name_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	_name_box.text_submitted.connect(func(t: String) -> void:
+		if _name_key != "" and HazoAlloys.clean_name(t) != "":
+			Net.name_alloy(_name_key, t)
+		_name_box.text = ""
+		_name_box.release_focus())
+	_info.add_child(_name_box)
 	_sack_title = Label.new()
 	_info.add_child(_sack_title)
 	_take_all = Button.new()
@@ -289,6 +304,9 @@ func _layout_info(u: float, sz: Vector2, bs: float, gap: float) -> void:
 	_info_name.add_theme_font_size_override("font_size", UiKit.px(int(roundf(24.0 * u))))
 	_info_name.position = Vector2(tx, pad)
 	_info_name.size = Vector2(sz.x - tx - pad, roundf(32.0 * u))
+	_name_box.add_theme_font_size_override("font_size", int(roundf(15.0 * u)))
+	_name_box.position = Vector2(tx, pad + roundf(34.0 * u))
+	_name_box.size = Vector2(minf(roundf(220.0 * u), sz.x - tx - pad), roundf(28.0 * u))
 	_info_text.add_theme_font_size_override("font_size", int(roundf(15.0 * u)))
 	_info_text.position = Vector2(tx, pad + roundf(38.0 * u))
 	_info_text.size = Vector2(sz.x - tx - pad, sz.y - pad * 2.0 - roundf(38.0 * u))
@@ -370,9 +388,57 @@ func _show_info_area() -> void:
 		_info_view.show_item(&"")
 		return
 	_info_view.show_item(s["id"])
-	_info_name.text = HazoItems.display_name(s["id"]) + ("  ×%s" % HazoItems.count_text(int(s["n"]))
+	_info_view.modulate = Color(1, 1, 1)
+	if s["id"] == &"ingot" and HazoAlloys.is_key(str(s.get("m", ""))):
+		_info_view.modulate = HazoAlloys.color(str(s["m"]), Net.alloys.seed).lightened(0.15)
+	_info_name.text = slot_title(s) + ("  ×%s" % HazoItems.count_text(int(s["n"]))
 			if int(s["n"]) > 1 else "")
-	_info_text.text = "\n".join(info_lines(s["id"]))
+	var lines := slot_lines(s)
+	_name_key = str(s.get("m", "")) if s["id"] == &"ingot" and Net.alloys.to_name.has(str(s.get("m", ""))) else ""
+	_name_box.visible = _name_key != ""
+	if _name_key != "":
+		lines.insert(0, "")
+	_info_text.text = "\n".join(lines)
+
+func _watch_book() -> void:
+	if _book == Net.alloys:
+		return
+	_book = Net.alloys
+	_book_known = _book.mine.size()
+	_book.changed.connect(func() -> void:
+		if _book.views > 1 and _book.mine.size() > _book_known:
+			UiSounds.play("crafted")
+		_book_known = _book.mine.size()
+		_show_info_area()
+		_redraw_slots())
+
+static func slot_title(s: Dictionary) -> String:
+	if s.is_empty():
+		return ""
+	var key := str(s.get("m", ""))
+	if s["id"] == &"ingot" and HazoAlloys.is_key(key):
+		var n := Net.alloys.my_name(key)
+		return (n if n != "" else "Unknown") + " Ingot"
+	if s["id"] == &"recipe_note" and HazoAlloys.is_key(key):
+		var n := Net.alloys.my_name(key)
+		return "Recipe: " + (n if n != "" else "Unknown metal") if Net.alloys.i_know(key) \
+				else "Written Recipe Note"
+	return HazoItems.display_name(s["id"])
+
+static func slot_lines(s: Dictionary) -> PackedStringArray:
+	var key := str(s.get("m", ""))
+	if s["id"] == &"ingot" and HazoAlloys.is_key(key):
+		return HazoAlloys.info_lines(key, Net.alloys.mine, Net.alloys.seed)
+	if s["id"] == &"recipe_note" and HazoAlloys.is_key(key):
+		if not Net.alloys.i_know(key):
+			return PackedStringArray(["An alloy's recipe. Left click with it in hand to read it."])
+		return PackedStringArray([HazoAlloys.recipe_text(key) + ".",
+				"Give it to someone to teach them the name."])
+	if HazoGuns.is_gun(s["id"]):
+		var lines := info_lines(s["id"])
+		lines.insert(mini(1, lines.size()), HazoGuns.info(s))
+		return lines
+	return info_lines(s["id"])
 
 static func info_lines(id: StringName) -> PackedStringArray:
 	var out := PackedStringArray()
@@ -581,6 +647,7 @@ func hover_slot(s: HazoSlot, on: bool) -> void:
 		_hover = null
 
 func _process(delta: float) -> void:
+	_watch_book()
 	if player == null or not is_instance_valid(player):
 		return
 	if Net.building != null and not Net.building.station_opened.is_connected(open_station):
@@ -641,7 +708,7 @@ func _draw_hover(u: float, font: Font) -> void:
 	var s := _hover.slot()
 	if s.is_empty():
 		return
-	var text := HazoItems.display_name(s["id"])
+	var text := slot_title(s)
 	var fs := int(roundf(16.0 * u))
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var at := _overlay.get_local_mouse_position() + Vector2(roundf(16.0 * u), roundf(20.0 * u))

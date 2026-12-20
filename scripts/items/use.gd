@@ -107,11 +107,11 @@ static func pool_size(k: Dictionary, size: Vector3) -> int:
 			return clampi(roundi(size.x * size.y * size.z * 22.0), 8, 240)
 	return 0
 
-func draw_pool(key: String, full: int, want: int) -> int:
+func draw_pool(key: String, full: int, want: int, refill := REFILL) -> int:
 	var now := _now()
 	var p: Dictionary = _pools.get(key, {})
-	if p.is_empty() or (int(p["left"]) <= 0 and now - float(p["dry_at"]) > REFILL):
-		p = {"left": full, "t": now, "dry_at": -1.0}
+	if p.is_empty() or (int(p["left"]) <= 0 and now - float(p["dry_at"]) > refill):
+		p = {"left": full, "t": now, "dry_at": -1.0, "refill": refill}
 	var got := mini(want, int(p["left"]))
 	p["left"] = int(p["left"]) - got
 	p["t"] = now
@@ -123,7 +123,7 @@ func draw_pool(key: String, full: int, want: int) -> int:
 func _forget_old() -> void:
 	var now := _now()
 	for k in _pools.keys():
-		if now - float(_pools[k]["t"]) > FORGET:
+		if now - float(_pools[k]["t"]) > maxf(FORGET, float(_pools[k].get("refill", 0.0))):
 			_pools.erase(k)
 
 func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: Dictionary,
@@ -161,12 +161,18 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 			_fill(p, id, origin, dir)
 		"spark":
 			_spark(act, origin, dir)
+		"read":
+			_read(p)
 		"recharge":
 			_recharge(p, id)
 		"throw":
 			_throw(p, id, act, origin, dir)
 		"draw":
 			_shoot(p, id, act, origin, dir, clampf(float(extra.get("draw", 1.0)), 0.0, 1.0))
+		"fire":
+			_fire(p, id, act, origin, dir)
+		"reload":
+			_reload(p, id)
 		"hit", "jab":
 			_strike(p, act, origin, dir, [0.0], claim)
 		"swing", "swipe":
@@ -180,6 +186,15 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 				Net.stuck(peer, float(act["stuck"]))
 	if _pools.size() > 4000:
 		_forget_old()
+
+func _read(p: HazoPlayer) -> void:
+	var held := p.held_slot
+	if held < 0 or held >= p.inventory.hotbar.size():
+		return
+	var s: Dictionary = p.inventory.hotbar[held]
+	if s.is_empty() or s["id"] != &"recipe_note" or not s.has("m"):
+		return
+	Net.alloys_learn(p.owner_peer, str(s["m"]))
 
 static func crawl_act(id: StringName, act: Dictionary, crawling: bool) -> Dictionary:
 	if not crawling or act.is_empty() or HazoCombat.class_of(id).is_empty():
@@ -364,6 +379,33 @@ func _strike(p: HazoPlayer, act: Dictionary, origin: Vector3, dir: Vector3,
 		_resolve_claim(p, act, origin, dir, reach, claim)
 	return false
 
+func _mine(p: HazoPlayer, act: Dictionary, key: String, point: Vector3, normal: Vector3) -> void:
+	var veins := HazoMetalVeins.current
+	var v: Dictionary = veins.vein(key) if veins != null else {}
+	if v.is_empty():
+		return
+	if int(act.get("gather", {}).get("stone", 0)) <= 0:
+		Net.hit_fx(point, normal, "stone_dull")
+		return
+	var got := draw_pool(key, int(v["full"]), 1, HazoMetalVeins.REFILL)
+	if got <= 0:
+		Net.hit_fx(point, normal, "dry")
+		return
+	give_item(p, HazoMetalVeins.nugget_of(v["metal"]), got)
+	Net.hit_fx(point, normal, "stone")
+	if int(_pools[key]["left"]) <= 0:
+		Net.vein_dry(key, HazoMetalVeins.REFILL)
+
+func dry_veins() -> Dictionary:
+	var out := {}
+	var now := _now()
+	for k in _pools:
+		if str(k).begins_with("vein:") and int(_pools[k]["left"]) <= 0:
+			var left := float(_pools[k].get("refill", REFILL)) - (now - float(_pools[k]["dry_at"]))
+			if left > 0.0:
+				out[k] = left
+	return out
+
 func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> bool:
 	var body: Object = hit["collider"]
 	var point: Vector3 = hit["position"]
@@ -403,6 +445,9 @@ func _resolve(p: HazoPlayer, act: Dictionary, hit: Dictionary, dir: Vector3) -> 
 		if is_leaves(wk, int(hit.get("shape", 0))) and float(we["felled_at"]) < 0.0:
 			return false
 		_gather(p, act, wk, wkey, int(we["item"]), we["xf"], Vector3.ONE, point, normal, dir)
+		return true
+	if body is Node and (body as Node).has_meta(&"vein"):
+		_mine(p, act, str((body as Node).get_meta(&"vein")), point, normal)
 		return true
 	if _is_terrain(body):
 		return _dig(p, act, point, normal)
@@ -506,6 +551,10 @@ func _dig(p: HazoPlayer, act: Dictionary, point: Vector3, normal: Vector3) -> bo
 	Net.server_edit(point - normal * 0.25, HazoSoil.BITE, false)
 	for drop in HazoSoil.drops(mat, _dig_rng):
 		give_item(p, drop[0], int(drop[1]))
+	if mat == HazoSoil.STONE:
+		var nug := HazoMetalVeins.dug_nugget(biomes, inside, _dig_rng)
+		if nug != &"":
+			give_item(p, nug, 1)
 	Net.hit_fx(point, normal, HazoSoil.fx(mat))
 	if _digs.size() > 2000:
 		for k in _digs.keys():
@@ -674,6 +723,7 @@ func give_item(p: HazoPlayer, id: StringName, n: int) -> void:
 
 var _darts := []
 const GRAVITY := 9.8
+var _cool_t := 0.0
 
 func _throw(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	var state := HazoInventory.state_of(_held_slot(p, id))
@@ -697,6 +747,93 @@ func _shoot(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir
 	_launch(p, ammo, shot, origin, dir, float(act.get("speed", 50.0)) * lerpf(0.4, 1.0, draw)
 			* float(a.get("ammo_speed", 1.0)), 1.0)
 
+func _cool_all(dt: float) -> void:
+	if Session.players != null:
+		for p in Session.players.get_children():
+			var hp := p as HazoPlayer
+			if hp == null or hp.inventory == null:
+				continue
+			var a := HazoGuns.cool(hp.inventory.hotbar, dt)
+			var b := HazoGuns.cool(hp.inventory.bag, dt)
+			if (a or b) and Net.items != null:
+				Net.items._push_inventory(hp)
+				hp.inventory.changed.emit()
+	if Net.building != null:
+		for id in Net.building.pieces:
+			var pc: Dictionary = Net.building.pieces[id]
+			if not pc.has("slots") or (HazoFires.is_fire(pc.get("type", &"")) and bool(pc.get("lit", false))):
+				continue
+			if HazoGuns.cool(pc["slots"], dt):
+				Net.building.ext_changed(id)
+	if Net.items != null:
+		for key in Net.items.dropped.keys():
+			var it: Dictionary = Net.items.dropped[key]
+			if it.get("id", &"") != &"molten_lead":
+				continue
+			var h := float(it.get("h", HazoGuns.MOLTEN_SECONDS)) - dt
+			it["h"] = h
+			if h <= 0.0:
+				var at: Vector3 = it["pos"]
+				var n := int(it["n"]) * HazoGuns.NUGGETS_PER
+				Net.items.server_remove(key)
+				Net.items.drop_at(&"lead_nugget", n, at + Vector3.UP * 0.1)
+
+func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
+	var s := _held_slot(p, id)
+	var g := HazoGuns.gun(id)
+	if s.is_empty() or g.is_empty():
+		return
+	var muzzle := origin + dir * 0.6
+	if not HazoGuns.ready_to_fire(s):
+		Net.gun_fx(muzzle, dir, "dry", p.owner_peer)
+		return
+	if randf() < HazoGuns.jam_chance(s):
+		s["j"] = 1
+		Net.items._push_inventory(p)
+		Net.gun_fx(muzzle, dir, "dry", p.owner_peer)
+		return
+	var per := int(g.get("per_shot", 1))
+	s["a"] = HazoGuns.loaded(s) - per
+	Net.gun_fx(muzzle, dir, str(id), p.owner_peer)
+	var shot := act.duplicate()
+	shot["armor_mult"] = HazoGuns.ARMOR_WEAK
+	if bool(g.get("burst", false)):
+		for k in per:
+			if k == 0:
+				_pellets(p, g, shot, origin, dir)
+			else:
+				get_tree().create_timer(float(act.get("burst_gap", 0.07)) * k).timeout.connect(func():
+					if is_instance_valid(p) and not p.is_dead():
+						_pellets(p, g, shot, p.eye_position(), p.aim_direction()))
+	else:
+		for _k in per:
+			_pellets(p, g, shot, origin, dir)
+	var i := p.held_slot
+	HazoWear.wear_out(p, p.inventory.hotbar, i, float(act.get("wear", 1.0)), muzzle)
+	Net.items._push_inventory(p)
+
+func _pellets(p: HazoPlayer, g: Dictionary, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
+	var ammo: StringName = g["ammo"]
+	var spread := deg_to_rad(float(act.get("spread", 1.0)))
+	for _k in int(g.get("pellets", 1)):
+		var side := dir.cross(Vector3.UP)
+		if side.length_squared() < 0.001:
+			side = Vector3.RIGHT
+		side = side.normalized()
+		var up := side.cross(dir).normalized()
+		var r := spread * sqrt(randf())
+		var a := randf() * TAU
+		var d := (dir + side * tan(r) * cos(a) + up * tan(r) * sin(a)).normalized()
+		_launch(p, ammo, act, origin, d, float(act.get("speed", 60.0)), 1.0, {}, true)
+
+func _reload(p: HazoPlayer, id: StringName) -> void:
+	var s := _held_slot(p, id)
+	if s.is_empty() or not HazoGuns.is_gun(id):
+		return
+	if HazoGuns.reload_gun(p.inventory, s):
+		Net.items._push_inventory(p)
+		Net.gun_fx(p.eye_position() + p.aim_direction() * 0.5, p.aim_direction(), "reload_" + str(id), p.owner_peer)
+
 static func ammo_for(inv: HazoInventory, ammo: Variant) -> StringName:
 	if ammo is String or ammo is StringName:
 		return StringName(str(ammo))
@@ -707,19 +844,30 @@ static func ammo_for(inv: HazoInventory, ammo: Variant) -> StringName:
 	return &""
 
 func _launch(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
-		speed: float, _k: float, state := {}) -> void:
+		speed: float, _k: float, state := {}, spent := false) -> void:
 	var vel := dir * speed
 	var from := origin + dir * 0.4
 	var b := HazoCombat.blow_of(p.held_id(), act)
-	_darts.append({"p": p, "pos": from, "start": from, "vel": vel, "id": id, "t": 0.0,
-			"dmg": float(act.get("dmg", 30.0)), "blow": b, "far": float(act.get("far", 0.0)),
-			"state": state,
-			"embeds": bool(HazoItems.def(id).get("embeds", false))})
+	if act.has("armor_mult"):
+		b["armor_mult"] = float(act["armor_mult"])
+	var d := {"p": p, "pos": from, "start": from, "vel": vel, "id": id, "t": 0.0,
+			"dmg": float(act.get("dmg", 30.0)), "blow": b,
+			"far": 0.0 if spent else float(act.get("far", 0.0)),
+			"state": state, "spent": spent,
+			"embeds": not spent and bool(HazoItems.def(id).get("embeds", false))}
+	if spent:
+		d["falloff"] = [float(act.get("near", 10.0)), float(act.get("far", 40.0)), float(act.get("fmin", 0.4))]
+	_darts.append(d)
 	Net.dart_fx(from, vel, str(id))
 
 func _physics_process(delta: float) -> void:
 	if not _flying.is_empty():
 		_fly_drawn(delta)
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_cool_t += delta
+		if _cool_t >= 1.0:
+			_cool_all(_cool_t)
+			_cool_t = 0.0
 	if _darts.is_empty() or not multiplayer.is_server():
 		return
 	var space := get_world_3d().direct_space_state
@@ -739,6 +887,9 @@ func _physics_process(delta: float) -> void:
 			var tgt := target_of(hit["collider"]) if not hit.is_empty() else null
 			var fly := (d["vel"] as Vector3).normalized()
 			var dmg := float(d["dmg"]) * (1.0 + float(d["far"]) * at.distance_to(d["start"]))
+			if d.has("falloff"):
+				var fo: Array = d["falloff"]
+				dmg *= HazoGuns.falloff(at.distance_to(d["start"]), fo[0], fo[1], fo[2])
 			var b: Dictionary = (d["blow"] as Dictionary).duplicate()
 			b["dmg"] = dmg
 			var kept := false
@@ -763,7 +914,7 @@ func _physics_process(delta: float) -> void:
 			elif not hit.is_empty() and (hit["collider"] as Node).has_meta(&"structure") \
 					and HazoBuilding.current != null:
 				HazoBuilding.current.server_damage(int((hit["collider"] as Node).get_meta(&"structure")), 2.0)
-			if not kept:
+			if not kept and not bool(d.get("spent", false)):
 				Net.items.toss(d["id"], 1, at, [], d.get("state", {}))
 		else:
 			d["pos"] = to
@@ -929,6 +1080,46 @@ func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	p.global_position = point + normal * 0.03
 	p.emitting = true
 	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
+
+func show_gun(at: Vector3, dir: Vector3, kind: String) -> void:
+	HazoSfx.gun(self, kind, at)
+	if not HazoGuns.is_gun(StringName(kind)) \
+			or not bool(HazoGuns.gun(StringName(kind))["fire"].get("smoke", false)):
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.distance_to(at) > 80.0:
+		return
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.8
+	p.amount = 10
+	p.lifetime = 1.6
+	p.direction = dir
+	p.spread = 25.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.8
+	p.gravity = Vector3.UP * 0.4
+	p.damping_min = 1.5
+	p.damping_max = 2.5
+	p.scale_amount_min = 1.0
+	p.scale_amount_max = 2.2
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.4))
+	curve.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = curve
+	var m := SphereMesh.new()
+	m.radius = 0.06
+	m.height = 0.12
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.72, 0.72, 0.7, 0.55)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material = mat
+	p.mesh = m
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(2.5).timeout.connect(p.queue_free)
 
 func show_dart(from: Vector3, vel: Vector3, id := &"crude_dart") -> void:
 	var look := HazoItems.look(id)

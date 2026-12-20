@@ -131,6 +131,10 @@ func _ready() -> void:
 	use.instancer = terrain.get_node_or_null(^"Vegetation") as Node3D
 	_outline_vegetation(use.instancer)
 	add_child(use)
+	var veins := HazoMetalVeins.new()
+	veins.name = "Veins"
+	veins.biomes = biomes
+	add_child(veins)
 	var building := HazoBuilding.new()
 	building.name = "Building"
 	add_child(building)
@@ -142,6 +146,8 @@ func _ready() -> void:
 	add_child(worked)
 	worked_node = worked
 	Net.terrain_edits = []
+	Net.alloys = HazoAlloyBook.new()
+	Net.alloys.seed = biomes.seed
 	if multiplayer.is_server() and wf != null and wf.state is Dictionary and not wf.state.is_empty():
 		HazoWorldSave.apply(self, wf.state)
 
@@ -458,6 +464,8 @@ func _spawn_player(peer_id: int) -> void:
 		(p as CharacterBody3D).velocity = Vector3.ZERO
 	if p.has_method("protect"):
 		p.call("protect", spawn_protection)
+	if multiplayer.is_server():
+		Net.alloys_send(peer_id)
 	if peer_id != multiplayer.get_unique_id():
 		_attach_server_viewer(p)
 		Net.send_ground_state(peer_id)
@@ -466,6 +474,7 @@ func _spawn_player(peer_id: int) -> void:
 		Net.send_bodies_state(peer_id)
 		Net.send_loot_state(peer_id)
 		Net.send_terrain_state(peer_id)
+		Net.send_veins_state(peer_id)
 		_held[peer_id] = {"xz": xz, "ground": ground, "t": 0.0,
 				"up": 1.5 if restored else 30.0}
 

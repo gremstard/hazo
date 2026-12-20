@@ -50,8 +50,8 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 	if block_bottom > max_h + margin:
 		out_buffer.fill_f(1.0, CHANNEL)
 		return
-	var caves: bool = biomes.caves_enabled and not biomes.flat and block_top > biomes.cave_floor \
-			and lod <= biomes.cave_max_lod
+	var caves: bool = biomes.caves_enabled and not biomes.flat \
+			and block_top > biomes.deepest_floor(min_h) and lod <= biomes.cave_max_lod
 	if block_top < min_h - margin and not caves:
 		out_buffer.fill_f(-1.0, CHANNEL)
 		_fill_biome_indices(out_buffer, size, biome_ids, paints, heights, origin_in_voxels,
@@ -82,16 +82,22 @@ func _generate_block(out_buffer: VoxelBuffer, origin_in_voxels: Vector3i, lod: i
 				else:
 					entrance = biomes.has_entrance(wx_of(origin_in_voxels, cx, step),
 							wz_of(origin_in_voxels, cz, step))
+			var col_floor: float = biomes.cave_floor
+			if column_caves:
+				col_floor = biomes.floor_at(wx_of(origin_in_voxels, cx, step),
+						wz_of(origin_in_voxels, cz, step), h)
+				if block_top <= col_floor:
+					column_caves = false
 
 			for cy in size.y:
 				var wy: float = float(origin_in_voxels.y + cy * step)
 				var sdf: float = clampf((wy - h) * slope_scale * inv_margin,
 						-1.0, 1.0)
-				if column_caves and sdf < 0.0 and wy > biomes.cave_floor:
+				if column_caves and sdf < 0.0 and wy > col_floor:
 					var air: float = biomes.cave_sdf(
 							wx_of(origin_in_voxels, cx, step), wy,
 							wz_of(origin_in_voxels, cz, step),
-							h, profile, entrance)
+							h, profile, entrance, col_floor)
 					sdf = maxf(sdf, clampf(air * inv_margin, -1.0, 1.0))
 				out_buffer.set_voxel_f(sdf, cx, cy, cz, CHANNEL)
 

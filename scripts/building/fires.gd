@@ -19,9 +19,9 @@ static func fuel_of(id: StringName) -> Dictionary:
 	return FUEL.get(id, _KINDLING.get(id, {}))
 
 static func is_fuel(id: StringName) -> bool:
-	return FUEL.has(id) or _KINDLING.has(id)
+	return FUEL.has(id) or _KINDLING.has(id) or id == &"charcoal"
 
-const COOK := {&"clay": &"baked_clay", &"water": &"fresh_water"}
+const COOK := {&"clay": &"baked_clay", &"water": &"fresh_water", &"wood": &"charcoal"}
 const COOK_SECONDS := 12.0
 
 const METAL := {
@@ -33,20 +33,22 @@ const MELT_SECONDS := 20.0
 
 const TYPES := {
 	&"campfire": {"heat": 0.6, "cook": 0.0, "crucible": true,
-			"slots": ["fuel", "fuel", "crucible", "metal", "metal", "metal", "out", "out", "out"]},
+			"slots": ["fuel", "fuel", "crucible", "metal", "metal", "metal", "out", "out", "out",
+				"nugget", "nugget", "nugget", "nugget", "nugget", "nugget"]},
 	&"crude_stove": {"heat": 1.5, "cook": 1.0, "crucible": false,
 			"slots": ["fuel", "fuel", "fuel", "metal", "metal", "metal", "out", "out", "out",
-				"cook", "cook", "cooked", "cooked"]},
+				"cook", "cook", "cooked", "cooked", "nugget", "nugget", "nugget", "nugget", "nugget", "nugget"]},
 	&"scrap_stove": {"heat": 0.0, "cook": 1.2, "crucible": false,
 			"slots": ["fuel", "fuel", "fuel", "cook", "cook", "cooked", "cooked"]},
 	&"fire_table": {"heat": 3.0, "cook": 0.0, "crucible": false,
-			"slots": ["fuel", "fuel", "fuel", "metal", "metal", "metal", "metal", "out", "out", "out", "out"]},
+			"slots": ["fuel", "fuel", "fuel", "metal", "metal", "metal", "metal", "out", "out", "out", "out",
+				"nugget", "nugget", "nugget", "nugget", "nugget", "nugget"]},
 	&"furnace": {"heat": 0.0, "cook": 2.5, "crucible": false,
 			"slots": ["fuel", "fuel", "fuel", "cook", "cook", "cook", "cooked", "cooked", "cooked"]},
 }
 
 const HINTS := {"fuel": "fuel", "crucible": "crucible", "metal": "metal", "out": "ingots",
-	"cook": "to cook", "cooked": "cooked"}
+	"cook": "to cook", "cooked": "cooked", "nugget": "nugget"}
 
 static func is_fire(type: StringName) -> bool:
 	return TYPES.has(type)
@@ -56,7 +58,7 @@ static func fresh(type: StringName) -> Dictionary:
 	for _r in TYPES[type]["slots"]:
 		slots.append({})
 	return {"slots": slots, "lit": false, "burn": 0.0, "fuel_heat": 0.0, "melt": 0.0, "pool": 0.0,
-			"fuel": &"", "cooking": 0.0}
+			"fuel": &"", "cooking": 0.0, "alloying": 0.0}
 
 static func pad(p: Dictionary) -> void:
 	var roles := roles_of(p.get("type", &""))
@@ -86,7 +88,9 @@ static func accepts(type: StringName, i: int, id: StringName) -> bool:
 		"metal":
 			return METAL.has(id)
 		"cook":
-			return COOK.has(id)
+			return COOK.has(id) or id == &"ingot"
+		"nugget":
+			return HazoAlloys.is_nugget(id)
 	return false
 
 static func cast_fuel(p: Dictionary) -> bool:
@@ -139,6 +143,8 @@ static func tick(p: Dictionary, dt: float) -> bool:
 				p["melt"] = 1.0
 	else:
 		p["melt"] = 0.0 if _first(p, "metal") < 0 else float(p.get("melt", 0.0))
+	if _alloy(p, dt):
+		changed = true
 	if _cook(p, dt):
 		changed = true
 	p["burn"] = float(p.get("burn", 0.0)) - dt
@@ -165,7 +171,8 @@ static func _cook(p: Dictionary, dt: float) -> bool:
 	p["cooking"] = float(p.get("cooking", 0.0)) + dt * k * maxf(float(p.get("fuel_heat", 0.0)), 0.5) / COOK_SECONDS
 	if float(p["cooking"]) < 1.0:
 		return false
-	var made: StringName = COOK[p["slots"][ci]["id"]]
+	var made: StringName = &"molten_lead" if HazoGuns.is_lead_ingot(p["slots"][ci]) \
+			else COOK[p["slots"][ci]["id"]]
 	var oi := _room_for(p, "cooked", made)
 	if oi < 0:
 		p["cooking"] = 1.0
@@ -179,6 +186,52 @@ static func _cook(p: Dictionary, dt: float) -> bool:
 		p["slots"][oi] = {"id": made, "n": 1}
 	else:
 		p["slots"][oi]["n"] = int(p["slots"][oi]["n"]) + 1
+	if made == &"molten_lead":
+		p["slots"][oi]["h"] = HazoGuns.MOLTEN_SECONDS
+	return true
+
+static func mix(p: Dictionary) -> String:
+	var ids := []
+	var roles := roles_of(p.get("type", &""))
+	var slots: Array = p.get("slots", [])
+	for i in roles.size():
+		if roles[i] != "nugget":
+			continue
+		if i >= slots.size() or slots[i].is_empty():
+			return ""
+		ids.append(slots[i]["id"])
+	return HazoAlloys.key_of_items(ids)
+
+static func alloy_rate(p: Dictionary) -> float:
+	if not bool(p.get("lit", false)) or not can_melt(p) or not cast_fuel(p):
+		return 0.0
+	var key := mix(p)
+	if key == "":
+		return 0.0
+	var r := float(TYPES[p["type"]]["heat"]) * float(p.get("fuel_heat", 0.0))
+	return r if r >= HazoAlloys.heat_needed(key, Net.alloys.seed) else 0.0
+
+static func _alloy(p: Dictionary, dt: float) -> bool:
+	var r := alloy_rate(p)
+	if r <= 0.0:
+		p["alloying"] = 0.0
+		return false
+	p["alloying"] = float(p.get("alloying", 0.0)) + dt * r / MELT_SECONDS
+	if float(p["alloying"]) < 1.0:
+		return false
+	var key := mix(p)
+	if not _fits_out(p, 1, &"ingot", key):
+		p["alloying"] = 1.0
+		return false
+	p["alloying"] = 0.0
+	var roles := roles_of(p["type"])
+	for i in roles.size():
+		if roles[i] == "nugget":
+			var s: Dictionary = p["slots"][i]
+			s["n"] = int(s["n"]) - 1
+			if int(s["n"]) <= 0:
+				p["slots"][i] = {}
+	_put_out(p, 1, &"ingot", key)
 	return true
 
 static func _room_for(p: Dictionary, role: String, id: StringName) -> int:
@@ -209,32 +262,35 @@ static func _melt_one(p: Dictionary, mi: int, worth: float) -> bool:
 	p["pool"] = pool - whole
 	return true
 
-static func _fits_out(p: Dictionary, n: int) -> bool:
+static func _fits_out(p: Dictionary, n: int, id: StringName = &"scrap_ingot", metal := "") -> bool:
 	var room := 0
+	var want := {"id": id, "m": metal} if metal != "" else {"id": id}
 	var roles := roles_of(p["type"])
 	for i in roles.size():
 		if roles[i] != "out":
 			continue
 		var s: Dictionary = p["slots"][i]
 		if s.is_empty():
-			room += HazoItems.max_stack(&"scrap_ingot")
-		elif s["id"] == &"scrap_ingot":
-			room += HazoItems.max_stack(&"scrap_ingot") - int(s["n"])
+			room += HazoItems.max_stack(id)
+		elif HazoInventory.same(s, want):
+			room += HazoItems.max_stack(id) - int(s["n"])
 	return room >= n
 
-static func _put_out(p: Dictionary, n: int) -> void:
+static func _put_out(p: Dictionary, n: int, id: StringName = &"scrap_ingot", metal := "") -> void:
+	var want := {"id": id, "m": metal} if metal != "" else {"id": id}
 	var roles := roles_of(p["type"])
 	for want_empty in [false, true]:
 		for i in roles.size():
 			if n <= 0 or roles[i] != "out":
 				continue
 			var s: Dictionary = p["slots"][i]
-			if not want_empty and not s.is_empty() and s["id"] == &"scrap_ingot":
-				var add := mini(n, HazoItems.max_stack(&"scrap_ingot") - int(s["n"]))
+			if not want_empty and HazoInventory.same(s, want):
+				var add := mini(n, HazoItems.max_stack(id) - int(s["n"]))
 				s["n"] = int(s["n"]) + add
 				n -= add
 			elif want_empty and s.is_empty():
-				p["slots"][i] = {"id": &"scrap_ingot", "n": n}
+				p["slots"][i] = want.duplicate()
+				p["slots"][i]["n"] = n
 				n = 0
 
 static func _take_fuel(p: Dictionary) -> bool:
@@ -259,7 +315,7 @@ static func _first(p: Dictionary, role: String) -> int:
 			continue
 		var id: StringName = slots[i]["id"]
 		if (role == "fuel" and is_fuel(id)) or (role == "metal" and METAL.has(id)) \
-				or (role == "cook" and COOK.has(id)):
+				or (role == "cook" and (COOK.has(id) or HazoGuns.is_lead_ingot(slots[i]))):
 			return i
 	return -1
 

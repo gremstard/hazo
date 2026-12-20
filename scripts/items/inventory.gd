@@ -122,34 +122,49 @@ func fit_to_gear() -> Array:
 			out.append(s)
 	return out
 
-func add(id: StringName, count: int) -> int:
+func add(id: StringName, count: int, metal := "") -> int:
 	if not HazoItems.exists(id) or count <= 0:
 		return count
 	var first := Place.HOTBAR if HazoItems.prefers_hotbar(id) else Place.BAG
 	var second := Place.BAG if first == Place.HOTBAR else Place.HOTBAR
 	var left := count
 	for c in [first, second]:
-		left = _fill_stacks(slots(c), id, left)
+		left = _fill_stacks(slots(c), id, left, metal)
 	for c in [first, second]:
-		left = _fill_empty(slots(c), id, left)
+		left = _fill_empty(slots(c), id, left, metal)
 	if left != count:
 		changed.emit()
 	return left
 
-const STATE := ["e", "d", "m"]
+const STATE := ["e", "d", "m", "a", "f", "j", "h"]
 
 static func state_of(s: Dictionary) -> Dictionary:
 	var out := {}
 	for k in STATE:
 		if s.has(k):
-			out[k] = int(s[k]) if k == "e" else float(s[k])
+			if k in ["e", "a", "j"]:
+				out[k] = int(s[k])
+			elif k in ["m", "f"]:
+				out[k] = str(s[k])
+			else:
+				out[k] = float(s[k])
 	return out
+
+static func same(a: Dictionary, b: Dictionary) -> bool:
+	return not a.is_empty() and not b.is_empty() and a["id"] == b["id"] \
+			and str(a.get("m", "")) == str(b.get("m", ""))
+
+static func _metal_only(s: Dictionary) -> bool:
+	var st := state_of(s)
+	return st.size() == 1 and st.has("m") and HazoItems.max_stack(s["id"]) > 1
 
 func put(s: Dictionary) -> bool:
 	if s.is_empty():
 		return true
 	if not s.has("c") and state_of(s).is_empty():
 		return add(s["id"], int(s["n"])) == 0
+	if not s.has("c") and _metal_only(s):
+		return add(s["id"], int(s["n"]), str(s["m"])) == 0
 	var first := Place.HOTBAR if HazoItems.prefers_hotbar(s["id"]) else Place.BAG
 	for c in [first, Place.BAG if first == Place.HOTBAR else Place.HOTBAR]:
 		var a := slots(c)
@@ -160,18 +175,18 @@ func put(s: Dictionary) -> bool:
 			return true
 	return false
 
-func _fill_stacks(a: Array, id: StringName, left: int) -> int:
+func _fill_stacks(a: Array, id: StringName, left: int, metal := "") -> int:
 	var cap := HazoItems.max_stack(id)
 	for s in a:
 		if left <= 0:
 			break
-		if not s.is_empty() and s["id"] == id and int(s["n"]) < cap:
+		if not s.is_empty() and s["id"] == id and str(s.get("m", "")) == metal and int(s["n"]) < cap:
 			var put_n := mini(cap - int(s["n"]), left)
 			s["n"] = int(s["n"]) + put_n
 			left -= put_n
 	return left
 
-func _fill_empty(a: Array, id: StringName, left: int) -> int:
+func _fill_empty(a: Array, id: StringName, left: int, metal := "") -> int:
 	var cap := HazoItems.max_stack(id)
 	for i in a.size():
 		if left <= 0:
@@ -179,6 +194,8 @@ func _fill_empty(a: Array, id: StringName, left: int) -> int:
 		if a[i].is_empty():
 			var put_n := mini(cap, left)
 			a[i] = {"id": id, "n": put_n}
+			if metal != "":
+				a[i]["m"] = metal
 			left -= put_n
 	return left
 
@@ -189,7 +206,7 @@ func fits(id: StringName, count: int) -> bool:
 		for s in a:
 			if s.is_empty():
 				room += cap
-			elif s["id"] == id:
+			elif s["id"] == id and not s.has("m"):
 				room += cap - int(s["n"])
 	return room >= count
 
@@ -230,14 +247,14 @@ func move(fc: int, fi: int, tc: int, ti: int, count: int = 0) -> bool:
 	var n: int = int(src["n"]) if count <= 0 else mini(count, int(src["n"]))
 	var dst: Dictionary = ta[ti]
 	if dst.is_empty():
-		var moved := src.duplicate() if n == int(src["n"]) else {"id": src["id"], "n": n}
+		var moved := src.duplicate()
 		moved["n"] = n
 		ta[ti] = moved
 		if n == int(src["n"]):
 			fa[fi] = {}
 		else:
 			_take_from(fa, fi, n)
-	elif dst["id"] == src["id"] and HazoItems.max_stack(src["id"]) > 1:
+	elif same(dst, src) and HazoItems.max_stack(src["id"]) > 1:
 		var put_n := mini(HazoItems.max_stack(src["id"]) - int(dst["n"]), n)
 		if put_n <= 0:
 			return false
@@ -267,7 +284,9 @@ func take(c: int, i: int, count: int = 0) -> Dictionary:
 		return s
 	_take_from(a, i, n)
 	changed.emit()
-	return {"id": s["id"], "n": n}
+	var part := {"id": s["id"], "n": n}
+	part.merge(state_of(s))
+	return part
 
 func _take_from(a: Array, i: int, n: int) -> void:
 	a[i]["n"] = int(a[i]["n"]) - n

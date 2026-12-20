@@ -359,6 +359,10 @@ static func _static_init() -> void:
 	DESC.merge(HazoElectrics.DESC)
 	DEFS.merge(HazoStorage.defs())
 	DESC.merge(HazoStorage.DESC)
+	DEFS.merge(HazoAlloys.defs())
+	DESC.merge(HazoAlloys.DESC)
+	DEFS.merge(HazoGuns.defs())
+	DESC.merge(HazoGuns.DESC)
 	var fill := {"act": "fill", "cd": 0.9}
 	DEFS[&"pitcher"] = {"name": "Pitcher", "kind": Kind.USABLE, "stack": 1, "size": 0.3,
 			"parts": _pitcher_parts(0, C_WATER), "use": {"secondary": fill}}
@@ -511,6 +515,12 @@ const _BASE_MASS := {
 	&"fuse": 0.01, &"old_bulb": 0.05, &"rubber": 0.3, &"duck_tape": 0.3, &"screws": 0.01,
 	&"spring": 0.02, &"crude_oil": 1.0, &"alternator": 5.0, &"fuel_can": 1.5,
 	&"small_engine": 12.0, &"bare_copper_wire": 0.25,
+	&"copper_nugget": 0.3, &"tin_nugget": 0.25, &"zinc_nugget": 0.25, &"iron_nugget": 0.3,
+	&"aluminum_nugget": 0.1, &"lead_nugget": 0.4, &"coal": 0.3, &"charcoal": 0.2,
+	&"ingot": 1.5, &"recipe_note": 0.05,
+	&"sulfur": 0.2, &"sulfur_powder": 0.1, &"gunpowder": 0.1, &"molten_lead": 1.6,
+	&"basic_gun_parts": 0.4, &"l12_magazine": 0.3, &"crude_pellets": 0.01, &"crude_shells": 0.04,
+	&"zipper": 1.4, &"sprayer": 2.0, &"splitter_gun": 3.2,
 }
 static var _mass := {}
 

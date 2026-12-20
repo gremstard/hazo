@@ -22,6 +22,7 @@ const TURNING := 0.8
 var _drawing := false
 var _draw_primary := true
 var _draw_t := 0.0
+var _gun_up := false
 
 func _ready() -> void:
 	_item = MeshInstance3D.new()
@@ -48,6 +49,10 @@ func _process(delta: float) -> void:
 		_show(id)
 	if arm != null:
 		arm.guard = player.guarding and not player.is_dead()
+		var gun := HazoGuns.is_gun(id) and not player.guarding
+		if gun != _gun_up:
+			_gun_up = gun
+			arm.gun = gun
 	if player.is_local():
 		_local(delta)
 
@@ -112,6 +117,9 @@ func _local(delta: float) -> void:
 			continue
 		if kind in ["place", "rotate", "open_sack", "link", "unlink"]:
 			_armed[primary] = false
+		if kind in ["fire", "reload"]:
+			_gun(primary, act, kind, now)
+			return
 		if kind == "draw":
 			if _ammo(act) > 0 and not _drawing:
 				_drawing = true
@@ -124,6 +132,52 @@ func _local(delta: float) -> void:
 		_ready_at = now + float(act.get("cd", 0.5))
 		_do(primary, act, kind)
 		return
+
+func _gun(primary: bool, act: Dictionary, kind: String, now: float) -> void:
+	var i := player.held_slot
+	var s: Dictionary = player.inventory.hotbar[i] if i >= 0 and i < player.inventory.hotbar.size() else {}
+	if s.is_empty() or not HazoGuns.is_gun(s["id"]):
+		return
+	var g := HazoGuns.gun(s["id"])
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var dir := -cam.global_transform.basis.z
+	var muzzle := cam.global_position + dir * 0.6
+	if kind == "reload":
+		_armed[primary] = false
+		var full := HazoGuns.capacity(s) > 0 and HazoGuns.loaded(s) >= HazoGuns.capacity(s)
+		if full and not s.has("j"):
+			return
+		_ready_at = now + float(act.get("cd", 1.0))
+		_play("reload")
+		Net.use.show_gun(muzzle, dir, "reload_" + str(s["id"]))
+		Net.use_item(primary, cam.global_position, dir, {}, {})
+		return
+	if not HazoGuns.ready_to_fire(s):
+		_armed[primary] = false
+		_ready_at = now + 0.25
+		Net.use.show_gun(muzzle, dir, "dry")
+		Net.use_item(primary, cam.global_position, dir, {}, {})
+		return
+	_ready_at = now + float(act.get("cd", 0.2))
+	if bool(act.get("semi", false)):
+		_armed[primary] = false
+	if not multiplayer.is_server():
+		s["a"] = HazoGuns.loaded(s) - int(g.get("per_shot", 1))
+	Net.use.show_gun(muzzle, dir, str(s["id"]))
+	Net.use_item(primary, cam.global_position, dir, {}, {})
+	_play("shoot")
+	_kick(act)
+	if bool(g.get("burst", false)):
+		for k in range(1, int(g.get("per_shot", 1))):
+			get_tree().create_timer(float(act.get("burst_gap", 0.07)) * k).timeout.connect(func():
+				if is_instance_valid(player) and not player.is_dead():
+					_kick(act))
+
+func _kick(act: Dictionary) -> void:
+	var sway := float(act.get("sway", 0.5))
+	player.camera_kick(Vector2(float(act.get("kick", 1.0)) * randf_range(0.8, 1.2), randf_range(-sway, sway)))
 
 func _watch_reverse() -> void:
 	var now := Time.get_ticks_msec() / 1000.0

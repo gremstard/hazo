@@ -34,6 +34,7 @@ const SECTIONS := [
 		["Universal UI Soundpack (menus)", "Nathan Gibson", "CC BY 4.0"],
 		["40 Free PSX Footsteps (footsteps)", "", "royalty free"],
 		["FreeSFX (pickup, landing, splash)", "", "CC0"],
+		["Snake's Authentic Gun Sounds 1 and 2 (guns)", "F8 Studios", ""],
 	]],
 	["Code", [
 		["Made with Claude (AI) for code", "Anthropic", ""],

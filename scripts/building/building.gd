@@ -531,6 +531,13 @@ static func container_ghosts(type: StringName) -> Array:
 		return HazoElectrics.ghosts(type)
 	return [] if HazoFires.is_fire(type) else HazoBench.ghosts(type)
 
+func ext_took(id: Variant, i: int, s: Dictionary, peer: int) -> void:
+	if not pieces.has(id) or s.get("id", &"") != &"ingot" or not s.has("m"):
+		return
+	var roles := HazoFires.roles_of(pieces[id]["type"])
+	if i >= 0 and i < roles.size() and roles[i] == "out":
+		Net.alloys_learn(peer, str(s["m"]))
+
 func ext_changed(id: Variant) -> void:
 	if pieces.has(id):
 		Net.broadcast_piece(pieces[id])

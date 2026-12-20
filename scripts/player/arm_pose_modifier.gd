@@ -21,6 +21,11 @@ var guard_pose := Vector4(-40.0, 55.0, 30.0, 30.0)
 var _guard_w := 0.0
 var aim := false
 var aim_pose := Vector4(-75.0, 70.0, 5.0, -10.0)
+var gun := false
+var _gun_w := 0.0
+const GUN_UPPER := 196.0
+const GUN_FORE := 182.0
+const GUN_WRIST := 90.0
 var _aim_w := 0.0
 
 var _weight := 0.0
@@ -42,6 +47,8 @@ const MOVES := {
 	"swipe_r": [[0.0, 0, 0, 0, 0], [0.06, -50, 50, 40, 70], [0.13, -50, 50, -45, 70], [0.36, 0, 0, 0, 0]],
 	"stuck": [[0.0, 0, 0, 0, 0], [0.1, 35, 35, 0, 70], [1.1, 35, 35, 0, 70], [1.5, 0, 0, 0, 0]],
 	"loose": [[0.0, 0, 0, 0, 0], [0.04, 8, -8, 0, 0], [0.2, 0, 0, 0, 0]],
+	"shoot": [[0.0, 0, 0, 0, 0], [0.03, -12, -10, 0, 0], [0.16, 0, 0, 0, 0]],
+	"reload": [[0.0, 0, 0, 0, 0], [0.2, 35, -25, 20, 30], [0.75, 35, -25, 20, 30], [1.0, 0, 0, 0, 0]],
 	"blocked": [[0.0, 0, 0, 0, 0], [0.05, 15, -15, -10, 0], [0.22, 0, 0, 0, 0]],
 	"recoil": [[0.0, 0, 0, 0, 0], [0.08, -70, -40, -50, -30], [0.6, 0, 0, 0, 0]],
 	"throw": [[0.0, 0, 0, 0, 0], [0.1, -150, 35, 0, 90], [0.18, -60, 55, 0, 90], [0.5, 0, 0, 0, 0]],
@@ -299,6 +306,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	swing += guard_pose * smoothstep(0.0, 1.0, _guard_w)
 	_aim_w = move_toward(_aim_w, 1.0 if aim and holding else 0.0, delta * 8.0)
 	swing += aim_pose * smoothstep(0.0, 1.0, _aim_w)
+	_gun_w = move_toward(_gun_w, 1.0 if gun and holding else 0.0, delta * 8.0)
 	if item != null:
 		item.visible = holding and _weight > 0.5
 	if _weight <= 0.0:
@@ -324,13 +332,18 @@ func _process_modification_with_delta(delta: float) -> void:
 	var pitch: float = player._pitch
 	var base := UPPER_LONG if long else UPPER
 	var elbow := ELBOW
-	var fp := not long and player.is_local() and not player._third_person
+	var fp := (not long or gun) and player.is_local() and not player._third_person
 	if fp:
 		base = FP_UPPER
 		elbow = FP_ELBOW
 		swing.x *= 0.55
 	var th_u := base + swing.x - pitch
 	var th_l := th_u - elbow + swing.y
+	var gw := smoothstep(0.0, 1.0, _gun_w)
+	if gw > 0.0:
+		th_u = lerpf(th_u, GUN_UPPER + swing.x - pitch, gw)
+		th_l = lerpf(th_l, GUN_FORE + swing.y - pitch, gw)
+		swing.w = lerpf(swing.w, GUN_WRIST + swing.w, gw)
 	var d_u := _dir(th_u, fwd, up)
 	var d_l := _dir(th_l, fwd, up)
 

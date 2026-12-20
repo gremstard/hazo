@@ -22,6 +22,26 @@ static func play_at(parent: Node, kind: String, at: Vector3, volume_db := 0.0) -
 	p.play()
 	p.finished.connect(p.queue_free)
 
+static func play_file(parent: Node, path: String, at: Vector3, volume_db := 0.0, far := 45.0) -> void:
+	if parent == null or not parent.is_inside_tree() or DisplayServer.get_name() == "headless" \
+			or not ResourceLoader.exists(path):
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = load(path)
+	p.volume_db = volume_db
+	p.unit_size = 8.0
+	p.max_distance = far
+	p.pitch_scale = randf_range(0.96, 1.04)
+	parent.add_child(p)
+	p.global_position = at
+	p.play()
+	p.finished.connect(p.queue_free)
+
+static func gun(parent: Node, kind: String, at: Vector3) -> void:
+	var shot := HazoGuns.is_gun(StringName(kind))
+	play_file(parent, "res://assets/sfx/guns/%s.ogg" % kind, at, 0.0 if shot else -4.0,
+			160.0 if shot else 25.0)
+
 static func surface(fx_kind: String) -> String:
 	var base := fx_kind.trim_suffix("_dull")
 	if base == "wood":

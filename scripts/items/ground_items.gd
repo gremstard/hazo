@@ -204,13 +204,41 @@ func server_move(peer: int, fc: int, fi: int, tc: int, ti: int, count: int) -> v
 	var loot := fc == HazoInventory.EXTERNAL or tc == HazoInventory.EXTERNAL
 	if loot and not Net.ext_check(p):
 		return
+	if _write_note(p, fc, fi, tc, ti):
+		return
+	var src := p.inventory.slots(fc)
+	var took: Dictionary = src[fi].duplicate() if fi >= 0 and fi < src.size() else {}
 	if p.inventory.move(fc, fi, tc, ti, count):
 		if loot:
+			if fc == HazoInventory.EXTERNAL and fc != tc and not took.is_empty():
+				Net.ext_took(p, fi, took)
 			Net.ext_changed(p)
 		if fc == HazoInventory.Place.GEAR or tc == HazoInventory.Place.GEAR:
 			for spilled in p.inventory.fit_to_gear():
 				drop_slot(spilled, p.global_position + p.global_transform.basis.z * -0.6)
 		_push_inventory(p)
+
+func _write_note(p: HazoPlayer, fc: int, fi: int, tc: int, ti: int) -> bool:
+	var fa := p.inventory.slots(fc)
+	var ta := p.inventory.slots(tc)
+	if fi < 0 or fi >= fa.size() or ti < 0 or ti >= ta.size():
+		return false
+	var ingot: Dictionary = fa[fi]
+	var note: Dictionary = ta[ti]
+	if ingot.is_empty() or note.is_empty() or ingot["id"] != &"ingot" \
+			or note["id"] != &"recipe_note" or note.has("m"):
+		return false
+	var key := str(ingot.get("m", ""))
+	var who := HazoWorldSave.player_name(p.owner_peer)
+	if HazoAlloys.common_name(key) != "" \
+			or not (Net.alloys.known.get(who, {}) as Dictionary).has(key):
+		return false
+	note["m"] = key
+	p.inventory.changed.emit()
+	if tc == HazoInventory.EXTERNAL or fc == HazoInventory.EXTERNAL:
+		Net.ext_changed(p)
+	_push_inventory(p)
+	return true
 
 func server_drop(peer: int, c: int, i: int, count: int) -> void:
 	var p := Session.get_player(peer) as HazoPlayer

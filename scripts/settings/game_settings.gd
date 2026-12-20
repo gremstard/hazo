@@ -119,13 +119,24 @@ func _reset_to_defaults() -> void:
 	for section in SCHEMA:
 		_values[section] = {}
 		for key in SCHEMA[section]:
-			_values[section][key] = SCHEMA[section][key]["default"]
+			_values[section][key] = _default(section, key)
 
 func reset_section(section: StringName) -> void:
 	if not SCHEMA.has(section):
 		return
 	for key in SCHEMA[section]:
-		set_value(section, key, SCHEMA[section][key]["default"])
+		set_value(section, key, _default(section, key))
+
+func _default(section: StringName, key: StringName) -> Variant:
+	if section == &"video" and key == &"window" and launched():
+		return 2
+	return SCHEMA[section][key]["default"]
+
+static func launched() -> bool:
+	return not OS.get_environment("HAZO_ACCOUNT_ID").is_empty() or HazoOffline.on()
+
+static func _window_key() -> String:
+	return "window" if launched() else "window_dev"
 
 func get_value(section: StringName, key: StringName) -> Variant:
 	if _values.has(section) and _values[section].has(key):
@@ -194,13 +205,17 @@ func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for section in _values:
 		for key in _values[section]:
-			cfg.set_value(section, key, _values[section][key])
+			var stored: String = _window_key() if section == &"video" and key == &"window" else str(key)
+			cfg.set_value(section, stored, _values[section][key])
+	if _other_window != null:
+		cfg.set_value("video", "window_dev" if launched() else "window", _other_window)
 	cfg.set_value("meta", "version", SETTINGS_VERSION)
 	var err := cfg.save(path)
 	if err != OK:
 		push_warning("GameSettings: could not save (%d)" % err)
 
-const SETTINGS_VERSION := 3
+const SETTINGS_VERSION := 4
+var _other_window: Variant = null
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -208,8 +223,11 @@ func load_settings() -> void:
 		return
 	for section in SCHEMA:
 		for key in SCHEMA[section]:
-			if cfg.has_section_key(section, key):
-				_values[section][key] = _coerce(SCHEMA[section][key], cfg.get_value(section, key))
+			var stored: String = _window_key() if section == "video" and key == "window" else key
+			if cfg.has_section_key(section, stored):
+				_values[section][key] = _coerce(SCHEMA[section][key], cfg.get_value(section, stored))
+	var other_key := "window_dev" if launched() else "window"
+	_other_window = cfg.get_value("video", other_key) if cfg.has_section_key("video", other_key) else null
 	var version: int = int(cfg.get_value("meta", "version", 0))
 	if version < 1:
 		_values[&"video"][&"fullscreen"] = true
@@ -218,6 +236,12 @@ func load_settings() -> void:
 	if version < 3:
 		var was_full := version < 1 or bool(cfg.get_value("video", "fullscreen", true))
 		_values[&"video"][&"window"] = 1 if was_full else 0
+	if version < 4:
+		var old: int = int(_values[&"video"][&"window"]) if version < 3 \
+				else int(cfg.get_value("video", "window", 1))
+		var real := 0 if old == 0 else 2
+		_values[&"video"][&"window"] = real if launched() else old
+		_other_window = old if launched() else real
 	if version < SETTINGS_VERSION:
 		save_settings()
 
@@ -226,7 +250,7 @@ func _apply_window(mode: int) -> void:
 		return
 	if mode == 2:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 		return
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)

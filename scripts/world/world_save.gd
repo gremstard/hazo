@@ -32,6 +32,7 @@ static func collect(world: Node) -> Dictionary:
 	if lt != null:
 		out["loot"] = lt.to_save()
 	out["terrain"] = Net.terrain_edits
+	out["alloys"] = Net.alloys.to_save()
 	return JSON.from_native(out, false)
 
 static func apply(world: Node, encoded: Variant) -> void:
@@ -57,6 +58,8 @@ static func apply(world: Node, encoded: Variant) -> void:
 		Net.loot.from_save(s["loot"])
 	if s.get("terrain") is Array:
 		Net.terrain_edits = s["terrain"]
+	if s.get("alloys") is Dictionary:
+		Net.alloys.from_save(s["alloys"])
 
 static func players_of(encoded: Variant) -> Dictionary:
 	var s = JSON.to_native(encoded, false)

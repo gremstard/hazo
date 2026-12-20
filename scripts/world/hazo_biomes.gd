@@ -112,6 +112,9 @@ const HYBRID_PATCH_CUT := 0.31
 @export_range(0.01, 0.4, 0.005) var cave_radius: float = 0.095
 @export var cave_squash: float = 2.0
 @export var cave_floor: float = -150.0
+@export var cave_depth_min: float = 200.0
+@export var cave_depth_max: float = 450.0
+@export var cave_depth_period: float = 900.0
 @export var cave_roof_depth: float = 5.0
 @export var entrance_period: float = 380.0
 @export_range(0.0, 1.0, 0.01) var entrance_threshold: float = 0.58
@@ -138,6 +141,7 @@ var _dunes := FastNoiseLite.new()
 var _cave_a := FastNoiseLite.new()
 var _cave_b := FastNoiseLite.new()
 var _entrance := FastNoiseLite.new()
+var _cave_depth := FastNoiseLite.new()
 var _shape_noise := FastNoiseLite.new()
 var _river := FastNoiseLite.new()
 var _selector := FastNoiseLite.new()
@@ -198,6 +202,7 @@ func _setup() -> void:
 	_init_noise(_cave_a, seed + 901, cave_period, 1)
 	_init_noise(_cave_b, seed + 902, cave_period, 1)
 	_init_noise(_entrance, seed + 903, entrance_period, 2)
+	_init_noise(_cave_depth, seed + 904, cave_depth_period, 1)
 	_init_noise(_shape_noise, seed + 1001, 560.0, 3)
 	_init_noise(_river, seed + 1002, RIVER_PERIOD, 2)
 	_init_noise(_selector, seed + 1003, 1700.0, 2)
@@ -598,10 +603,21 @@ func has_entrance(x: float, z: float) -> bool:
 func on_road(x: float, z: float, at_least := 0.5) -> bool:
 	return roads != null and roads.sample(x, z).x > at_least
 
+func cave_depth(x: float, z: float) -> float:
+	var t := clampf(_cave_depth.get_noise_2d(x, z) * 0.75 + 0.5, 0.0, 1.0)
+	return lerpf(cave_depth_min, cave_depth_max, t)
+
+func floor_at(x: float, z: float, surface_h: float) -> float:
+	return minf(cave_floor, surface_h - cave_depth(x, z))
+
+func deepest_floor(min_h: float) -> float:
+	return minf(cave_floor, min_h - cave_depth_max)
+
 func cave_sdf(x: float, y: float, z: float, surface_h: float,
-		profile: Vector3, entrance: bool) -> float:
+		profile: Vector3, entrance: bool, floor_y: float = NAN) -> float:
 	var radius: float = cave_radius * profile.x
-	if radius <= 0.0 or y < cave_floor:
+	var bottom: float = cave_floor if is_nan(floor_y) else floor_y
+	if radius <= 0.0 or y < bottom:
 		return -100.0
 	var squash: float = cave_squash * profile.z
 	var scale: float = 1.0 / maxf(profile.y, 0.001)
@@ -617,7 +633,7 @@ func cave_sdf(x: float, y: float, z: float, surface_h: float,
 		var depth: float = surface_h - y
 		if not entrance and depth < cave_roof_depth:
 			v *= clampf(depth / cave_roof_depth, 0.0, 1.0)
-		var above_floor: float = y - cave_floor
+		var above_floor: float = y - bottom
 		if above_floor < 12.0:
 			v *= clampf(above_floor / 12.0, 0.0, 1.0)
 	return v

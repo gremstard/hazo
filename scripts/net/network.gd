@@ -753,6 +753,11 @@ func ext_changed(p: HazoPlayer) -> void:
 	if not o.is_empty() and is_instance_valid(o[0]):
 		o[0].call(&"ext_changed", o[1])
 
+func ext_took(p: HazoPlayer, i: int, s: Dictionary) -> void:
+	var o: Array = _ext.get(p.owner_peer, [])
+	if not o.is_empty() and is_instance_valid(o[0]) and o[0].has_method(&"ext_took"):
+		o[0].call(&"ext_took", o[1], i, s, p.owner_peer)
+
 func ext_close_all(src: Object, key: Variant) -> void:
 	for peer in _ext.keys():
 		var o: Array = _ext[peer]
@@ -1122,6 +1127,15 @@ func _play_arm(peer: int, kind: String) -> void:
 	if p != null and p.held != null and p.held.arm != null:
 		p.held.arm.play(kind)
 
+func gun_fx(at: Vector3, dir: Vector3, kind: String, shooter := 0) -> void:
+	_gun_fx.rpc(at, dir, kind, shooter)
+
+@rpc("authority", "call_local", "unreliable")
+func _gun_fx(at: Vector3, dir: Vector3, kind: String, shooter: int) -> void:
+	if use == null or dedicated or (shooter != 0 and shooter == multiplayer.get_unique_id()):
+		return
+	use.show_gun(at, dir, kind)
+
 func dart_fx(from: Vector3, vel: Vector3, id := "crude_dart") -> void:
 	_dart_fx.rpc(from, vel, id)
 
@@ -1294,6 +1308,62 @@ func lock_container(id: int) -> void:
 func request_lock(id: int) -> void:
 	if multiplayer.is_server() and building != null:
 		building.server_lock(multiplayer.get_remote_sender_id(), id)
+
+var alloys := HazoAlloyBook.new()
+
+func alloys_send(peer: int) -> void:
+	var v := alloys.view_of(HazoWorldSave.player_name(peer))
+	if peer == multiplayer.get_unique_id():
+		alloys.set_mine(v[0], v[1])
+	elif multiplayer.multiplayer_peer != null:
+		_alloys_view.rpc_id(peer, v[0], v[1])
+
+@rpc("authority", "call_remote", "reliable")
+func _alloys_view(view: Dictionary, naming: Array) -> void:
+	alloys.set_mine(view, naming)
+
+func alloys_learn(peer: int, key: String) -> void:
+	if alloys.learn(HazoWorldSave.player_name(peer), key):
+		alloys_send(peer)
+
+func name_alloy(key: String, name: String) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
+		_server_name_alloy(multiplayer.get_unique_id(), key, name)
+	else:
+		request_name_alloy.rpc_id(1, key, name)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_name_alloy(key: String, name: String) -> void:
+	if multiplayer.is_server():
+		_server_name_alloy(multiplayer.get_remote_sender_id(), key, name)
+
+func _server_name_alloy(peer: int, key: String, name: String) -> void:
+	var given := alloys.give_name(HazoWorldSave.player_name(peer), key, name)
+	if given.is_empty():
+		alloys_send(peer)
+		return
+	var knowers := alloys.knowers(key)
+	for other in roster:
+		if knowers.has(str(roster[other])):
+			alloys_send(int(other))
+
+func vein_dry(key: String, left: float) -> void:
+	if HazoMetalVeins.current != null:
+		HazoMetalVeins.current.on_dry(key, left)
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_vein_dry.rpc(key, left)
+
+@rpc("authority", "call_remote", "reliable")
+func _vein_dry(key: String, left: float) -> void:
+	if HazoMetalVeins.current != null:
+		HazoMetalVeins.current.on_dry(key, left)
+
+func send_veins_state(peer: int) -> void:
+	if use == null:
+		return
+	var dry := use.dry_veins()
+	for k in dry:
+		_vein_dry.rpc_id(peer, str(k), float(dry[k]))
 
 func broadcast_piece(p: Dictionary) -> void:
 	_piece.rpc(p)

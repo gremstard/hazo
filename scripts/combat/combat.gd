@@ -99,7 +99,8 @@ static func strike_player(victim: HazoPlayer, blow: Variant, from: Vector3, poin
 	dmg *= triangle(str(b.get("class", "")), class_of(victim.held_id()), c)
 	var r := defend(victim, dmg, from, melee, b)
 	var result: int = r["result"]
-	var taken := float(r["dmg"]) * (1.0 - victim.inventory.armor())
+	var armour := clampf(victim.inventory.armor() * float(b.get("armor_mult", 1.0)), 0.0, 0.95)
+	var taken := float(r["dmg"]) * (1.0 - armour)
 	_wear(victim, b, result, float(r["dmg"]), point)
 	if taken > 0.0:
 		victim.vitals.damage(taken, cause)

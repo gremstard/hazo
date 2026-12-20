@@ -10,7 +10,8 @@ const TOOL_ALIASES := {
 	&"sharpener": [&"sharpener", &"scrap_sharpener"],
 }
 
-static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES + HazoElectrics.RECIPES + HazoStorage.RECIPES
+static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES + HazoElectrics.RECIPES + HazoStorage.RECIPES \
+		+ HazoAlloys.RECIPES + HazoGuns.RECIPES
 
 const _NATURAL := [
 	{"id": "string", "out": &"string", "n": 1, "in": {&"fiber": 3}, "t": 1.5},

@@ -43,7 +43,7 @@ func _ready() -> void:
 	_quiet = _rng.randf_range(QUIET_MIN * 0.5, QUIET_MAX * 0.5)
 
 func play(path: String, loop: bool = false) -> void:
-	if Net.dedicated or not ResourceLoader.exists(path):
+	if Net.dedicated or DisplayServer.get_name() == "headless" or not ResourceLoader.exists(path):
 		return
 	if _player.playing and str(_player.get_meta(&"path", "")) == path:
 		return

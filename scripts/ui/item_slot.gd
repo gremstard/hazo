@@ -55,8 +55,11 @@ func _draw() -> void:
 		draw_style_box(lit, r)
 	var tex := hud.icons.icon(s["id"])
 	var inset := r.grow(-size.x * 0.14)
+	var tint := Color(1, 1, 1)
+	if s["id"] == &"ingot" and HazoAlloys.is_key(str(s.get("m", ""))):
+		tint = HazoAlloys.color(str(s["m"]), Net.alloys.seed).lightened(0.15)
 	if tex != null:
-		draw_texture_rect(tex, inset, false)
+		draw_texture_rect(tex, inset, false, tint)
 	else:
 		var initial := HazoItems.display_name(s["id"]).left(1)
 		draw_string(font, Vector2(0, size.y * 0.62), initial, HORIZONTAL_ALIGNMENT_CENTER,
@@ -76,6 +79,19 @@ func _draw() -> void:
 		draw_rect(wb, Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(wb.position, Vector2(wb.size.x * w, wb.size.y)),
 				Color(0.92, 0.92, 0.9).lerp(Color(0.9, 0.3, 0.2), 1.0 - w))
+	if s["id"] == &"molten_lead":
+		var hk := clampf(float(s.get("h", HazoGuns.MOLTEN_SECONDS)) / HazoGuns.MOLTEN_SECONDS, 0.0, 1.0)
+		var hb := Rect2(size.x * 0.12, size.y * 0.76, size.x * 0.76, maxf(2.0, size.y * 0.05))
+		draw_rect(hb, Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(hb.position, Vector2(hb.size.x * hk, hb.size.y)), Color(1.0, 0.55, 0.18))
+	if HazoGuns.is_gun(s["id"]) and HazoGuns.capacity(s) > 0:
+		var gfs := int(size.y * 0.24)
+		var gat := Vector2(0, size.y - size.y * 0.08)
+		var rounds := str(HazoGuns.loaded(s))
+		var col := Color(1.0, 0.93, 0.6) if HazoGuns.ready_to_fire(s) else Color(0.95, 0.35, 0.25)
+		draw_string_outline(font, gat, rounds, HORIZONTAL_ALIGNMENT_RIGHT, size.x - size.x * 0.1,
+				gfs, 4, Color(0, 0, 0, 0.8))
+		draw_string(font, gat, rounds, HORIZONTAL_ALIGNMENT_RIGHT, size.x - size.x * 0.1, gfs, col)
 	if int(s["n"]) > 1:
 		var fs := int(size.y * 0.24)
 		var text := HazoItems.count_text(int(s["n"]))

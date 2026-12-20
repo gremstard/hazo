@@ -94,6 +94,13 @@ func server_take_all(peer: int, c: int) -> void:
 				a[i] = {}
 				got[s["id"]] = int(got.get(s["id"], 0)) + int(s["n"])
 			continue
+		if not HazoInventory.state_of(s).is_empty():
+			if p.inventory.put(s):
+				a[i] = {}
+				got[s["id"]] = int(got.get(s["id"], 0)) + int(s["n"])
+				if c == HazoInventory.EXTERNAL:
+					Net.ext_took(p, i, s)
+			continue
 		var left := p.inventory.add(s["id"], int(s["n"]))
 		var moved := int(s["n"]) - left
 		if moved <= 0:
