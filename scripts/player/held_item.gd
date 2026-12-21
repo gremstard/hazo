@@ -58,6 +58,8 @@ func _process(delta: float) -> void:
 
 func _show(id: StringName) -> void:
 	_shown = id
+	if HazoGuns.is_gun(id) and player.is_local():
+		_ready_at = maxf(_ready_at, Time.get_ticks_msec() / 1000.0 + float(HazoGuns.gun(id).get("draw", 0.0)))
 	var look := HazoItems.look(id) if id != &"" else {}
 	_item.mesh = null
 	if arm != null:
@@ -171,14 +173,15 @@ func _gun(primary: bool, act: Dictionary, kind: String, now: float) -> void:
 	_ready_at = now + float(act.get("cd", 0.2))
 	if bool(act.get("semi", false)):
 		_armed[primary] = false
+	var per := HazoGuns.per_shot_now(s)
 	if not multiplayer.is_server():
-		s["a"] = HazoGuns.loaded(s) - int(g.get("per_shot", 1))
+		HazoGuns.spend(s, per)
 	Net.use.show_gun(muzzle, dir, str(s["id"]))
 	Net.use_item(primary, cam.global_position, dir, {}, {"aim": aiming()})
 	_play("shoot")
 	_kick(act)
 	if bool(g.get("burst", false)):
-		for k in range(1, int(g.get("per_shot", 1))):
+		for k in range(1, per):
 			get_tree().create_timer(float(act.get("burst_gap", 0.07)) * k).timeout.connect(func():
 				if is_instance_valid(player) and not player.is_dead():
 					_kick(act))
@@ -207,6 +210,7 @@ func _kick(act: Dictionary) -> void:
 
 const AIM_FOV := 0.72
 var _aim := 0.0
+var _aim_fov := AIM_FOV
 
 func aiming() -> bool:
 	return _aim > 0.5
@@ -226,7 +230,8 @@ func _tick_aim(delta: float, free: bool) -> void:
 	if not cam.has_meta(&"hazo_fov"):
 		cam.set_meta(&"hazo_fov", cam.fov)
 	var base := float(cam.get_meta(&"hazo_fov"))
-	cam.fov = lerpf(base, base * AIM_FOV, smoothstep(0.0, 1.0, _aim))
+	_aim_fov = float(HazoGuns.gun(_shown).get("aim_fov", _aim_fov if _aim > 0.0 and not HazoGuns.is_gun(_shown) else AIM_FOV))
+	cam.fov = lerpf(base, base * _aim_fov, smoothstep(0.0, 1.0, _aim))
 
 func _watch_reverse() -> void:
 	var now := Time.get_ticks_msec() / 1000.0

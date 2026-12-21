@@ -24,6 +24,11 @@ const DIES := {
 	&"pickaxe_head_die": {"name": "Pickaxe Head Die", "takes": "ingot", "makes": &"stamped_pickaxe_head", "n": 1},
 	&"knife_die": {"name": "Knife Die", "takes": "ingot", "makes": &"stamped_knife_blade", "n": 2},
 	&"spearhead_die": {"name": "Spearhead Die", "takes": "ingot", "makes": &"stamped_spearhead", "n": 2},
+	&"screwdriver_die": {"name": "Screwdriver Die", "takes": "ingot", "makes": &"screwdriver", "n": 1, "plain": true},
+	&"blade_die": {"name": "Blade Die", "takes": "ingot", "makes": &"blade", "n": 1, "plain": true},
+	&"gear_die": {"name": "Gear Die", "takes": "ingot", "makes": &"gear", "n": 2, "plain": true},
+	&"pipe_die": {"name": "Pipe Die", "takes": "ingot", "makes": &"pipe", "n": 1, "plain": true},
+	&"metal_parts_die": {"name": "Metal Parts Die", "takes": "ingot", "makes": &"metal_parts", "n": 2, "plain": true},
 }
 
 const MOLTEN := [&"molten_lead", &"molten_metal", &"molten_pellets"]
@@ -129,7 +134,7 @@ static func would_make(p: Dictionary) -> Dictionary:
 	var m := _metal_in(s)
 	if not stampable(m):
 		return {}
-	var out := {"id": d["makes"], "n": int(d["n"]), "m": m}
+	var out := {"id": d["makes"], "n": int(d["n"]), "m": "" if bool(d.get("plain", false)) else m}
 	return out if _room(slots, out) else {}
 
 static func _room(slots: Array, out: Dictionary) -> bool:
@@ -187,7 +192,9 @@ static func _put(slots: Array, out: Dictionary) -> void:
 				s["n"] = int(s["n"]) + add
 				n -= add
 			elif want_empty and s.is_empty():
-				slots[i] = {"id": out["id"], "n": n, "m": str(out["m"])}
+				slots[i] = {"id": out["id"], "n": n}
+				if str(out["m"]) != "":
+					slots[i]["m"] = str(out["m"])
 				n = 0
 
 static func cooks_into(s: Dictionary, rate: float, seed: int) -> Dictionary:
@@ -288,6 +295,11 @@ static func defs() -> Dictionary:
 		&"stamped_spearhead": {"name": "Stamped Spearhead", "kind": K.RESOURCE, "stack": 16, "size": 0.2,
 			"parts": [{"shape": "blade", "r": 0.04, "h": 0.2, "color": C_DIE},
 				{"shape": "cyl", "r": 0.018, "h": 0.05, "at": Vector3(0, -0.12, 0), "color": C_DIE * 0.85}]},
+		&"metal_parts": {"name": "Metal Parts", "kind": K.RESOURCE, "stack": 64, "size": 0.16,
+			"parts": [{"shape": "box", "size": Vector3(0.09, 0.02, 0.05), "color": C_DIE * 1.15},
+				{"shape": "cyl", "r": 0.012, "h": 0.07, "at": Vector3(0.0, 0.02, 0.0), "rot": Vector3(0, 0, 90), "color": C_DIE * 0.9},
+				{"shape": "ring", "r": 0.018, "t": 0.006, "at": Vector3(0.03, 0.015, 0.02), "color": C_BRASS},
+				{"shape": "box", "size": Vector3(0.025, 0.03, 0.025), "at": Vector3(-0.03, 0.02, -0.01), "color": C_DIE}]},
 	}
 	for id in DIES:
 		out[id] = {"name": DIES[id]["name"], "kind": K.TOOL, "stack": 1, "size": 0.16, "dur": 60.0,
@@ -384,6 +396,12 @@ const DESC := {
 	&"pickaxe_head_die": "A stamper's die for pickaxe heads.",
 	&"knife_die": "A stamper's die for knife blades, two at a time.",
 	&"spearhead_die": "A stamper's die for spearheads, two at a time.",
+	&"screwdriver_die": "A stamper's die for screwdrivers.",
+	&"blade_die": "A stamper's die for blades, like the ones found in crates.",
+	&"gear_die": "A stamper's die for gears, two at a time.",
+	&"pipe_die": "A stamper's die for pipes.",
+	&"metal_parts_die": "A stamper's die for Metal Parts, two at a time.",
+	&"metal_parts": "Small, precise stamped parts. Better than Assorted Metals: the stamped guns and their shells need them.",
 }
 
 const _IRON_OR_BRONZE := &"ingot:iron6,copper5tin1"

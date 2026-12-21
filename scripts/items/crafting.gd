@@ -10,9 +10,18 @@ const TOOL_ALIASES := {
 	&"sharpener": [&"sharpener", &"scrap_sharpener"],
 }
 
-static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES + HazoElectrics.RECIPES + HazoStorage.RECIPES \
-		+ HazoAlloys.RECIPES + HazoGuns.RECIPES + HazoWriting.RECIPES + HazoStamping.RECIPES \
-		+ HazoCast.RECIPES
+static var RECIPES: Array = _screwdrivers(_NATURAL + HazoScrap.RECIPES + HazoElectrics.RECIPES \
+		+ HazoStorage.RECIPES + HazoAlloys.RECIPES + HazoGuns.RECIPES + HazoWriting.RECIPES \
+		+ HazoStamping.RECIPES + HazoCast.RECIPES)
+
+static func _screwdrivers(list: Array) -> Array:
+	var out := []
+	for r in list:
+		if (r["in"] as Dictionary).has(&"screws") and not Array(r.get("tools", [])).has(&"screwdriver"):
+			r = (r as Dictionary).duplicate()
+			r["tools"] = Array(r.get("tools", [])) + [&"screwdriver"]
+		out.append(r)
+	return out
 
 const _NATURAL := [
 	{"id": "string", "out": &"string", "n": 1, "in": {&"fiber": 3}, "t": 1.5},

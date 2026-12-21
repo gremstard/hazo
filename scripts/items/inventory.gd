@@ -136,7 +136,7 @@ func add(id: StringName, count: int, metal := "") -> int:
 		changed.emit()
 	return left
 
-const STATE := ["e", "d", "m", "a", "f", "j", "h", "t"]
+const STATE := ["e", "d", "m", "a", "f", "j", "h", "t", "r"]
 
 static func state_of(s: Dictionary) -> Dictionary:
 	var out := {}
@@ -144,7 +144,7 @@ static func state_of(s: Dictionary) -> Dictionary:
 		if s.has(k):
 			if k in ["e", "a", "j"]:
 				out[k] = int(s[k])
-			elif k in ["m", "f", "t"]:
+			elif k in ["m", "f", "t", "r"]:
 				out[k] = str(s[k])
 			else:
 				out[k] = float(s[k])

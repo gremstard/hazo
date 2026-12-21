@@ -26,7 +26,8 @@ const SPECIFIC := {
 		&"scrap_sheet": [3, 2, 4], &"assorted_metals": [3, 2, 4], &"motor": [1, 1, 1],
 		&"blower": [2, 1, 1], &"coke": [3, 3, 8], &"screwdriver": [2, 1, 1], &"filer": [1, 1, 1],
 		&"rubber": [3, 1, 3], &"duck_tape": [2, 1, 1], &"screws": [3, 3, 8], &"spring": [3, 1, 2],
-		&"old_bulb": [1, 1, 1], &"crude_oil": [3, 1, 3], &"gunpowder": [2, 1, 3]},
+		&"old_bulb": [1, 1, 1], &"crude_oil": [3, 1, 3], &"gunpowder": [2, 1, 3],
+		&"welding_mask": [1, 1, 1], &"metalworking_apron": [1, 1, 1], &"smithing_gloves": [2, 1, 1]},
 	&"chemical": {&"battery": [4, 1, 3], &"pipe": [3, 1, 2], &"crucible": [2, 1, 1],
 		&"assorted_metals": [2, 1, 3], &"cup": [2, 1, 2], &"sulfur": [4, 2, 5],
 		&"sulfur_powder": [2, 1, 3], &"gunpowder": [2, 1, 2]},
@@ -39,12 +40,16 @@ const SPECIFIC := {
 	&"valuable": {&"refit_battery": [2, 1, 1], &"motor": [2, 1, 1], &"blade": [3, 1, 1],
 		&"quartz_shard": [3, 1, 3], &"electrical_component": [3, 1, 2]},
 	&"military": {&"blade": [3, 1, 1], &"arrow": [4, 4, 10], &"heavy_arrow": [2, 2, 5],
-		&"rope": [2, 1, 2], &"salvage_machete": [1, 1, 1], &"crossbow": [1, 1, 1]},
+		&"rope": [2, 1, 2], &"salvage_machete": [1, 1, 1], &"crossbow": [1, 1, 1],
+		&"military_vest": [2, 1, 1], &"war_helmet": [1, 1, 1], &"press_vest": [1, 1, 1],
+		&"police_hat": [2, 1, 1], &"cargo_pants": [2, 1, 1], &"fingerless_gloves": [1, 1, 1]},
 	&"medical": {&"string": [4, 2, 6], &"weave_patch": [3, 1, 2], &"fresh_water": [3, 1, 2],
 		&"berries": [2, 2, 5]},
 	&"automotive": {&"alternator": [2, 1, 1], &"fuel_can": [3, 1, 1], &"small_engine": [1, 1, 1],
 		&"rubber": [3, 1, 3], &"screws": [3, 3, 8], &"spring": [2, 1, 2], &"pipe": [2, 1, 2],
-		&"battery": [3, 1, 3], &"crude_oil": [2, 1, 2], &"wires": [2, 1, 2], &"scrap_sheet": [2, 1, 3]},
+		&"battery": [3, 1, 3], &"crude_oil": [2, 1, 2], &"wires": [2, 1, 2], &"scrap_sheet": [2, 1, 3],
+		&"fingerless_gloves": [2, 1, 1], &"racing_suit": [1, 1, 1], &"mechanic_suit": [2, 1, 1],
+		&"racing_helmet": [1, 1, 1]},
 }
 static func kind_of(site: Dictionary) -> StringName:
 	return SPECIFIC.keys()[int(site.get("kind_roll", 0)) % SPECIFIC.size()]

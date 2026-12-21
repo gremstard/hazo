@@ -799,11 +799,19 @@ func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir:
 		Net.items._push_inventory(p)
 		Net.gun_fx(muzzle, dir, "dry", p.owner_peer)
 		return
-	var per := int(g.get("per_shot", 1))
-	s["a"] = HazoGuns.loaded(s) - per
+	var per := HazoGuns.per_shot_now(s)
+	var kind := HazoGuns.loaded_kind(s, HazoGuns.ammo_of(g))
+	var mods := HazoGuns.round_mods(kind, Net.alloys.seed)
+	HazoGuns.spend(s, per)
 	Net.gun_fx(muzzle, dir, str(id), p.owner_peer)
 	var shot := act.duplicate()
-	shot["armor_mult"] = HazoGuns.ARMOR_WEAK
+	shot["round"] = HazoGuns.kind_id(kind) if kind != "" else HazoGuns.ammo_of(g)[0]
+	if mods.is_empty():
+		shot["armor_mult"] = HazoGuns.ARMOR_WEAK
+	else:
+		shot["dmg"] = float(act.get("dmg", 10.0)) * float(mods["dmg"])
+		shot["speed"] = float(act.get("speed", 60.0)) * float(mods["speed"])
+		shot["armor_mult"] = 1.0 - float(mods["pierce"])
 	if aimed:
 		shot["spread"] = float(act.get("spread", 1.0)) * float(g.get("aim_spread", 1.0))
 	if bool(g.get("burst", false)):
@@ -822,7 +830,7 @@ func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir:
 	Net.items._push_inventory(p)
 
 func _pellets(p: HazoPlayer, g: Dictionary, act: Dictionary, origin: Vector3, dir: Vector3) -> void:
-	var ammo: StringName = g["ammo"]
+	var ammo: StringName = act.get("round", HazoGuns.ammo_of(g)[0])
 	var spread := deg_to_rad(float(act.get("spread", 1.0)))
 	for _k in int(g.get("pellets", 1)):
 		var side := dir.cross(Vector3.UP)
