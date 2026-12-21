@@ -148,6 +148,7 @@ func _ready() -> void:
 	Net.terrain_edits = []
 	Net.alloys = HazoAlloyBook.new()
 	Net.alloys.seed = biomes.seed
+	HazoAlloys.world_seed = biomes.seed
 	if multiplayer.is_server() and wf != null and wf.state is Dictionary and not wf.state.is_empty():
 		HazoWorldSave.apply(self, wf.state)
 

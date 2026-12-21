@@ -34,6 +34,8 @@ const PIECES := {
 	&"fire_table": {"shape": "fire", "hp": 700.0, "size": Vector3(1.1, 0.76, 0.6)},
 	&"furnace": {"shape": "fire", "hp": 900.0, "size": Vector3(0.9, 0.9, 0.8)},
 	&"cast_anvil": {"shape": "station", "hp": 1500.0, "size": Vector3(0.7, 0.5, 0.35)},
+	&"cast_workbench": {"shape": "station", "hp": 1600.0, "size": Vector3(1.4, 0.9, 0.7)},
+	&"manual_stamper": {"shape": "station", "hp": 1200.0, "size": Vector3(1.0, 1.4, 0.7)},
 	&"bulb_holder": {"shape": "mount", "hp": 100.0, "size": Vector3(0.16, 0.16, 0.16)},
 	&"switch": {"shape": "mount", "hp": 100.0, "size": Vector3(0.1, 0.05, 0.16)},
 	&"button": {"shape": "mount", "hp": 100.0, "size": Vector3(0.1, 0.05, 0.14)},
@@ -64,6 +66,8 @@ var _nodes := {}
 var _areas := []
 var _areas_dirty := true
 var _pressed := {}
+var _pull_at := {}
+const PULL_GAP := 0.5
 var _power_tick := 0.0
 var _decay_tick := 0.0
 var linker: HazoLinker
@@ -290,6 +294,12 @@ func server_place(peer: int, spec: Dictionary) -> void:
 		p.merge(HazoElectrics.fresh(type))
 	elif HazoStorage.is_storage(type):
 		p.merge(HazoStorage.fresh(type))
+	elif HazoStamping.is_stamper(type):
+		p.merge(HazoStamping.fresh())
+	var held: Dictionary = pl.inventory.hotbar[pl.held_slot] if pl.held_slot >= 0 \
+			and pl.held_slot < pl.inventory.hotbar.size() else {}
+	if HazoBench.is_anvil(type) and not held.is_empty() and str(held.get("m", "")) != "":
+		p["m"] = StringName(str(held["m"]))
 	var centre: Vector3 = (box_for(p)["xform"] as Transform3D).origin
 	if pl.eye_position().distance_to(centre) > SERVER_REACH:
 		return
@@ -492,6 +502,32 @@ func server_lock(peer: int, id: int) -> void:
 				Net.ext_close(int(other))
 	ext_changed(id)
 
+func server_pull(peer: int, id: int) -> void:
+	var pl := Session.get_player(peer) as HazoPlayer
+	if pl == null or pl.is_dead() or not pieces.has(id) or not HazoStamping.is_stamper(pieces[id]["type"]):
+		return
+	if not ext_reach(id, pl):
+		return
+	var p: Dictionary = pieces[id]
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < float(_pull_at.get(id, 0.0)):
+		return
+	_pull_at[id] = now + PULL_GAP
+	var at: Vector3 = (box_for(p)["xform"] as Transform3D).origin
+	var die: Dictionary = p["slots"][0] if not (p["slots"] as Array).is_empty() else {}
+	var result := HazoStamping.pull(p, HazoWear.max_of_slot(die))
+	if result == "":
+		Net.hit_fx(at, Vector3.UP, "steel_dull")
+		return
+	Net.hit_fx(at, Vector3.UP, "stamp")
+	if result == "dry":
+		Net.hit_fx(at, Vector3.UP, "spark")
+	if bool(p.get("die_broke", false)):
+		p.erase("die_broke")
+		Net.hit_fx(at, Vector3.UP, "steel")
+	ext_changed(id)
+	server_damage(id, HazoStamping.press_wear(result))
+
 func ext_slots(id: Variant) -> Array:
 	return pieces[id]["slots"] if pieces.has(id) and pieces[id].get("slots") is Array else []
 
@@ -506,11 +542,13 @@ func ext_accepts(id: Variant, i: int, item: StringName) -> bool:
 
 static func has_container(type: StringName) -> bool:
 	return HazoFires.is_fire(type) or HazoBench.has_slots(type) or HazoElectrics.has_slots(type) \
-			or HazoStorage.is_storage(type)
+			or HazoStorage.is_storage(type) or HazoStamping.is_stamper(type)
 
 static func container_accepts(type: StringName, i: int, item: StringName) -> bool:
 	if HazoStorage.is_storage(type):
 		return true
+	if HazoStamping.is_stamper(type):
+		return HazoStamping.accepts(i, item)
 	if HazoFires.is_fire(type):
 		return HazoFires.accepts(type, i, item)
 	if HazoElectrics.has_slots(type):
@@ -520,6 +558,8 @@ static func container_accepts(type: StringName, i: int, item: StringName) -> boo
 static func container_hints(type: StringName) -> Array:
 	if HazoStorage.is_storage(type):
 		return []
+	if HazoStamping.is_stamper(type):
+		return HazoStamping.hints()
 	if HazoElectrics.has_slots(type):
 		return HazoElectrics.hints(type)
 	return HazoFires.hints(type) if HazoFires.is_fire(type) else HazoBench.hints(type)
@@ -527,6 +567,8 @@ static func container_hints(type: StringName) -> Array:
 static func container_ghosts(type: StringName) -> Array:
 	if HazoStorage.is_storage(type):
 		return []
+	if HazoStamping.is_stamper(type):
+		return HazoStamping.ghosts()
 	if HazoElectrics.has_slots(type):
 		return HazoElectrics.ghosts(type)
 	return [] if HazoFires.is_fire(type) else HazoBench.ghosts(type)
@@ -635,6 +677,8 @@ func _add(p: Dictionary) -> void:
 		for k in HazoStorage.fresh(p["type"]):
 			if not p.has(k):
 				p[k] = HazoStorage.fresh(p["type"])[k]
+	elif HazoStamping.is_stamper(p.get("type", &"")):
+		HazoStamping.pad(p)
 	pieces[id] = p
 	_next_id = maxi(_next_id, id + 1)
 	for k in keys_for(p):
@@ -692,6 +736,8 @@ func _show(p: Dictionary) -> void:
 	var body := root.get_node("Body") as StaticBody3D
 	if HazoElectrics.is_device(p["type"]) and not Net.dedicated:
 		HazoPower.dress(body, p)
+	if HazoStamping.is_stamper(p["type"]) and not Net.dedicated:
+		HazoStamping.dress(body, p)
 	if HazoStorage.is_storage(p["type"]) and not Net.dedicated:
 		var lock := body.get_node_or_null(^"Padlock") as Node3D
 		if lock == null:
@@ -778,6 +824,8 @@ static func _piece_mesh(type: StringName, size: Vector3) -> Mesh:
 		col = item_parts[0].get("color", col)
 	var parts := [{"shape": "box", "size": size, "color": col}]
 	match shape_of(type):
+		"station" when type == &"manual_stamper":
+			parts = HazoStamping.frame_parts()
 		"station" when type == &"crude_workstation":
 			parts = [{"shape": "box", "size": Vector3(1.0, 0.12, 0.62), "at": Vector3(0, 0.33, 0),
 					"color": HazoItems.C_WOOD},

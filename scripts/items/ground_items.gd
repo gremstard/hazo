@@ -204,7 +204,7 @@ func server_move(peer: int, fc: int, fi: int, tc: int, ti: int, count: int) -> v
 	var loot := fc == HazoInventory.EXTERNAL or tc == HazoInventory.EXTERNAL
 	if loot and not Net.ext_check(p):
 		return
-	if _write_note(p, fc, fi, tc, ti):
+	if _write_note(p, fc, fi, tc, ti) or _pour(p, fc, fi, tc, ti):
 		return
 	var src := p.inventory.slots(fc)
 	var took: Dictionary = src[fi].duplicate() if fi >= 0 and fi < src.size() else {}
@@ -225,20 +225,75 @@ func _write_note(p: HazoPlayer, fc: int, fi: int, tc: int, ti: int) -> bool:
 		return false
 	var ingot: Dictionary = fa[fi]
 	var note: Dictionary = ta[ti]
+	var paper: bool = not note.is_empty() and note["id"] == &"paper"
 	if ingot.is_empty() or note.is_empty() or ingot["id"] != &"ingot" \
-			or note["id"] != &"recipe_note" or note.has("m"):
+			or not (note["id"] == &"recipe_note" and not note.has("m") \
+				or paper and HazoWriting.can_write(p.inventory)):
 		return false
 	var key := str(ingot.get("m", ""))
 	var who := HazoWorldSave.player_name(p.owner_peer)
 	if HazoAlloys.common_name(key) != "" \
 			or not (Net.alloys.known.get(who, {}) as Dictionary).has(key):
 		return false
-	note["m"] = key
+	if paper:
+		var written := {"id": &"recipe_note", "n": 1, "m": key}
+		if int(note["n"]) <= 1:
+			ta[ti] = written
+		else:
+			note["n"] = int(note["n"]) - 1
+			if not p.inventory.put(written):
+				drop_slot(written, p.global_position + p.global_transform.basis.z * -0.6)
+	else:
+		note["m"] = key
 	p.inventory.changed.emit()
 	if tc == HazoInventory.EXTERNAL or fc == HazoInventory.EXTERNAL:
 		Net.ext_changed(p)
 	_push_inventory(p)
 	return true
+
+func _pour(p: HazoPlayer, fc: int, fi: int, tc: int, ti: int) -> bool:
+	var fa := p.inventory.slots(fc)
+	var ta := p.inventory.slots(tc)
+	if fi < 0 or fi >= fa.size() or ti < 0 or ti >= ta.size() or (fc == tc and fi == ti):
+		return false
+	var core: Dictionary = fa[fi]
+	var jacket: Dictionary = ta[ti]
+	var made := HazoStamping.pour(core, jacket)
+	if made.is_empty():
+		return false
+	core["n"] = int(core["n"]) - 1
+	if int(core["n"]) <= 0:
+		fa[fi] = {}
+	jacket["n"] = int(jacket["n"]) - 1
+	if int(jacket["n"]) <= 0:
+		ta[ti] = made
+	elif not p.inventory.put(made):
+		drop_slot(made, p.global_position + p.global_transform.basis.z * -0.6)
+	p.inventory.changed.emit()
+	if tc == HazoInventory.EXTERNAL or fc == HazoInventory.EXTERNAL:
+		Net.ext_changed(p)
+	_push_inventory(p)
+	Net.hit_fx(p.eye_position() + p.aim_direction() * 0.5, Vector3.UP, "molten")
+	return true
+
+func server_write(peer: int, c: int, i: int, text: String) -> void:
+	var p := Session.get_player(peer) as HazoPlayer
+	if p == null or p.is_dead() or c > HazoInventory.Place.BAG:
+		return
+	var a := p.inventory.slots(c)
+	var t := HazoWriting.clean_text(text)
+	if i < 0 or i >= a.size() or a[i].is_empty() or a[i]["id"] != &"paper" or t == "" \
+			or not HazoWriting.can_write(p.inventory):
+		return
+	var note := {"id": &"note", "n": 1, "t": t}
+	if int(a[i]["n"]) <= 1:
+		a[i] = note
+	else:
+		a[i]["n"] = int(a[i]["n"]) - 1
+		if not p.inventory.put(note):
+			drop_slot(note, p.global_position + p.global_transform.basis.z * -0.6)
+	p.inventory.changed.emit()
+	_push_inventory(p)
 
 func server_drop(peer: int, c: int, i: int, count: int) -> void:
 	var p := Session.get_player(peer) as HazoPlayer

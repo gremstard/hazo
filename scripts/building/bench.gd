@@ -59,7 +59,7 @@ static func accepts(type: StringName, i: int, id: StringName) -> bool:
 		"item":
 			return HazoWear.wears(id) and HazoMetals.of_id(id) != &""
 		"ingots":
-			return HazoMetals.of_ingot(id) != &""
+			return HazoMetals.of_ingot(id) != &"" or id == &"ingot"
 	var job := StringName(r[i])
 	return (HazoCrafting.TOOL_ALIASES.get(job, [job]) as Array).has(id)
 

@@ -12,7 +12,7 @@ static func strike(p: Dictionary, tool: StringName) -> bool:
 		return false
 	var s: Dictionary = slots[0]
 	var metal := HazoMetals.of(s)
-	var full := HazoWear.max_of(s["id"])
+	var full := HazoWear.max_of_slot(s)
 	if metal == &"" or full <= 0.0 or HazoWear.left(s) >= full:
 		return false
 	if HazoMetals.hardness(metal) > HazoMetals.hardness(StringName(p.get("m", &"scrap"))):
@@ -20,7 +20,7 @@ static func strike(p: Dictionary, tool: StringName) -> bool:
 	var need := MEND / PER_INGOT
 	if float(p.get("credit", 0.0)) < need - 0.0001:
 		var ing: Dictionary = slots[1]
-		if ing.is_empty() or ing["id"] != HazoMetals.ingot(metal):
+		if not HazoMetals.is_ingot_of(ing, metal):
 			return false
 		ing["n"] = int(ing["n"]) - 1
 		if int(ing["n"]) <= 0:

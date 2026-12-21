@@ -77,6 +77,9 @@ static func at_cell(b: HazoBiomes, c: Vector3i) -> Dictionary:
 const SULFUR := 0.2
 const C_SULFUR := Color(0.88, 0.80, 0.22)
 
+const GRAPHITE := 0.4
+const C_GRAPHITE := Color(0.30, 0.31, 0.35)
+
 static func _pick(rng: RandomNumberGenerator) -> StringName:
 	if rng.randf() < SULFUR:
 		return &"sulfur"
@@ -87,15 +90,19 @@ static func _pick(rng: RandomNumberGenerator) -> StringName:
 	for m in HazoAlloys.METALS:
 		r -= float(WEIGHTS[int(HazoAlloys.METALS[m]["rarity"])])
 		if r <= 0.0:
+			if m == &"carbon" and rng.randf() < GRAPHITE:
+				return &"graphite"
 			return m
 	return &"iron"
 
 static func nugget_of(metal: StringName) -> StringName:
-	if metal == &"sulfur":
-		return &"sulfur"
+	if metal == &"sulfur" or metal == &"graphite":
+		return metal
 	return &"coal" if metal == &"carbon" else StringName(str(metal) + "_nugget")
 
 static func color_of(metal: StringName) -> Color:
+	if metal == &"graphite":
+		return C_GRAPHITE
 	return C_SULFUR if metal == &"sulfur" else HazoAlloys.METALS[metal]["color"]
 
 static func dug_nugget(b: HazoBiomes, at: Vector3, rng: RandomNumberGenerator) -> StringName:

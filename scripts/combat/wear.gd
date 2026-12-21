@@ -44,8 +44,17 @@ static func max_of(id: StringName) -> float:
 	var table: Dictionary = {"tool": TOOL_DURABILITY, "gear": GEAR_DURABILITY}.get(kind_of(id), DURABILITY)
 	return float(table.get(int(hardness(id)), table[1]))
 
+static func max_of_slot(s: Dictionary) -> float:
+	if s.is_empty():
+		return 0.0
+	var full := max_of(s.get("id", &""))
+	var key := str(s.get("m", ""))
+	if HazoAlloys.is_key(key):
+		full *= float(HazoCast.factors(key, HazoAlloys.world_seed)["dur"])
+	return full
+
 static func left(s: Dictionary) -> float:
-	return float(s.get("d", max_of(s.get("id", &""))))
+	return float(s.get("d", max_of_slot(s)))
 
 static func on_player(result: int, att: StringName, victim_held: StringName, armour: float) -> float:
 	match result:

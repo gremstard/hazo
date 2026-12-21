@@ -38,7 +38,10 @@ const NUGGETS := {
 	&"copper_nugget": &"copper", &"tin_nugget": &"tin", &"zinc_nugget": &"zinc",
 	&"iron_nugget": &"iron", &"aluminum_nugget": &"aluminum", &"lead_nugget": &"lead",
 	&"coal": &"carbon", &"charcoal": &"carbon", &"coke": &"carbon",
+	&"graphite": &"carbon",
 }
+
+static var world_seed := 0
 
 const STAPLES := {
 	"copper5tin1": {"name": "Bronze", "color": Color(0.72, 0.50, 0.24),
@@ -93,6 +96,12 @@ static func counts_of(key: String) -> Dictionary:
 
 static func is_key(key: String) -> bool:
 	return not counts_of(key).is_empty()
+
+static func tier(key: String) -> int:
+	var t := 0
+	for m in counts_of(key):
+		t = maxi(t, int(METALS[m].get("tier", 1)))
+	return t
 
 static func pure_metal(key: String) -> StringName:
 	var c := counts_of(key)
@@ -242,7 +251,7 @@ static func defs() -> Dictionary:
 	out[&"ingot"] = {"name": "Ingot", "kind": K.RESOURCE, "stack": 64, "size": 0.16,
 			"parts": [{"shape": "box", "size": Vector3(0.16, 0.05, 0.07), "color": Color(0.85, 0.85, 0.85)},
 				{"shape": "box", "size": Vector3(0.13, 0.01, 0.05), "at": Vector3(0, 0.028, 0), "color": Color(0.95, 0.95, 0.95)}]}
-	var hide := Color(0.62, 0.48, 0.34)
+	var hide := HazoWriting.C_PAPER
 	out[&"recipe_note"] = {"name": "Recipe Note", "kind": K.USABLE, "stack": 1, "size": 0.18,
 			"parts": [{"shape": "box", "size": Vector3(0.16, 0.006, 0.12), "rot": Vector3(0, 8, 0), "color": hide},
 				{"shape": "box", "size": Vector3(0.1, 0.007, 0.006), "at": Vector3(0, 0.002, 0.02), "color": C_CHAR},
@@ -265,9 +274,7 @@ const DESC := {
 	&"coal": "Carbon from deep in the rock. In a crucible it stands in for a nugget.",
 	&"charcoal": "Wood cooked black. It burns hot enough to melt metal, and in a crucible it stands in for a nugget.",
 	&"ingot": "A cast bar of metal.",
-	&"recipe_note": "A scrap of hide to write an alloy on. Drop an ingot you know onto it to write it down.",
+	&"recipe_note": "An alloy's recipe, written down. Left click with it in hand to read it.",
 }
 
-const RECIPES := [
-	{"id": "recipe_note", "out": &"recipe_note", "n": 1, "in": {&"animal_hide": 1, &"charcoal": 1}, "t": 3.0},
-]
+const RECIPES := []

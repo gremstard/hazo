@@ -135,6 +135,7 @@ func server_use(peer: int, primary: bool, origin: Vector3, dir: Vector3, claim: 
 	var act := crawl_act(id, HazoItems.action(id, primary), p.is_crawling())
 	if bool(extra.get("reload", false)) and HazoGuns.is_gun(id):
 		act = HazoGuns.RELOAD_ACT
+	act = HazoCast.scaled(act, str(_held_slot(p, id).get("m", "")), Net.alloys.seed)
 	if act.is_empty():
 		return
 	var now := _now()
@@ -772,15 +773,16 @@ func _cool_all(dt: float) -> void:
 	if Net.items != null:
 		for key in Net.items.dropped.keys():
 			var it: Dictionary = Net.items.dropped[key]
-			if it.get("id", &"") != &"molten_lead":
+			if not HazoStamping.is_molten(it.get("id", &"")):
 				continue
 			var h := float(it.get("h", HazoGuns.MOLTEN_SECONDS)) - dt
 			it["h"] = h
 			if h <= 0.0:
 				var at: Vector3 = it["pos"]
-				var n := int(it["n"]) * HazoGuns.NUGGETS_PER
+				var into := HazoStamping.cooled(it)
 				Net.items.server_remove(key)
-				Net.items.drop_at(&"lead_nugget", n, at + Vector3.UP * 0.1)
+				Net.items.drop_at(into["id"], int(into["n"]), at + Vector3.UP * 0.1, [],
+						HazoInventory.state_of(into))
 
 func _fire(p: HazoPlayer, id: StringName, act: Dictionary, origin: Vector3, dir: Vector3,
 		aimed := false) -> void:
@@ -1066,6 +1068,7 @@ const FX_COLORS := {
 	"soil_terracotta": Color(0.72, 0.40, 0.26), "soil_stone": Color(0.58, 0.58, 0.60),
 	"soil_ice": Color(0.80, 0.92, 1.0), "water": Color(0.55, 0.75, 0.95),
 	"spark": Color(1.0, 0.75, 0.25), "steel": Color(0.86, 0.88, 0.92),
+	"molten": Color(1.0, 0.55, 0.18), "stamp": Color(0.70, 0.72, 0.76),
 }
 
 func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
@@ -1091,7 +1094,7 @@ func show_fx(point: Vector3, normal: Vector3, kind: String) -> void:
 	m.size = Vector3.ONE * (0.03 if base != "flesh" else 0.02)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite", "spark", "steel"] \
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if base in ["quartz", "pyrite", "spark", "steel", "molten", "stamp"] \
 			else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	m.material = mat
 	p.mesh = m

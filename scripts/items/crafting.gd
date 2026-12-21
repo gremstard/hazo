@@ -3,7 +3,7 @@ extends RefCounted
 
 const STATION_REACH := 3.5
 
-const STATION_NAMES := ["", "Crude Workstation", "Scrap Workbench"]
+const STATION_NAMES := ["", "Crude Workstation", "Scrap Workbench", "Cast Workbench"]
 
 const TOOL_ALIASES := {
 	&"hammer": [&"hammer", &"cast_hammer"],
@@ -11,7 +11,8 @@ const TOOL_ALIASES := {
 }
 
 static var RECIPES: Array = _NATURAL + HazoScrap.RECIPES + HazoElectrics.RECIPES + HazoStorage.RECIPES \
-		+ HazoAlloys.RECIPES + HazoGuns.RECIPES
+		+ HazoAlloys.RECIPES + HazoGuns.RECIPES + HazoWriting.RECIPES + HazoStamping.RECIPES \
+		+ HazoCast.RECIPES
 
 const _NATURAL := [
 	{"id": "string", "out": &"string", "n": 1, "in": {&"fiber": 3}, "t": 1.5},
@@ -192,11 +193,15 @@ static func craft(inv: HazoInventory, r: Dictionary, tier = 0, times: int = 1,
 			break
 		if spill == null and not _fits_after(inv, r):
 			break
+		var metal := ""
+		if r.has("metal_out"):
+			var src := StringName(r["metal_out"])
+			metal = pick_metal(inv, src, int(r["in"].get(src, 1)))
 		for id in r["in"]:
-			remove(inv, id, int(r["in"][id]))
-		var left := inv.add(r["out"], int(r["n"]))
+			remove(inv, id, int(r["in"][id]), metal if StringName(id) == StringName(r.get("metal_out", &"")) else "")
+		var left := inv.add(r["out"], int(r["n"]), metal)
 		if left > 0 and spill is Array:
-			(spill as Array).append([r["out"], left])
+			(spill as Array).append([r["out"], left, metal])
 		var also: Dictionary = r.get("also", {})
 		for id in also:
 			var more := inv.add(id, int(also[id]))
@@ -221,7 +226,64 @@ static func _fits_after(inv: HazoInventory, r: Dictionary) -> bool:
 static func have(inv: HazoInventory, id: StringName) -> int:
 	if id == &"water" or id == &"fresh_water":
 		return water_units(inv, id == &"fresh_water")
+	if id == &"oil":
+		return inv.count_of(&"crude_oil") + inv.count_of(&"whale_oil")
+	if is_metal_input(id):
+		var best := 0
+		var counts := metal_counts(inv, id)
+		for k in counts:
+			best = maxi(best, int(counts[k]))
+		return best
 	return inv.count_of(id)
+
+static func base_of(id: StringName) -> StringName:
+	var s := str(id)
+	var i := s.find(":")
+	return StringName(s.substr(0, i)) if i >= 0 else id
+
+static func is_metal_input(id: StringName) -> bool:
+	return str(id).contains(":")
+
+static func metals_allowed(id: StringName) -> PackedStringArray:
+	var s := str(id)
+	var i := s.find(":")
+	if i < 0 or s.substr(i + 1) == "*":
+		return PackedStringArray()
+	return s.substr(i + 1).split(",")
+
+static func metal_counts(inv: HazoInventory, id: StringName) -> Dictionary:
+	var base := base_of(id)
+	var allowed := metals_allowed(id)
+	var out := {}
+	for a in [inv.hotbar, inv.bag]:
+		for s in a:
+			if s.is_empty() or s["id"] != base or str(s.get("m", "")) == "":
+				continue
+			var m := str(s["m"])
+			if allowed.is_empty() or allowed.has(m):
+				out[m] = int(out.get(m, 0)) + int(s["n"])
+	return out
+
+static func pick_metal(inv: HazoInventory, id: StringName, need: int) -> String:
+	var counts := metal_counts(inv, id)
+	var base := base_of(id)
+	for a in [inv.hotbar, inv.bag]:
+		for s in a:
+			if s.is_empty() or s["id"] != base:
+				continue
+			var m := str(s.get("m", ""))
+			if int(counts.get(m, 0)) >= need:
+				return m
+	return ""
+
+static func input_name(id: StringName) -> String:
+	if id == &"oil":
+		return "Oil"
+	var base := HazoItems.display_name(base_of(id))
+	var names := PackedStringArray()
+	for k in metals_allowed(id):
+		names.append(HazoAlloys.common_name(k))
+	return base if names.is_empty() else " or ".join(names) + " " + base
 
 static func water_units(inv: HazoInventory, fresh_only: bool) -> int:
 	var total := 0
@@ -279,9 +341,16 @@ static func take_water(inv: HazoInventory, n: int, fresh_only: bool) -> int:
 		inv.changed.emit()
 	return n - left
 
-static func remove(inv: HazoInventory, id: StringName, n: int) -> int:
+static func remove(inv: HazoInventory, id: StringName, n: int, metal := "") -> int:
 	if id == &"water" or id == &"fresh_water":
 		return take_water(inv, n, id == &"fresh_water")
+	if id == &"oil":
+		var got := remove(inv, &"crude_oil", n)
+		return got + (remove(inv, &"whale_oil", n - got) if got < n else 0)
+	if is_metal_input(id):
+		if metal == "":
+			metal = pick_metal(inv, id, n)
+		return _remove_metal(inv, base_of(id), n, metal)
 	var left := n
 	for c in [HazoInventory.Place.BAG, HazoInventory.Place.HOTBAR]:
 		var a := inv.slots(c)
@@ -289,5 +358,16 @@ static func remove(inv: HazoInventory, id: StringName, n: int) -> int:
 			if left <= 0:
 				break
 			if not a[i].is_empty() and a[i]["id"] == id:
+				left -= int(inv.take(c, i, left).get("n", 0))
+	return n - left
+
+static func _remove_metal(inv: HazoInventory, id: StringName, n: int, metal: String) -> int:
+	var left := n
+	for c in [HazoInventory.Place.BAG, HazoInventory.Place.HOTBAR]:
+		var a := inv.slots(c)
+		for i in range(a.size() - 1, -1, -1):
+			if left <= 0:
+				break
+			if not a[i].is_empty() and a[i]["id"] == id and str(a[i].get("m", "")) == metal:
 				left -= int(inv.take(c, i, left).get("n", 0))
 	return n - left

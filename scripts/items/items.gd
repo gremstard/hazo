@@ -363,6 +363,12 @@ static func _static_init() -> void:
 	DESC.merge(HazoAlloys.DESC)
 	DEFS.merge(HazoGuns.defs())
 	DESC.merge(HazoGuns.DESC)
+	DEFS.merge(HazoWriting.defs())
+	DESC.merge(HazoWriting.DESC)
+	DEFS.merge(HazoStamping.defs())
+	DESC.merge(HazoStamping.DESC)
+	DEFS.merge(HazoCast.defs())
+	DESC.merge(HazoCast.DESC)
 	var fill := {"act": "fill", "cd": 0.9}
 	DEFS[&"pitcher"] = {"name": "Pitcher", "kind": Kind.USABLE, "stack": 1, "size": 0.3,
 			"parts": _pitcher_parts(0, C_WATER), "use": {"secondary": fill}}
@@ -493,6 +499,8 @@ static func def(id: StringName) -> Dictionary:
 	return DEFS.get(id, {})
 
 static func display_name(id: StringName) -> String:
+	if str(id).contains(":") or id == &"oil":
+		return HazoCrafting.input_name(id)
 	return str(def(id).get("name", id))
 
 const STACK_MAX := 10000

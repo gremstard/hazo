@@ -188,13 +188,13 @@ static func cool(slots: Array, dt: float) -> bool:
 	var changed := false
 	for i in slots.size():
 		var s: Dictionary = slots[i]
-		if s.is_empty() or s["id"] != &"molten_lead":
+		if s.is_empty() or not HazoStamping.is_molten(s["id"]):
 			continue
 		var h := float(s.get("h", MOLTEN_SECONDS)) - dt
 		if h > 0.0:
 			s["h"] = h
 			continue
-		slots[i] = {"id": &"lead_nugget", "n": int(s["n"]) * NUGGETS_PER}
+		slots[i] = HazoStamping.cooled(s)
 		changed = true
 	return changed
 

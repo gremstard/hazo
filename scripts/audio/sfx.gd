@@ -50,6 +50,8 @@ static func surface(fx_kind: String) -> String:
 		return "chip"
 	if base == "steel":
 		return "metal"
+	if base == "stamp":
+		return "bash"
 	if base.begins_with("soil_"):
 		return "thud"
 	return ""

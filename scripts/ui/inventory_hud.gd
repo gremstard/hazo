@@ -29,6 +29,9 @@ var _info_view: HazoModelView
 var _info_name: Label
 var _name_box: LineEdit
 var _name_key := ""
+var _writing := false
+var _lever: Button
+var _lever_at := -10.0
 var _book: HazoAlloyBook
 var _book_known := -1
 var _info_text: Label
@@ -120,7 +123,9 @@ func _ready() -> void:
 	_name_box.visible = false
 	_name_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_name_box.text_submitted.connect(func(t: String) -> void:
-		if _name_key != "" and HazoAlloys.clean_name(t) != "":
+		if _writing and not _info_at.is_empty() and HazoWriting.clean_text(t) != "":
+			Net.write_note(int(_info_at[0]), int(_info_at[1]), t)
+		elif _name_key != "" and HazoAlloys.clean_name(t) != "":
 			Net.name_alloy(_name_key, t)
 		_name_box.text = ""
 		_name_box.release_focus())
@@ -141,6 +146,17 @@ func _ready() -> void:
 			Net.lock_container(int(ext_id)))
 	_lock.draw.connect(_draw_lock)
 	_info.add_child(_lock)
+	_lever = Button.new()
+	_lever.focus_mode = Control.FOCUS_NONE
+	_lever.visible = false
+	_lever.pressed.connect(func() -> void:
+		if ext_kind == "fire" and ext_id != null:
+			_lever_at = Time.get_ticks_msec() / 1000.0
+			_lever.queue_redraw()
+			Net.pull_lever(int(ext_id))
+			get_tree().create_timer(0.35).timeout.connect(_lever.queue_redraw))
+	_lever.draw.connect(_draw_lever)
+	_info.add_child(_lever)
 	_char = HazoCharacterView.new()
 	_sheet.add_child(_char)
 	_craft = HazoCraftPanel.new()
@@ -318,18 +334,21 @@ func _layout_info(u: float, sz: Vector2, bs: float, gap: float) -> void:
 	_take_all.position = Vector2(sz.x - pad - _take_all.size.x, roundf(5.0 * u))
 	_lock.size = Vector2(roundf(24.0 * u), roundf(24.0 * u))
 	_lock.position = _take_all.position - Vector2(_lock.size.x + roundf(6.0 * u), 0.0)
+	_lever.size = Vector2(roundf(44.0 * u), roundf(sz.y - 44.0 * u))
+	_lever.position = Vector2(sz.x - pad - _lever.size.x, roundf(36.0 * u))
 	var top := roundf(34.0 * u)
 	var n := _sack_slots.size()
 	var ss := 0.0
 	var per_row := maxi(1, n)
+	var wide := sz.x - ((_lever.size.x + pad) if _open_stamper() else 0.0)
 	for rows in range(1, 7):
 		var cols := maxi(1, ceili(float(n) / rows))
-		var fit := minf(minf(bs, floorf((sz.x - pad * 2.0 - (cols - 1) * gap) / cols)),
+		var fit := minf(minf(bs, floorf((wide - pad * 2.0 - (cols - 1) * gap) / cols)),
 				floorf((sz.y - top - roundf(6.0 * u) - (rows - 1) * gap) / rows))
 		if fit > ss:
 			ss = fit
 			per_row = cols
-	var ox := (sz.x - (per_row * ss + (per_row - 1) * gap)) * 0.5
+	var ox := (wide - (per_row * ss + (per_row - 1) * gap)) * 0.5
 	for i in n:
 		_sack_slots[i].position = Vector2(ox + (i % per_row) * (ss + gap),
 				top + (i / per_row) * (ss + gap))
@@ -358,6 +377,8 @@ func _show_info_area() -> void:
 	_take_all.visible = sack
 	_lock.visible = sack and _my_storage() != null
 	_lock.queue_redraw()
+	_lever.visible = sack and _open_stamper()
+	_lever.queue_redraw()
 	for s in _sack_slots:
 		s.visible = sack
 	var inv := inventory()
@@ -389,14 +410,19 @@ func _show_info_area() -> void:
 		return
 	_info_view.show_item(s["id"])
 	_info_view.modulate = Color(1, 1, 1)
-	if s["id"] == &"ingot" and HazoAlloys.is_key(str(s.get("m", ""))):
-		_info_view.modulate = HazoAlloys.color(str(s["m"]), Net.alloys.seed).lightened(0.15)
+	var tk := HazoStamping.tint_key(s)
+	if tk != "":
+		_info_view.modulate = HazoAlloys.color(tk, Net.alloys.seed).lightened(0.15)
 	_info_name.text = slot_title(s) + ("  ×%s" % HazoItems.count_text(int(s["n"]))
 			if int(s["n"]) > 1 else "")
 	var lines := slot_lines(s)
 	_name_key = str(s.get("m", "")) if s["id"] == &"ingot" and Net.alloys.to_name.has(str(s.get("m", ""))) else ""
-	_name_box.visible = _name_key != ""
-	if _name_key != "":
+	_writing = _name_key == "" and s["id"] == &"paper" and int(_info_at[0]) <= HazoInventory.Place.BAG \
+			and HazoWriting.can_write(inv)
+	_name_box.placeholder_text = "write on it" if _writing else "name this metal"
+	_name_box.max_length = HazoWriting.MAX_TEXT if _writing else 20
+	_name_box.visible = _name_key != "" or _writing
+	if _name_box.visible:
 		lines.insert(0, "")
 	_info_text.text = "\n".join(lines)
 
@@ -423,7 +449,17 @@ static func slot_title(s: Dictionary) -> String:
 		var n := Net.alloys.my_name(key)
 		return "Recipe: " + (n if n != "" else "Unknown metal") if Net.alloys.i_know(key) \
 				else "Written Recipe Note"
+	if s["id"] == &"molten_metal" and HazoAlloys.is_key(key):
+		return "Molten " + metal_name(key)
+	if s["id"] == &"metal_pellets" and key != "":
+		return metal_name(HazoStamping.jacket_of(key)) + " Pellets"
 	return HazoItems.display_name(s["id"])
+
+static func metal_name(key: String) -> String:
+	if key == "scrap" or key == "":
+		return "Scrap"
+	var n := Net.alloys.my_name(key)
+	return n if n != "" else "Unknown"
 
 static func slot_lines(s: Dictionary) -> PackedStringArray:
 	var key := str(s.get("m", ""))
@@ -438,7 +474,26 @@ static func slot_lines(s: Dictionary) -> PackedStringArray:
 		var lines := info_lines(s["id"])
 		lines.insert(mini(1, lines.size()), HazoGuns.info(s))
 		return lines
-	return info_lines(s["id"])
+	if s["id"] == &"note":
+		return PackedStringArray(["\"" + str(s.get("t", "")) + "\""])
+	var lines := info_lines(s["id"])
+	if key == "":
+		return lines
+	var extra := PackedStringArray()
+	if key.contains("/"):
+		extra.append("%s in %s." % [metal_name(HazoStamping.core_of(key)), metal_name(HazoStamping.jacket_of(key))])
+		var st := HazoStamping.round_stats(s["id"], key, Net.alloys.seed)
+		if s["id"] in [&"defense_rounds", &"assault_rounds"] and not st.is_empty():
+			extra.append("Hits x%.2f  ·  pierces %d%%  ·  speed x%.2f" % [st["dmg"], roundi(float(st["pierce"]) * 100.0), st["speed"]])
+	elif HazoStamping.OF_METAL.has(s["id"]):
+		extra.append(metal_name(key) + ".")
+	elif HazoAlloys.is_key(key) and (HazoWear.wears(s["id"]) or HazoBench.is_anvil(s["id"])):
+		extra.append(metal_name(key) + ":  " + HazoCast.info_line(key, Net.alloys.seed))
+	elif key == "scrap" and HazoWear.wears(s["id"]):
+		extra.append("Scrap.")
+	for i in extra.size():
+		lines.insert(mini(1 + i, lines.size()), extra[i])
+	return lines
 
 static func info_lines(id: StringName) -> PackedStringArray:
 	var out := PackedStringArray()
@@ -579,6 +634,23 @@ func _my_storage() -> Variant:
 	if not HazoStorage.is_storage(p["type"]) or me.is_empty() or str(p.get("owner", "")) != me:
 		return null
 	return p
+
+func _open_stamper() -> bool:
+	return ext_kind == "fire" and ext_id != null and Net.building != null \
+			and Net.building.pieces.has(int(ext_id)) \
+			and HazoStamping.is_stamper(Net.building.pieces[int(ext_id)]["type"])
+
+func _draw_lever() -> void:
+	if not _lever.visible:
+		return
+	var r := _lever.size
+	var pulled := Time.get_ticks_msec() / 1000.0 - _lever_at < 0.3
+	var pivot := Vector2(r.x * 0.5, r.y * 0.85)
+	var tip := pivot + (Vector2(r.x * 0.4, -r.y * 0.12) if pulled else Vector2(-r.x * 0.08, -r.y * 0.72))
+	var col := Color(1, 1, 1, 0.8 if _lever.is_hovered() else 0.55)
+	_lever.draw_line(pivot, tip, col, maxf(2.0, r.x * 0.12))
+	_lever.draw_circle(tip, r.x * 0.2, HazoScrap.C_GRIP.lightened(0.3))
+	_lever.draw_circle(pivot, r.x * 0.16, col)
 
 func _draw_lock() -> void:
 	var p: Variant = _my_storage()

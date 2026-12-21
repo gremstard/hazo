@@ -14,6 +14,10 @@ func prewarm() -> void:
 		icon(StringName(id))
 
 func icon(id: StringName) -> Texture2D:
+	if str(id).contains(":"):
+		id = HazoCrafting.base_of(id)
+	elif id == &"oil":
+		id = &"crude_oil"
 	if _cache.has(id):
 		return _cache[id]
 	if not _queue.has(id):

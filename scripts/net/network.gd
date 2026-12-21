@@ -1219,7 +1219,8 @@ func _tick_crafts() -> void:
 		var made := HazoCrafting.craft(p.inventory, r, at, int(job["times"]), spill,
 				_bench(int(job["station"]), at))
 		for d in spill:
-			items.drop_at(d[0], int(d[1]), p.global_position + p.global_transform.basis.z * -0.6)
+			var st := {"m": str(d[2])} if d.size() > 2 and str(d[2]) != "" else {}
+			items.drop_at(d[0], int(d[1]), p.global_position + p.global_transform.basis.z * -0.6, [], st)
 		if made > 0:
 			items._push_inventory(p)
 			notify_picked(peer, str(r["out"]), made * int(r["n"]))
@@ -1308,6 +1309,30 @@ func lock_container(id: int) -> void:
 func request_lock(id: int) -> void:
 	if multiplayer.is_server() and building != null:
 		building.server_lock(multiplayer.get_remote_sender_id(), id)
+
+func pull_lever(id: int) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
+		if building != null:
+			building.server_pull(multiplayer.get_unique_id(), id)
+	else:
+		request_lever.rpc_id(1, id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_lever(id: int) -> void:
+	if multiplayer.is_server() and building != null:
+		building.server_pull(multiplayer.get_remote_sender_id(), id)
+
+func write_note(c: int, i: int, text: String) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
+		if items != null:
+			items.server_write(multiplayer.get_unique_id(), c, i, text)
+	else:
+		request_write.rpc_id(1, c, i, text)
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_write(c: int, i: int, text: String) -> void:
+	if multiplayer.is_server() and items != null:
+		items.server_write(multiplayer.get_remote_sender_id(), c, i, text.substr(0, 1000))
 
 var alloys := HazoAlloyBook.new()
 
